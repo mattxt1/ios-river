@@ -5,6 +5,30 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0353 AW8691 physical output isolation (2026-11-20)
+
+The verified Wi-Fi branch was pushed and merged into river by PR #1, merge
+`f550705`. The haptics diagnostic is on branch
+`codex/river-haptics-output`, based on that merge.
+
+Patch 0352 corrects AW8691 interrupt clearing and selects the matching
+Motorola 12 kHz PWM rate. It verifies SRAM data before readiness and records
+bounded start/end controller samples. There is no change to the native
+UIKit bridge in this image. The iOS 16.7 system setting key and keyboard
+preference accessor are recorded in HARDWARE.md.
+
+Host hardware regressions and the native XNU build from `89a3dc1` passed.
+0353 image SHA-256 is
+`c6d714905c808cbd855530254d180c072d6f51368f25d9bf72690bd24e6960d5`.
+The image preserves the 0352 command line, firmware and all RiverFiles
+contents, including the Wi-Fi auto-join service. The verified rollback is
+0352. Private artifacts and guarded boot helper are in the November 20
+device-usability workspace under `work`. The guarded temporary boot was
+accepted. Live kernel readback verified AW8691 ID 0x91, all 344 waveform
+bytes, and 12 kHz PWM. The signed diagnostic reported native mode and
+haptic readiness. Wi-Fi auto-joined and normal en0 HTTP passed again.
+The direct pulse remains pending user readiness and tactile confirmation.
+
 ## 0352 saved-network startup and reconnect service (2026-11-20)
 
 The flushed 0351 boot still scanned without sending an association request

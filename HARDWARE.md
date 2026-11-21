@@ -28,6 +28,27 @@ older README references to AW8697/0x5a were incorrect. QUP2 remains shared
 with the speaker amplifier and uses the existing transaction lock. The new
 feedback endpoint does not initialize or enable the audio backend.
 
+## 0353 physical-output diagnostic candidate
+
+Patch 0352 verifies the AW8691 RAM waveform byte for byte before publishing
+readiness and selects the same 12 kHz PWM mode as the matching Motorola
+driver. It clears the read-only interrupt register by reading it before
+writing GO, clears the remaining queue and loop slots, and starts one
+bounded RAM waveform from standby. The first four pulses sample the
+controller at start and end. The previous gain cap and bypass mode apply.
+Controller readback and a felt pulse are separate checks. A 100 ms request
+bounds the software stop time. The non-repeating waveform can finish sooner.
+
+The iOS 16.7 Sounds and Haptics Settings binary reads the system switch
+from `effects-haptic` in `com.apple.preferences.sounds`. The keyboard switch
+uses `UIKeyboardPreferencesController.visceral` and posts
+`com.apple.keyboard.preferences.haptic-feedback.changed`. The 0349 bridge
+uses a provisional key and does not yet implement the verified keyboard path.
+The current candidate changes the kernel only while we isolate output.
+
+Motorola reference: [AW869x driver](https://github.com/LineageOS/android_kernel_motorola_sdm632/blob/e098be34e94ab00ad922803492995eef75017d78/drivers/misc/awinic/aw869x/aw869x.c)
+and [River board description](https://github.com/LineageOS/android_kernel_motorola_sdm632/blob/e098be34e94ab00ad922803492995eef75017d78/arch/arm64/boot/dts/qcom/sdm632-river-common-overlay.dtsi).
+
 ## 0349 device results
 
 - **Battery.** The connected read-only sysctl reported 3719 mV, 0 mA and 16%
