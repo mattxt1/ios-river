@@ -54,6 +54,13 @@ static int read_status(const char *name, char *note, size_t capacity) {
  note[n]='\0';
  return 0;
 }
+/* Both conditions are reported before any secure firmware operation. */
+static bool waiting_for_metadata_prerequisite(const char *note) {
+ return strstr(note,"phase=metadata_prerequisites gpu_crypto_pas_ready=0 ") ||
+        (strstr(note,"smem=unavailable retained_map_only=1 ") &&
+         strstr(note,"metadata_refused=prerequisites_or_channel_ownership"));
+}
+
 static int stage_image(const char *path, const char *boot_metadata) {
  struct {unsigned int operation,offset,length;unsigned char data[0x4000];} packet;
  struct stat st;int fd=open(path,O_RDONLY|O_NOFOLLOW);
@@ -74,7 +81,7 @@ static int stage_image(const char *path, const char *boot_metadata) {
    puts(note);
    if(!result && strstr(note,"metadata_accepted=1 "))break;
    /* This prerequisite failure occurs before the kernel attempts authentication. */
-   if(retry==14 || !strstr(note,"phase=metadata_prerequisites gpu_crypto_pas_ready=0")) {
+   if(retry==59 || !waiting_for_metadata_prerequisite(note)) {
     gzclose(image);
     return 1;
    }
@@ -178,7 +185,7 @@ static int audio_boot(const char *metadata, const char *image) {
  if(!strstr(note,"attempted=0 enabled=0 worker=0 blocked=0 error=0 ") ||
     read_status(adsp,note,sizeof(note)))return 1;
  unsigned first=0;
- if(!strcmp(note,"not requested")) {
+ if(!strcmp(note,"not requested") || waiting_for_metadata_prerequisite(note)) {
   if(stage_image(image,metadata) || read_status(adsp,note,sizeof(note)))return 1;
   puts(note);
   if(!strstr(note,"image_input_sha256_verified=1 "))return 1;
