@@ -5,6 +5,33 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0357 automatic audio startup (2026-11-20)
+
+0356 booted with the standard audio coordinator disabled and DSP startup
+unrequested. Its normal app audio required the qualified muted sequence
+after each boot. On 0356 the DSP initially reported ready before publishing
+its APR audio channel. The first CORE request stopped at the layout gate
+with no ownership or message sent. After the exact idle APR channel
+appeared, the signed startup helper continued from that boundary. The
+physical playback and mic coordinator reached enabled=1, worker=1,
+blocked=0, error=0. Leave the service enabled.
+
+Commit `42b7c69` packages the helper and exact stock DSP firmware in a
+one-shot launchd job. The helper verifies decompressed firmware before
+starting the DSP, waits for the idle APR channel, and keeps the muted
+route, codec, and ownership checks. The normal coordinator enables audio
+for apps and keeps the hardware idle between uses. The code does not
+change microphone permissions. Host raw/compressed firmware, launchd
+packaging, and coordinator regressions passed.
+
+0357 image SHA-256
+`1ee214bd0b6350ad6eb7289858d9a67a6276092a9cefea6854046fe21ed6faec`.
+The 33,052,672-byte image preserves the verified 0356 kernel, boot
+arguments, haptics and Wi-Fi. 0356 is the verified rollback. The local
+manifest and temporary-boot guard are in the device-usability workspace.
+Await a fresh boot to verify startup without an SSH enable and a normal
+Voice Memos record/replay with physical output confirmation.
+
 ## 0356 native haptics Settings and Home routing (2026-11-20)
 
 On 0354 the user felt neither the Home icon long press nor Spotlight typing
