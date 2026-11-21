@@ -1,0 +1,21 @@
+From: Codex <codex@openai.com>
+Subject: [PATCH] Match iOS 16 IOSurface plane row-stride result offset
+
+The iOS 16.7 IOSurfaceClientGetBytesPerRowOfPlane getter reads the
+32-bit row stride at client+0xe0+i*0x80. The lock result starts at
+client+0x68 and its plane records start at result+0x68, so the row
+stride belongs at plane+0x10. Writing it at +0x08 leaves the getter's
+field zero. Keep the verified plane base/size/element fields intact.
+
+--- a/iokit/Kernel/arm/SweetSurface.cpp
++++ b/iokit/Kernel/arm/SweetSurface.cpp
+@@ -862,8 +862,8 @@ sweet_surface_fill_result(SweetSurface *s, SweetSurfaceRef *ref, uint8_t *out)
+ 		const struct sweet_surface_plane *pl = &s->planes[i];
+ 		put32(p, 0x00, pl->width);
+ 		put32(p, 0x04, pl->height);
+-		put32(p, 0x08, pl->bytesPerRow);
+ 		put32(p, 0x0c, pl->offset);
++		put32(p, 0x10, pl->bytesPerRow);
+ 		put32(p, 0x14, pl->size);
+ 		memcpy(p + 0x18, &pl->bytesPerElement, 2);
+ 		p[0x1a] = pl->elementWidth;

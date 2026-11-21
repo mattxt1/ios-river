@@ -5,6 +5,33 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0365 comparison and 0367 IOSurface plane-stride correction (2026-11-21)
+
+Fresh0365 boot arguments matched the verified image, and the preflight
+launchd/helper hashes matched. Identical pre-extracted original96-frame
+inputs and the same caller UID0 isolated the decoder route. Default VT
+creation succeeded but produced96 callback -12902 errors and zero images.
+Explicit local VT produced96 changing BGRA images with zero errors.
+The independent surface check passed BGRA but failed NV12 reconstruction:
+creation0, port import succeeded, CVPixelBufferCreateWithIOSurface=-6661.
+All staged files were removed; baseline app/audio/Wi-Fi stayed healthy and
+the reservation was released. Raw evidence is
+work/route-0365-20261121T064458016522Z in this milestone workspace.
+
+Matching iOS16.7 getter disassembly identifies the row-stride ABI mismatch.
+IOSurfaceClientGetBytesPerRowOfPlane reads client+0xe0+i*0x80. The lock
+result is copied to client+0x68, with planes at result+0x68. The correct
+plane-record stride offset is therefore0x10. River wrote stride at0x08 and
+left0x10 zero. Width, height, base/offset, size and element getters match
+the existing remaining fields. Patch0367 moves only that stride field.
+
+The actual serializer regression passes2/3/20 planes under ASan/UBSan,
+reproduces the old zero-stride getter failure, and verifies byte-identical
+nonplanar output plus unchanged header/base/size/element fields. Native
+build and temporary image preparation are next. River validation remains
+pending. Number0367 is reserved by the coordinator. Use the verified0358
+kernel seed and preserve its RiverFiles, firmware and boot arguments.
+
 ## Stock playback route discriminator prepared offline (2026-11-21)
 
 Stock Safari's original MP4 failure loaded320×180 metadata, then returned
