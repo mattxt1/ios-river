@@ -425,3 +425,36 @@ releases only after healthy baseline checks. It never launches Safari.
 | Local player fails | Normal player/item lifecycle differs from the passed asset-reader paths; inspect its errors and own-task exception evidence before HTTP. |
 | Local passes, HTTP fails | Network-backed player asset path differs with identical clip bytes. |
 | Both pass | Reader/decode and tested player/output paths pass; layer presentation and WebKit's process/context remain untested. This does not prove Safari fixed. |
+
+## Strict filtered-image shared boot
+
+The original player-0367-slot.py identity remains unchanged. The separate
+player-shared-reduced-0367-slot.py uses a fixed coordinator-pinned profile for
+filtered image5c8c9863c7fbb04f9a25c32f37b052ff0810c9c04cbc64a4ee85bfb847f55f0b.
+The previous high-CPU7e6ac9b9 image is explicitly rejected. shared-player-handoff.py
+checks the pinned manifest/image and independently verifies identical0367
+kernel/firmware bytes, the exact appended rwt=1 and only the bounded logger/job.
+It also validates successful same-boot capture evidence and runtime identity.
+
+Required boot record fields are accepted=true, image_sha256, started and
+acceptedAt from the actual guarded diagnostic boot. Capture handoff fields are
+image_sha256, helper_sha256, integer exit_status=0, complete=true,
+cleanup_verified=true, boot_seconds, capture_file, capture_sha256 and
+baseline_pids with SpringBoard/mediaserverd. Preserve actual source evidence;
+missing fields must not be fabricated. The raw capture hash and normal active/
+deadline markers are verified; abnormal/CPU-budget endings fail closed.
+Runtime checks require exact diagnostic arguments, matching boot time, pinned
+installed launchd/helper digests, no river-wallpaper process and healthy stable
+services before any playback. Results retain the filtered diagnostic identity,
+not ordinary0367 or baseline timing equivalence. Fresh authorization is required.
+
+Host guard tests use synthetic handoffs and never authorize phone operations:
+
+```sh
+python3 tools/river-video/test-shared-player-handoff.py /local/scratch
+```
+
+The approved reduced-overhead image and real pin-mutation checks passed offline.
+No shared hardware test has run. A variant-only failure needs original0367
+confirmation before root-cause attribution. Restoration of the original launchd
+job list requires a separately authorized original0367 temporary boot.

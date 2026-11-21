@@ -5,6 +5,39 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Strict filtered shared-boot player adapter pinned offline (2026-11-21)
+
+Coordinator corrected the earlier audit target:7e6ac9b9 is the previously tested
+high-CPU logger image. It is explicitly rejected by the new shared guard.
+The reduced-overhead handoff was then explicitly relayed from performance's
+outputs/river-wallpaper-filtered-0367-handoff.md. Exact approved image SHA
+5c8c9863c7fbb04f9a25c32f37b052ff0810c9c04cbc64a4ee85bfb847f55f0b,
+helper93c888d854046a9ad494af52c96de67d046ef5772d14f574ea1ea17fc1ab9a6b,
+launchd34de8ee22e10371f325ef9908ab497eb42e3c620a9564243282003fe5c1330b7.
+The exact manifest itself is also pinned by its file digest in private
+work/player-shared-reduced-pin.json. Performance --filtered --verify and
+independent overlay checks both passed. Actual kernel/firmware segments are
+identical to0367; other files/tree are unchanged apart from bounded logger/job
+and the single final rwt=1 token. Original standalone0367 remains unchanged.
+
+Private player-shared-reduced-0367-slot.py passed syntax/offline checks and is
+profile-ready, not authorized to access River. It requires a fresh exact-image
+boot record plus a same-boot capture-completion record with successful integer
+exit_status0, normal activated/deadline markers, hashed raw log, verified cleanup,
+helper/image hashes and stable SpringBoard/mediaserverd PIDs. Abnormal budget
+termination is rejected. Before playback it checks exact runtime605-byte args,
+boot time, installed helper/launchd digests, no process matching river-wallpaper
+(using the short prefix to handle process-name truncation), and healthy audio/
+Wi-Fi with unchanged service PIDs. It preserves separate filtered-image attribution.
+
+Guard tests passed valid synthetic metadata and rejection of old/unarmed images,
+failed/abnormal capture, altered hashes/boot/args, active logger and changed
+installed fingerprints. Actual-image tests rejected changed manifest/helper/
+launchd pins. The same signed player and local-first/HTTP sequence are unchanged.
+No phone activity, reservation or boot. Performance capture exit/release plus
+new coordinator authorization remain required. Returning the persistent job
+list to original0367 requires a separately authorized original-image boot.
+
 ## Shared performance0367 boot compatibility checked offline (2026-11-21)
 
 Coordinator requested review while Bluetooth owns River. Independent payload/
