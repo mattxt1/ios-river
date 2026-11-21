@@ -21,7 +21,7 @@ class WallpaperLogTest(unittest.TestCase):
     def test_clock_step_and_filter(self):
         result = self.run_fixture("-w", "-t", "1")
         self.assertEqual(result.returncode, 0, result.stderr)
-        start, push, notification, observer, wallpaper, missing_ticks, end = result.stdout.splitlines()
+        start, push, notification, observer, wallpaper, missing_ticks, active, end = result.stdout.splitlines()
         self.assertRegex(start, r"^# oslog activating CT=\d+ timebase=[1-9]\d*/[1-9]\d*$")
         self.assertTrue(push.startswith("CT=100 01:01:00.000 "))
         self.assertIn("Push To Proactive", push)
@@ -31,6 +31,7 @@ class WallpaperLogTest(unittest.TestCase):
         self.assertIn("initializing PRSWallpaperObserver", observer)
         self.assertIn("CT=300 00:00:01.000 Df SpringBoard[26] (SpringBoard) SETTING WALLPAPER", wallpaper)
         self.assertTrue(missing_ticks.startswith("CT=0 "))
+        self.assertRegex(active, r"^# oslog active CT=\d+$")
         self.assertRegex(end, r"^# oslog deadline CT=\d+$")
 
     def test_missing_activation_fails(self):

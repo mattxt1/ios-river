@@ -172,7 +172,9 @@ SpringBoard log formats. It filters before composing unrelated messages.
 It emits raw event `CT` ticks and the device Mach timebase at activation.
 Use two nonzero event ticks from the same boot. The elapsed milliseconds
 are `(last - first) * numer / denom / 1_000_000`. A zero tick is unavailable.
-The activation and deadline lines describe capture coverage. A missing
+The `active` line appears after stream activation returns. Use it for the
+unlock cue when River is still locked. The activation and deadline lines
+describe capture coverage. A missing
 deadline, a failed SSH command or an invalidated stream leaves a partial
 window. Device wall times remain for reading the log and can jump.
 Keep host times, kernel uptime and continuous ticks in their own clocks.

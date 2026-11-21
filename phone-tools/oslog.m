@@ -171,8 +171,10 @@ int main(int argc, char **argv)
 				printf("# oslog activating CT=%" PRIu64 " timebase=%u/%u\n",
 				       mach_continuous_time(), timebase.numer, timebase.denom);
 			[stream activate];
-			if (wallpaper)
+			if (wallpaper) {
 				atomic_store(&activated, true);
+				printf("# oslog active CT=%" PRIu64 "\n", mach_continuous_time());
+			}
 		}];
 		if (wallpaper) {
 			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)secs * NSEC_PER_SEC),
