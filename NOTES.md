@@ -76,9 +76,28 @@ The simulated edge steps were not reached. These are attempt timings.
 The coordinator confirmed that the same camera was rolling and the
 Motorola bootloader was visible. At 23:21:35 Eastern the Mac sent the
 verified fit candidate; fastboot returned success at 23:21:36.651.
-Candidate video and runtime checks are pending. Evidence is in the
-performance workspace under `work/incoming`, `work/0358-spotlight-usb`,
-and `work/filmed-fit-candidate-usb`.
+The candidate clip's last intact bootloader was frame 472 at 19.675000 s;
+the first recognizable wallpaper was frame 10631 at 387.615000 s.
+The observed interval was 367.940 s with bounds of 367.865–367.940 s.
+That was 27.690 s earlier in this pair, with a camera-only difference
+bound of 27.615–27.765 s. The unlock timing and intervening touches
+differed, so attribution and repeatability remain open.
+
+The user confirmed candidate Home, full fit and both physical touch
+edges. The same USB replay completed three center cycles, both edge
+swipes and both backdrop taps, and ended on Home. Across all ten
+candidate transition windows, 459 attempts recorded 451 submissions,
+zero finished attempts without scanout, and eight attempts still in
+flight when capture ended. Attempt gaps in the first two completed
+opens were mixed relative to 0358. Physical animation pacing requires
+video during replay. Wi-Fi association and an enabled, unblocked audio
+worker with no errors passed. The installed audio helper SHA matched
+0358. Physical haptics and live audio I/O were not rechecked.
+
+Evidence is under `work/incoming`, `work/0358-spotlight-usb`,
+`work/filmed-fit-candidate-usb`, and `work/fit-spotlight-usb` in the
+performance workspace. The planned return to 0358 awaits the
+coordinator's bootloader cue.
 
 ## 0357–0358 automatic audio startup (2026-11-20)
 
