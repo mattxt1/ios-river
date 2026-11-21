@@ -5,6 +5,19 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Native video probe on 0359 (2026-11-20)
+
+One standalone BGRA run over trusted USB reproduced the 0358 native
+failure. VideoToolbox created a session and reported no H.264 hardware
+support. All 96 compressed inputs returned callback error -12902 and no
+images. The signed CoreVideo trace emitted no allocation records, leaving
+the failing call unresolved. The run exited normally with diagnostic
+status 1. The before/after kernel snapshots are retained locally. The
+SpringBoard and mediaserverd PIDs matched before and after, CoreAudio
+reported enabled=1, worker=1, blocked=0, error=0, and Wi-Fi remained
+associated. Hash-verified staging was removed and the reservation was
+released. The slot used SSH only.
+
 ## River video playback on 0358 (2026-11-20)
 
 The isolated video branch starts at `c77c48c`. The tested clip is a local
