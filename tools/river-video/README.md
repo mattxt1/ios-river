@@ -135,3 +135,19 @@ all 24 changing frames, valid 320×180 CGImages, and matching reference pixel
 hashes. test-app-frames.m exports first and last images for visual review.
 The signed iOS bundle build and signature verification passed. UIKit layout,
 LaunchServices registration and visible playback on River are pending.
+
+The concurrent capture runner starts river-video-sampler first, waits for a
+valid compositor sample, then issues exactly one LaunchServices request in
+a separate process. A reader continuously drains the capture output while
+the launch call waits. The sampler alternates the observed full-screen
+surfaces 2 and 4, hashes the app's video region, and exports a downsampled
+full image every fourth read. Sampling lasts at most 15 seconds, with an
+18-second process hard exit. Its initial samples can contain Home content;
+keep raw output private and select app-only results for delivery.
+
+The host dry run uses first/last images from the exact shared app decoder.
+It starts sampling before a simulated launch, waits six seconds for the
+launch reply, and checks that both distinct decoded frames were captured
+during that wait. Run test-concurrent-capture.py FIRST_IMAGE LAST_IMAGE.
+This verifies orchestration and discrimination. River sampling and motion
+verification still require a new explicit slot.

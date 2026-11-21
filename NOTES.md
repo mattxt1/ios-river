@@ -5,6 +5,25 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Concurrent UIKit compositor capture prepared offline (2026-11-21)
+
+The signed app and compact fixture remain byte-for-byte unchanged. The new
+runner starts a separate bounded compositor sampler, waits for its first
+valid pixel sample, then issues one launch request while continuously
+draining capture. This removes the synchronous launch-helper delay from
+the capture start. Sampling alternates canvases2/4 for at most15s, emits
+video-region hashes and periodic downsampled images, and has an18s hard exit.
+Signed sampler SHA-256
+d3e1422e5444a224dd8dd2453c836379486a198cda45cdaeb17a4655ecea2249.
+
+A local dry run used two distinct real clip frames exported by the exact
+app decode/image code. Capture began before launch and retained both frames
+before the simulated six-second launch reply. Both child processes exited0.
+This verifies runner ordering and frame discrimination. It does not establish
+native River motion until a fresh authorized device test. No phone action
+occurred during preparation. The private complete runner is staged locally
+as work/native-app-concurrent-slot.py in the video milestone workspace.
+
 ## UIKit native clip rendering verified on 0362 (2026-11-21)
 
 The authorized single app run verified unlocked Home with the SpringBoard
