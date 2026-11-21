@@ -47,3 +47,23 @@ if [ "${2:-}" = --with-ui ]; then
  codesign --verify --strict "$out/libcgprobe.dylib"
  shasum -a 256 "$out/libcgprobe.dylib"
 fi
+if [ "${3:-}" = --with-settings ]; then
+ cat > "$out/MobileGestalt.tbd" <<'TBD'
+--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-ios ]
+install-name: '/usr/lib/libMobileGestalt.dylib'
+exports:
+  - targets: [ arm64-ios ]
+    symbols: [ _MGGetBoolAnswer ]
+...
+TBD
+ xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=16.0 -O2 \
+  -Wall -Wextra -Werror -fobjc-arc -dynamiclib \
+  -install_name /usr/local/lib/libRiverHapticSettings.dylib \
+  -framework CoreFoundation "$out/MobileGestalt.tbd" \
+  "$repo/phone-tools/river-haptic-settings.m" -o "$out/libRiverHapticSettings.dylib"
+ codesign -f -s - "$out/libRiverHapticSettings.dylib"
+ codesign --verify --strict "$out/libRiverHapticSettings.dylib"
+ shasum -a 256 "$out/libRiverHapticSettings.dylib"
+fi
