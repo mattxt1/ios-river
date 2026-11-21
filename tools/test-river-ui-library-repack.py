@@ -90,3 +90,24 @@ except ValueError:
 else:
     raise AssertionError('Duplicate haptic Settings library was accepted')
 print('PASS Preferences-only haptic library addition and duplicate rejection')
+
+firmware = {module.AUDIO_METADATA_PATH: b'metadata', module.AUDIO_IMAGE_PATH: b'compressed'}
+audio = edit(autojoin, b'clock', adsp=b'boot helper', audio_boot=firmware)
+files = unpack(audio)
+assert files[module.ADSP_HELPER_PATH] == (0o755, b'boot helper', 0)
+assert all(files[name] == (0o644, blob, 0) for name, blob in firmware.items())
+config = plistlib.loads(files[launchd_path][1])
+job = config['LaunchDaemons'].pop('/System/Library/LaunchDaemons/org.river.audio-startup.plist')
+assert job['RunAtLoad'] and not job.get('KeepAlive')
+assert job['ProgramArguments'] == [module.ADSP_HELPER_PATH.decode(), '--boot-audio',
+                                  *[path.decode() for path in firmware]]
+assert config == plistlib.loads(unpack(autojoin)[launchd_path][1])
+assert files[other] == unpack(autojoin)[other]
+for original, helper in [(base, b'boot helper'), (audio, b'boot helper'), (autojoin, None)]:
+    try:
+        edit(original, b'clock', adsp=helper, audio_boot=firmware)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('Missing requirement or duplicate audio startup accepted')
+print('PASS one-shot audio boot integration and preservation of existing launchd jobs')

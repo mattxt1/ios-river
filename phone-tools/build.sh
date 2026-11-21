@@ -18,7 +18,9 @@ sign() {
 	if [ -f "$1-ents.plist" ]; then codesign -f -s - --entitlements "$1-ents.plist" "$out/$1"
 	else codesign -f -s - "$out/$1"; fi
 }
-for c in rput rget psx pstack vibrate fops river-flash-survey river-qg-log river-torch-test river-audio-survey river-codec-probe river-codec-clock river-adsp-status river-wifi-check river-wifi-state; do cc -o "$out/$c" "$c.c"; sign "$c"; done
+for c in rput rget psx pstack vibrate fops river-flash-survey river-qg-log river-torch-test river-audio-survey river-codec-probe river-codec-clock river-wifi-check river-wifi-state; do cc -o "$out/$c" "$c.c"; sign "$c"; done
+cc -lz -o "$out/river-adsp-status" river-adsp-status.c
+sign river-adsp-status
 cc -lproc -o "$out/river-kmsg" river-kmsg.c
 sign river-kmsg
 for m in oslog exq dumpcls; do cc -fobjc-arc -framework Foundation -o "$out/$m" "$m.m"; sign "$m"; done
