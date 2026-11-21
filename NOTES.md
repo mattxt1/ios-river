@@ -5,6 +5,44 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0360 Apple-compatible Bluetooth H4 stream candidate (2026-11-20)
+
+Patch 0360 maps the verified Pronto CMD/ACL packet channels to the
+`com.apple.uart.bluetooth` POSIX stream expected by iOS H4BC. The kernel
+supplies the stream termios options, bounds queues and partial handshakes,
+and admits one open descriptor at a time. Client eligibility is root or
+the installed Bluetooth executables running as mobile. It keeps Bluetooth
+polling off the Wi-Fi worker. The existing 0359 probe mode is still
+available. The transport mode is `rivbt=2`. Stock service startup,
+its device presence gate, board address provisioning and BlueTool startup
+remain subsequent tasks.
+
+The initial build stopped before a new kernel was produced. Its directory
+and partial log were retained. One replacement isolated build from the
+verified 0359 seed succeeded from kernel commit
+`2f4b9463527510606307cb91d231a5d874504729`. Kernel SHA-256
+`0014cacecd626aacf86e331881ec216fc5a0f86b28e82e61d57874aa873c06a3`.
+ASan/UBSan tests passed exclusive ownership, split writes, wrapping in
+both transport rings, ACL in both directions, delayed and blocked RX,
+bounded handshake failure and reopen. The 0359 controller fixture and
+0358 packaging checks passed too.
+
+The image is 33,071,104 bytes with a 607-byte command line. The only boot argument addition is `rivbt=2`. All firmware and
+RiverFiles blobs match 0358 byte for byte. Temporary 0360 SHA-256
+`f43054e183346a114c3f708ef82a900479efc5d5fd6557647726d2e2b9b8b90d`.
+0358 was rechecked as the rollback. The separately ad-hoc signed iOS
+stream check is SHA-256
+`adedbd588e1d1f65ebd76cb0023ff6721fb5ebbd79a84be128b01fc5323fb608`.
+It checks termios, single ownership, and reports controller HCI version,
+address shape and buffer size, then closes/reopens once and repeats the
+version query. It sends no scan, pairing or reset commands.
+
+0360 has not been booted. All phone actions require a new coordinated
+slot and the reservation. AirPods Max are selected for the later native
+discovery, pairing and reconnect test. That test requires native service
+bring-up. The 0360 candidate and signed diagnostic are in the private
+Bluetooth work directory.
+
 ## 0359 River Bluetooth command-channel diagnostic (2026-11-20)
 
 The phone's retained Pronto PAS 6 boot trace published APPS_RIVA_BT_CMD
