@@ -44,6 +44,18 @@ verified offline. Camera timing now has a local frame timestamp comparison
 tool, checked with a synthetic dropped-frame recording. See PERFORMANCE.md
 for the measurement procedure.
 
+### First filmed baseline boot
+
+The coordinator relayed that the camera was rolling and the Motorola
+bootloader was visible. The guarded temporary boot of verified 0358 was
+accepted at 23:06 Eastern on November 20. Trusted SSH on both routes
+initially timed out. A later trusted USB check listed SpringBoard and
+backboardd. Physical wallpaper and Home confirmation and the original
+clip were unavailable before the session paused. No replay input or
+candidate boot was sent. River was left on 0358, and the performance
+reservation was released. Private evidence is under
+`work/filmed-baseline-0358-usb` in the performance workspace.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
