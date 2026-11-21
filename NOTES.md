@@ -5,6 +5,26 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0368 Offline analysis of the stock daemon exit (2026-11-21)
+
+In the installed iOS 20H392 arm64 bluetoothd, the command-chain
+entries after the trace's successful `0x0c31` are the flow-control
+completion callback and the submitter for Write Default Erroneous Data
+Reporting `0x0c5b`. The descriptor for `0x0c5b` tests supported-command
+octet 18, mask `0x08`. The submission routine can return `0x274` (628)
+before queueing the opcode. Both 0368 traces lack a `0x0c5b` TX.
+An unsupported-command rejection is the leading hypothesis. The
+controller bitmap bytes and daemon reason were outside the 0368 capture.
+
+The installed daemon's restart path emits the numeric reason and
+context to unified logging before calling `_exit(1)`. The saved
+stdout/stderr logs lack that reason. A host-verified signed live
+unified-log reader is ready for separately authorized use after the
+unlock check on the exact 0368 image. The offline parser matches
+restart records to same-PID kernel replies and exits. Host fixtures
+covered matched, unmatched and absent reasons. This preparation
+changed no boot image or launch configuration and used no device slot.
+
 ## 0368 Bounded stock Bluetooth startup trace (2026-11-21)
 
 The retained 0366 readback shows three stock startup sessions. Each
