@@ -89,6 +89,19 @@ class NoPresentation(RuntimeError):
     pass
 
 
+class GestureNoPresentation(NoPresentation):
+    pass
+
+
+def process_ids(rows):
+    result = {}
+    for row in rows.decode(errors="replace").splitlines():
+        fields = row.split()
+        if len(fields) == 5 and fields[0].isdecimal() and fields[-1] in PROCESSES:
+            result[fields[-1]] = fields[0]
+    return result
+
+
 class River:
     def __init__(self, args, directory):
         self.directory = directory
@@ -163,7 +176,8 @@ class River:
                           unfinished_attempts=len(records) - finished)
         self.mark("presentation-timing", step=name, **timing)
         if not records:
-            raise NoPresentation(f"{name}: no new presentation attempt")
+            error = GestureNoPresentation if gesture else NoPresentation
+            raise error(f"{name}: no new presentation attempt")
         if not selected:
             raise RuntimeError(f"{name}: no completed scanout submission in the trace")
         latest = selected[-1]
@@ -184,7 +198,7 @@ class River:
         print(f"{name}: {state} (surface {layer['surface']}, {len(records)} present attempts)", flush=True)
         return state
 
-    def diagnose(self):
+    def diagnose(self, *, resample_stall=False):
         self.mark("diagnostics-start")
 
         def capture(name, command, timeout):
@@ -196,13 +210,9 @@ class River:
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             kernel = pool.submit(capture, "failure-kernel.txt", [BIN + "river-kmsg"], 30)
-            rows = capture("failure-processes.txt", [BIN + "psx"], 12)
+            initial = process_ids(capture("failure-processes.txt", [BIN + "psx"], 12))
             pending = {}
-            for row in rows.decode(errors="replace").splitlines():
-                fields = row.split()
-                if len(fields) != 5 or not fields[0].isdecimal() or fields[-1] not in PROCESSES:
-                    continue
-                pid, name = fields[0], fields[-1]
+            for name, pid in initial.items():
                 helpers = [("txt", [BIN + "pstack"])]
                 if self.helper:
                     helpers.append(("kcdata", [self.helper, "stackshot"]))
@@ -211,6 +221,16 @@ class River:
                                                        [*helper, pid], 16)
             results = {key: bool(job.result()) for key, job in pending.items()}
             kernel_ok = bool(kernel.result())
+            if resample_stall and self.helper:
+                self.mark("stall-resample-start")
+                latest = process_ids(capture("resample-processes.txt", [BIN + "psx"], 12))
+                stable = {name: initial[name] for name in PROCESSES[:2]
+                          if name in initial and initial[name] == latest.get(name)}
+                repeated = {name: pool.submit(capture, f"resample-{name}-{pid}.kcdata",
+                                              [self.helper, "stackshot", pid], 16)
+                            for name, pid in stable.items()}
+                self.mark("stall-resample-end", stable_pids=stable,
+                          captured={name: bool(job.result()) for name, job in repeated.items()})
         ok = kernel_ok and all(results.get((name, kind), False)
                                for name in PROCESSES[:2] for kind in ("kcdata", "txt"))
         self.mark("diagnostics-end", kernel=kernel_ok, files_with_data=sum(results.values()),
@@ -300,6 +320,8 @@ def main():
     parser.add_argument("--home-reference", type=Path)
     parser.add_argument("--spotlight-reference", type=Path)
     parser.add_argument("--confirmed-home", action="store_true", help="Use a just-confirmed physical Home if idle produces no new frame")
+    parser.add_argument("--stall-resample", action="store_true",
+                        help="Collect a second compositor stackshot pair if a gesture produces no attempts")
     parser.add_argument("--edge-checks", action="store_true", help="Append left and right fit-mode Spotlight transitions")
     parser.add_argument("--start-spotlight", action="store_true", help="Dismiss a verified Spotlight baseline before replay")
     parser.add_argument("--output", type=Path, required=True)
@@ -320,6 +342,8 @@ def main():
         parser.error("supply both reference frames together")
     if args.mode in ("spotlight", "gesture") and not args.home_reference:
         parser.error("screen checks require both reference frames")
+    if args.stall_resample and args.mode not in ("spotlight", "gesture"):
+        parser.error("--stall-resample requires spotlight or gesture mode")
     if args.edge_checks and (args.mode != "spotlight" or args.viewport != "fit"):
         parser.error("--edge-checks requires spotlight mode with --viewport fit")
     if args.mode == "gesture" and (not args.points or not args.expect):
@@ -345,7 +369,7 @@ def main():
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
         river.mark("failure", error=str(e))
         print(f"Replay stopped: {e}", flush=True)
-        river.diagnose()
+        river.diagnose(resample_stall=args.stall_resample and isinstance(e, GestureNoPresentation))
         raise SystemExit(1) from e
 
 

@@ -124,6 +124,25 @@ H.264 to `panel.mp4` and writes host UTC gesture and camera markers to
 Frame comparisons inside the runner use logical compositor pixels and the
 presentation trace describes attempts. Neither measures the physical panel.
 
+### Bounded resampling after a zero-attempt gesture
+
+For a specific stall follow-up, add `--stall-resample` to a bounded
+Spotlight or gesture run. A gesture that finishes with zero presentation
+attempts still stops replay. After the normal diagnostics, the runner
+reads the process list again and captures one extra SpringBoard and
+backboardd stackshot each, provided the corresponding PID is unchanged.
+An idle preflight with no attempts or a trace showing attempts with no
+scanout does not trigger the second sample. No additional gesture or
+restart is sent. Compare the stackshot timestamps and unique task IDs
+as well as thread IDs and wait owners.
+
+On the saved 0358 failure, the primary display thread of backboardd
+held a mutex needed by two workers and slept in `vm_object_destroy`
+during the last-unmap vnode reclaim path. The exact kernel puts the
+sleep in `vm_object_paging_wait`, whose condition combines in-progress
+paging and activity. A repeated capture can show whether the same wait
+chain is present later. It cannot identify the owner of either counter.
+
 ## Matched measurements in fit mode
 
 Start with one measured 0358 baseline boot and one measured candidate boot.

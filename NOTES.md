@@ -104,6 +104,33 @@ enabled audio worker with no error. The user confirmed Home responded
 after unlocking restored 0358. The reservation was released. Return
 evidence is in `work/0358-return`.
 
+### Offline analysis of the saved 0358 stall
+
+The 0358 kernel hash matched the baseline manifest. KCData shows
+SpringBoard thread 1185 blocked sending to backboardd PID 61. In
+backboardd, render-server thread 624 and worker 8236 waited on the
+pthread mutex owned by primary display thread 629. The kernel stack
+runs from self-task VM deallocation through vnode last-unmap and
+reclaim to `ubc_destroy_named` and `vm_object_destroy+348`.
+Disassembly identifies the call to `lck_rw_sleep` inside the
+`vm_object_paging_wait` loop. This distinguishes the observed wait
+from time spent in the fit resampler. The capture does not report
+which of the paging or activity counters was nonzero or its owner.
+A single sample does not give duration.
+
+The optional host-only `--stall-resample` replay flag records one extra
+SpringBoard/backboardd stackshot pair for unchanged PIDs after a
+zero-attempt gesture failure. It does not continue input. Host tests
+cover the trigger, default behavior, bounded pair and changed PID.
+The saved wait-chain decode and exact symbol sequence also passed.
+No new kernel was built and no device slot was requested.
+
+Frame-level reinspection places settled Home at 165.768 s after
+bootloader exit on 0358 and 178.178 s on the candidate. The interval
+from settled Home to wallpaper was 229.862 s and 189.762 s,
+respectively. The measured wallpaper gain is after Home appears,
+with the original interaction and single-pair limits.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
