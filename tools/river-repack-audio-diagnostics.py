@@ -249,8 +249,11 @@ def main():
                     help='Add the arm64 Preferences-only haptics compatibility library')
     ap.add_argument('--wifi-autojoin-helper', type=Path, help='Install the opt-in saved-network startup service')
     ap.add_argument('--wifi-monitor-helper', type=Path, help='Optional bounded read-only Wi-Fi monitor diagnostics')
-    ap.add_argument('--bluetooth-version-probe', action='store_true',
-                    help='Enable the one-shot Pronto HCI version probe on a probe-capable kernel')
+    bluetooth = ap.add_mutually_exclusive_group()
+    bluetooth.add_argument('--bluetooth-version-probe', action='store_true',
+                           help='Enable the one-shot Pronto HCI version probe')
+    bluetooth.add_argument('--bluetooth-h4-stream', action='store_true',
+                           help='Enable the Pronto Apple-compatible POSIX H4 stream')
     ap.add_argument('--msgbuf-bytes', type=int, choices=(131072, 262144, 1048576),
                     help='Optional bounded kernel log buffer for temporary diagnostics')
     ap.add_argument('--output', type=Path, required=True)
@@ -300,13 +303,14 @@ def main():
         else:
             cmdline += b' ' + token
         require(len(cmdline) < 608, 'Diagnostic command line exceeds fixed field')
-    if args.bluetooth_version_probe:
+    if args.bluetooth_version_probe or args.bluetooth_h4_stream:
         require(not any(token.startswith(b'rivbt=') for token in cmdline.split()),
-                'Bluetooth probe argument already present')
-        require(b'RIVER BT: HCI local version' in args.kernel.read_bytes(),
-                'Expected a Bluetooth probe-capable kernel')
-        cmdline += b' rivbt=1'
-        require(len(cmdline) < 608, 'Bluetooth probe command line exceeds fixed field')
+                'Bluetooth boot argument already present')
+        marker = (b'RIVER BT: native POSIX H4 stream registered' if args.bluetooth_h4_stream
+                  else b'RIVER BT: HCI local version')
+        require(marker in args.kernel.read_bytes(), 'Kernel lacks selected Bluetooth mode')
+        cmdline += b' rivbt=2' if args.bluetooth_h4_stream else b' rivbt=1'
+        require(len(cmdline) < 608, 'Bluetooth command line exceeds fixed field')
     adt_off, adt_size = struct.unpack_from('<2Q', prior, 0x20)
     require(adt_off + adt_size <= len(prior), 'Invalid ADT range')
     root, _ = adt.parse(prior[adt_off:adt_off + adt_size])
@@ -488,6 +492,8 @@ def main():
         manifest['msgbuf_bytes'] = args.msgbuf_bytes
     if args.bluetooth_version_probe:
         manifest['bluetooth_version_probe'] = True
+    if args.bluetooth_h4_stream:
+        manifest['bluetooth_h4_stream'] = True
     print(json.dumps(manifest, indent=2))
 
 

@@ -9,14 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* XNU bsd/sys/kern_control.h and sys_domain.h are absent from the iOS SDK. */
-struct river_control_info {
-    uint32_t id;
-    char name[96];
-};
-_Static_assert(sizeof(struct river_control_info) == 100, "Darwin ctl_info ABI");
-#define RIVER_CTLIOCGINFO _IOWR('N', 3, struct river_control_info)
-#define RIVER_SYSPROTO_CONTROL 2
+#include "river-bluetooth-control.h"
 
 static void
 report_path(const char *path, int character_device)
@@ -47,7 +40,7 @@ static void
 report_control(void)
 {
     static const char *const names[] = {
-        "com.apple.uart.bluetooth", "com.apple.uart.sk.bluetooth",
+        RIVER_BT_CONTROL, "com.apple.uart.sk.bluetooth",
     };
     int fd = socket(PF_SYSTEM, SOCK_DGRAM, RIVER_SYSPROTO_CONTROL);
     if (fd < 0) {
