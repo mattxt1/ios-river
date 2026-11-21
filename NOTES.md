@@ -5,6 +5,29 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Fit scanout performance candidate (2026-11-20)
+
+Performance work is isolated from the other milestones on
+`codex/river-performance-milestone`, based on `c77c48c`.
+Kernel commit `0753b634697d1204dc1e7f87e20cdf26ebf7e1f3` replaces
+per-pixel indexed reads in the nearest-neighbor horizontal fit with
+contiguous copies of the same pixels. Host checks match all panel pixels,
+the sidebars and edge geometry. A compatible trace reports attempts
+and separately timestamps successful fit scanout submissions. A
+controller submission alone does not establish physical visibility.
+
+Native XNU build and signing of both arm64 replay helpers passed. The
+33,052,672-byte candidate SHA-256 is
+`50233d8e081425f28a72d83dcd3440cf343894a35a922966d6baefd0efe265db`.
+RiverFiles, firmware and boot arguments are byte-identical to 0358.
+Verified 0358 rollback SHA-256 is
+`4bd785d92e2e73a51dfba59119058a089f49e486a4f79d9f2eb314d86bc66010`.
+The private manifest and guarded boot observer are in the performance
+milestone work directory. The candidate remains local. Matched on-device
+replays, visible-wallpaper timing, the Spotlight freeze investigation and
+checks of the known existing device behavior remain pending. See
+PERFORMANCE.md for the measurement procedure.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
