@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>River H.264 software playback</title>
+<style>
+body{font:18px system-ui;margin:16px;background:#181818;color:white}
+canvas{display:block;width:100%;background:#000}
+</style>
+<h1>River video test</h1>
+<canvas width="320" height="180" aria-label="Moving color-bar test clip"></canvas>
+<p id="state" aria-live="polite">Loading software decoder…</p>
+<script src="h264bsd_wasm.js"></script>
+<script src="h264bsd_decoder.js"></script>
+<script src="software.js"></script>

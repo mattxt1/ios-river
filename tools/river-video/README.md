@@ -1,0 +1,52 @@
+# River video playback test
+
+The test serves one silent, four-second H.264 Constrained Baseline Level 3.0
+clip at 320×180, 24 fps, and 96 frames. The source is FFmpeg's generated
+`testsrc2` pattern. The native Safari page uses the MP4. The software page uses
+the same compressed NAL units with Annex B framing. FFmpeg only encodes the
+fixture once, then remuxes it without decoding or re-encoding video.
+
+## Build and run
+
+Use the local workspace for the checkout and for all generated files.
+Prepare a checkout of [h264bsd](https://github.com/oneam/h264bsd) containing
+commit `42bcb5d753ad86d84903354bf3c68423c28adb7b`. The preparation script
+reads the WASM module, wrapper and license from that exact commit.
+FFmpeg with libx264, Node and the iPhoneOS SDK are required.
+
+```sh
+tools/river-video/prepare.sh /path/to/local/h264bsd /path/to/new/test-directory
+node /path/to/test-directory/test-software.cjs
+node /path/to/test-directory/server.js
+```
+
+The server binds to River's USB link at `192.168.7.1:8765` and handles the
+byte ranges Safari requests for an MP4. Set `RIVER_VIDEO_BIND=127.0.0.1` for
+a host-only run or `RIVER_VIDEO_PORT` to change the port.
+
+After obtaining the shared-device reservation, use Safari to open
+`http://192.168.7.1:8765/` for the stock playback path or
+`http://192.168.7.1:8765/software.html` for the verified software path. The
+native page also links to software playback. Each software run creates a new
+decoder state, presents 96 frames in a 2D canvas, and releases the decoder.
+The page plays four runs and then holds the final frame. The HTTP status
+messages include sampled decoded pixel hashes. To verify visible output,
+compare at least two readbacks of the active full-screen compositor surfaces.
+
+## Signed decoder probes
+
+`prepare.sh` builds and verifies the signatures of two iOS arm64 tools.
+Install them and the generated MP4 to unique temporary paths using the
+existing trusted River transport. Give the synthetic MP4 a `.mp4` suffix
+and a mode readable by the system media service. Verify transferred hashes.
+Run the decoder as `river-video-decode FILE default bgra` for the least
+disruptive known native reproduction. The first few callback errors are
+printed alongside input, output and distinct pixel counts.
+`river-video-pixel` checks basic local and IOSurface-backed CoreVideo buffer
+creation. Native/automatic YUV decode attempts on 0358 hit an additional VM
+guard during VideoToolbox cleanup. Preserve kernel diagnostics before retrying
+those modes. Native Safari reproduction can restart the media daemon.
+
+The software path is scoped to this test fixture. Native Safari MP4 playback
+and system-wide VideoToolbox compatibility remain open. The test does not
+modify the boot image, firmware, audio coordinator or display code.

@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>River H.264 playback</title>
+<style>body{font: 18px system-ui;margin:16px;background:#181818;color:white} video{width:100%;background:black} a{color:#9dd4ff}</style>
+<h1>River video test</h1>
+<video id="clip" src="/clip.mp4" muted playsinline autoplay loop controls></video>
+<p><a href="/software.html">Play with the software decoder</a></p>
+<pre id="state"></pre>
+<script>
+const clip = document.querySelector('#clip');
+const state = document.querySelector('#state');
+function report(event) {
+  const data = {
+    event, time:clip.currentTime, ready:clip.readyState, width:clip.videoWidth,
+    height:clip.videoHeight, error:clip.error?.code, message:clip.error?.message,
+    frames:clip.getVideoPlaybackQuality?.().totalVideoFrames
+  };
+  state.textContent = JSON.stringify(data,null,2);
+  fetch('/status?' + new URLSearchParams(data), {cache:'no-store'}).catch(()=>{});
+}
+for (const event of ['loadedmetadata','loadeddata','playing','waiting','error','stalled']) {
+  clip.addEventListener(event, () => report(event));
+}
+let reports = 0;
+const timer = setInterval(() => {
+  report('sample');
+  if (++reports >= 18) { clearInterval(timer); clip.pause(); }
+}, 1000);
+clip.play().catch(e => report(e.name));
+</script>

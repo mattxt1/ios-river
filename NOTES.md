@@ -5,6 +5,47 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## River video playback on 0358 (2026-11-20)
+
+The isolated video branch starts at `c77c48c`. The tested clip is a local
+159,811-byte, four-second MP4 containing 96 frames of silent H.264 Constrained
+Baseline, Level 3.0, 320×180, 24 fps, 8-bit 4:2:0. MP4 SHA-256
+`7e86aba09a5b7574be53d0bce14f99d166b3e5f3747564bc6d54adbb0c442fb1`.
+
+On temporary image 0358, stock MobileSafari fetched the complete MP4 using
+HTTP byte ranges, recognized 320×180, and returned HTML media error 3
+before displaying any frame. Kernel diagnostics recorded an abort of
+mediaserverd followed by launchd recovery. The signed VideoToolbox probe
+demuxed 96 H.264 samples. Its session was created successfully and hardware
+H.264 support reported false. BGRA returned 96 callback parameter errors
+(-12902), zero images and no usable hardware-use property. Automatic and NV12
+output returned CoreVideo -6661 before VideoToolbox hit a VM deallocation
+guard. Same-boot symbolication places the cleanup caller in VideoToolbox.
+Standalone CoreVideo allocation passed for BGRA, both two-plane NV12 range
+formats and three-plane I420, with and without IOSurface. These observations
+bound the native failure before rendering. They do not establish the bad
+decoder parameter, the media-server exception cause, or a kernel correction.
+
+The software page decodes the same H.264 NAL units in Safari through h264bsd
+WebAssembly and draws the RGBA output in a 2D canvas. FFmpeg only changed
+container framing for this path. The host test and Safari each completed four
+96-frame loops. Sampled pixel hashes matched across host and River runs.
+River recorded 206 present attempts in the software capture window, with
+the full 1125×2436 compositor canvas on surfaces 2 and 4. Readbacks from
+those surfaces contained the color pattern at distinct embedded timecodes,
+including 1.583 and 2.750 seconds. Physical panel observation and playback
+cadence were not independently measured. See `tools/river-video/README.md`
+for setup and signed probes.
+
+After playback the display reported fit and the audio coordinator reported
+enabled=1, worker=1, blocked=0, error=0. SpringBoard and backboardd stayed
+running, and en0 remained associated. No flash or reboot. The 0358 boot
+image and its verified 0356 rollback were both checked against the
+device-usability manifest before testing. No boot artifacts, stock firmware,
+keys or private captures are included in the branch. Native MP4 playback
+and a system-wide fix remain open. Private diagnostics and signed probe
+builds live in the canonical November 20 river-video-milestone workspace.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
