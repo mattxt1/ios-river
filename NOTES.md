@@ -5,6 +5,39 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0370 native build and exact temporary candidate verified offline (2026-11-21)
+
+The single required-helper build from committed source
+0ce802f6c2bc96327cfe105429338cf12ca75125 completed successfully in
+work/build/river-0ce802f6c2bc-pcMqIg. It used the verified complete0358 seed,
+applying0367 and0370; no duplicate build or River access. Kernel SHA
+84fa4ce06395a45f780fc05836ccf4f5ec4f78205bc0f230b9004812c14cee1f.
+Compiled SweetSurface.cpp is byte-identical to verified0367. Compiled
+SweetFramebuffer.cpp equals that verified source plus only the exact0370 hunk,
+reapplied independently with zero fuzz. The compiled RIVER kernel contains the
+new PlaneBaseAlignmentLinear key. All manifest/source/hash checks passed.
+
+Packaged with required repacker against exact original0367. Candidate
+work/river-video-alignment-0370.img SHA
+6654635aedfcee57fb0251ff41c03554c0e622d805dd5fc7fba8fae54725d787,
+33052672bytes, identical599-byte command line. Independent extraction compared
+all five firmware/userland blobs including RiverFiles byte-for-byte to0367.
+No launchd/media stderr overlay is included. Kernel rebase verification passed.
+Manifest work/video-0370-manifest.json. Original0367 rollback SHA
+16cade462712d9b421390e85c26569d17b75222a575155007bc7fbf2f9bd9ae8.
+Private boot-0370.py pins exact candidate/source and rollback; both dryruns pass.
+
+Signed narrow runtime property reader SHA
+29c60ddccd4fe4973ab8916eb16412d2238ce77664bddb163f0e040717579c2c
+reads only AppleCLCD's two named alignment properties, defensively checks type,
+requires plane dictionary/linear64bytes and absent stride property, and exits
+within5seconds. Private player-0370-slot.py requires fresh boot provenance and
+healthy baseline, verifies that live contract, then runs the unchanged signed
+local AVPlayer once. No HTTP, Safari or broad-log fallback. Visible app proof is
+later separately authorized. Both tool compile/signature and runner offline
+checks passed. About18.2GiB free after packaging. Working UIKit archive hashes
+remain55b0e411... . No hardware success or playback-fix claim until device test.
+
 ## 0370 display-alignment contract fix ready for native build (2026-11-21)
 
 Coordinator assigned0370. River now publishes DisplayPipePlaneBaseAlignment as

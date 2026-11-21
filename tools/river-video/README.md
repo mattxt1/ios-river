@@ -538,3 +538,33 @@ This explains the exception and supports a narrow type correction while retainin
 value64. The absent stride-requirements property has an explicit framework default;
 no extra property/value change is justified by this trace. A fix remains unbuilt
 and unverified on River. The working UIKit route is preserved.
+
+## Candidate0370: display-alignment dictionary contract
+
+Patch0370 corrects the observed scalar/dictionary mismatch for River only:
+DisplayPipePlaneBaseAlignment becomes a dictionary with
+PlaneBaseAlignmentLinear=OSNumber64 (32-bit byte count). It leaves the absent
+stride requirement's64-byte fallback, other boards, surface code and fit/timing
+unchanged. Failed allocation/publication leaves the property absent for the
+same framework fallback. It never publishes an invalid scalar on River.
+
+The actual-publication regression reconstructs the source patch series and
+executes its publication under ASan/UBSan, then calls real Foundation's
+CFDictionaryGetValue/CFNumber consumer contract. It reproduces the old exception,
+checks plane and stride dictionary byte counts/defaults, ownership and failure
+paths, and unchanged other-board behavior. Existing plane-layout/composition
+regressions pass. One native build passed and packaging verified original0367's
+unchanged firmware/userland/599-byte commandline with its exact rollback.
+
+```sh
+python3 tools/test-river-display-alignment.py
+python3 tools/test-river-surface-plane-layout.py
+python3 tools/test-river-composition-trace.py
+```
+
+The signed river-video-display-contract reader checks only the two registry
+properties with a5-second hard exit. A future0370 local test verifies exact boot
+provenance, health and live dictionary before one unchanged local AVPlayer run.
+No HTTP or Safari is bundled with this slot; on-screen app proof requires separate
+coordination. Candidate0370 has not booted and is not yet a verified playback fix.
+The prior working UIKit archive is preserved.
