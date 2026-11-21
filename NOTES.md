@@ -5,6 +5,42 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Standalone local AVPlayer reproduces Safari media-service abort (2026-11-21)
+
+The performance reader reached its CPU budget without wallpaper events; the
+coordinator excluded shared boot. The standalone plan/checks were unchanged.
+A fresh exact original0367 temporary boot passed fastboot River identity and
+candidate/rollback verification. Coordinator relayed unlocked Home/fit/USB.
+Runtime args and boot time matched boot-0367-20261121T221919702870Z/boot-record.json.
+Tool/clip transfer fingerprints and baseline checks passed.
+
+The signed local-file AVPlayer probe exited1. Its own-process recorder was armed,
+but no originating throw or caught exception occurred. Player stayed unready,
+currentTime0/outputs0/ended0, then itemStatusFailed with AVFoundationErrorDomain
+-11819 'Cannot Complete Action'. The local SDK maps -11819 to
+AVErrorMediaServicesWereReset. The logged status-change sample elapsed1.808s;
+this is an observation time, not an originating-exception timestamp.
+
+Kernel records mediaserverd28 SIGABRT at uptime521.041s and restart as465.
+After subtracting the recorded shared-cache slides, the full PC/LR and all10
+backtrace addresses exactly match the gated0367 Safari failure. Own-task
+snapshots and kernel ring were preserved. The exception's originating text
+remains absent because the failing service is outside the diagnostic process.
+HTTP was skipped after local failure, no server started, and no Safari ran.
+This reproduces the failure in normal local player/item playback independently
+of browser/network delivery. It does not identify an originating exception or
+establish a layer/presentation root cause. Earlier96-frame elementary and all
+four reader/decode modes remain verified.
+
+The runner removed all three staged files and verified no test process, then
+retained ownership because the PID changed. A bounded recovery check verified
+unlocked Home, unchanged SpringBoard26, stable mediaserverd465, healthy enabled
+audio and associated Wi-Fi. Its temporary status helper was removed. Reservation
+released. No repeat playback, additional boot, flashing or user interaction.
+Private evidence work/player-0367-20261121T222724490977Z contains result-summary,
+local player/error/own-task stacks, failure-kernel-exception, cleanup and recovery.
+Coordinator received failure, normalized-match evidence and release.
+
 ## Strict filtered shared-boot player adapter pinned offline (2026-11-21)
 
 Coordinator corrected the earlier audit target:7e6ac9b9 is the previously tested

@@ -458,3 +458,12 @@ The approved reduced-overhead image and real pin-mutation checks passed offline.
 No shared hardware test has run. A variant-only failure needs original0367
 confirmation before root-cause attribution. Restoration of the original launchd
 job list requires a separately authorized original0367 temporary boot.
+
+The standalone player was subsequently tested on fresh original0367. Local-file
+mode failed before readiness/output with AVFoundation-11819 (media services
+reset) and mediaserverd SIGABRT. The normalized PC/LR/ten-frame backtrace exactly
+matched Safari's failure. The diagnostic's recorder was armed but logged no
+own-task throw. HTTP was correctly skipped and no server/Safari ran. Cleanup
+and bounded Home/service recovery checks passed before release. This gives a
+smaller browser/network-independent reproducer; the originating service-side
+exception and normal playback fix remain unresolved.
