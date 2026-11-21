@@ -303,8 +303,8 @@ zero frames and a mediaserverd abort. Matching-cache symbolication shows an
 exception-termination path on a dispatch queue, without the originating text.
 The passed default elementary route remains an independent checkpoint.
 
-Build a separate signed diagnostic plus its own-process exception recorder and
-unchanged elementary control. Build products stay in a new local work directory.
+Build a separate signed diagnostic with a directly linked own-process exception
+recorder and the unchanged elementary control. Build products stay in a new local work directory.
 
 ```sh
 sh tools/river-video/build-asset-diagnostic.sh host /local/new-host-build
@@ -331,23 +331,30 @@ PTS checks, output hashes, and cleanup phase. Empty reader marker samples are
 skipped within a bounded loop. It uses the existing20/22-second setup and10/12-
 second decode budgets, with a40-second host cap.
 
-For that one diagnostic invocation only, set DYLD_INSERT_LIBRARIES to the signed
-libriver-video-exception-trace.dylib. It records the first four Objective-C
-throws, bounded name/reason and16 own-thread return addresses, then forwards
-the original throw. Main-path exceptions are caught and return65. An own-task
-uncaught handler also logs asynchronous exception information before the usual
-termination. No system service, Safari, launch environment or preference is
-modified. The recorder does not catch C++ throws or exceptions in remote media
-services. A remote-service abort with no local throw remains inconclusive for
-its originating exception.
+The recorder is directly linked into the diagnostic and explicitly installs
+objc_setExceptionPreprocessor in that process. The entry point is checked at
+runtime and present in the matching iOS16 cache. It records the first four
+Objective-C throws, bounded name/reason and16 own-thread return addresses,
+preserves any prior preprocessor's result, and returns the same exception to
+the runtime. Main-path exceptions are caught and return65; an own-task uncaught
+handler logs async exception information before normal termination. No library
+insertion environment, service, Safari, launch configuration or preference is
+modified. The recorder does not catch C++ throws or remote media exceptions.
+A remote-service abort with no local throw remains inconclusive for its origin.
+
+The initial River self-check caught/logged its synthetic exception but did not
+load the former inserted recorder. It stopped before decoding, cleaned up and
+released with unchanged baseline. The direct linked revision removes that
+loader dependency. Its successful host tests do not establish River runtime
+behavior; a fresh slot must first pass the caught-exception self-check.
 
 Host tests passed all four96-frame modes, exact compressed-packet/PTS equality,
 matching sampled BGRA hashes against the default elementary control, one traced
 caught exception with exit65, one traced own-task async exception with SIGABRT,
-and hard exit124 at22seconds when stderr cannot drain. The trace forwarding bug
-found by the synthetic test was fixed before the final signed build and checks.
+and hard exit124 at22seconds when stderr cannot drain. The directly linked runtime revision passed these tests without any library
+insertion environment.
 
-The private asset-0367-slot.py is offline by default. A fresh coordinator slot
+The revised private asset-runtime-0367-slot.py is offline by default. A fresh coordinator slot
 is required. It checks the matching0367 boot record/runtime identity, baseline
 health and input/tool fingerprints. It first verifies a caught synthetic
 exception in its own process, then the default elementary control. It runs the
@@ -355,4 +362,4 @@ four asset modes in the table's order, one at a time, stops after the first
 failure, and checks health after every process. It never launches Safari or
 injects a service. Cleanup removes only uniquely staged tools/fixtures and
 releases ownership only after baseline checks; a service restart retains the
-reservation for recovery. No device execution has occurred for this probe.
+reservation for recovery. No device execution has occurred for the direct-recorder revision.

@@ -5,6 +5,40 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## River trace self-check stopped safely; direct recorder revision prepared (2026-11-21)
+
+The coordinator assigned the post-performance slot on the same0367 boot.
+Runtime arguments and boot time matched the fresh guarded record. Staging
+fingerprints passed. The caught synthetic exception returned through the probe's
+normal handler and logged its name/reason/stack, but the inserted recorder did
+not load (no constructor/throw trace). Required self-check failed, so neither
+elementary nor asset modes ran. All six staged files removed; SpringBoard171,
+mediaserverd28, audio and Wi-Fi matched baseline. Reservation released.
+Evidence work/asset-0367-20261121T075724149554Z.
+
+Revised recorder is linked directly into the diagnostic and explicitly installs
+an own-process objc_setExceptionPreprocessor callback. The entry point is in the
+matching iOS16 cache and checked at runtime. It preserves the previous callback
+result and normal exception behavior; no DYLD insertion environment or service
+changes. Final revised host tests passed all four96-frame modes, packet/pixel
+comparisons, caught/async exception logging and blocked-output exit124 at22s.
+No device action during the revision. Signed diagnostic SHA
+756e2fd0dcf12a3bb4f56d09ed34694459a1f7015132455133aa90d8f3f03ad4,
+control d9bd67951580c43f7839452a7b247a21336bc04160cd742ead7daf9f2744a079.
+Artifacts work/asset-ios-runtime, manifest work/asset-runtime-manifest.json,
+host results work/asset-host-runtime-check, private runner asset-runtime-0367-slot.py.
+The revised caught-exception check must pass before its one-run decode sequence.
+Fresh coordinator slot required; no Safari or reboot included.
+
+Authorized local storage cleanup removed1960 regenerable object/dependency files
+from the completed0367 staging tree and its private compiler cache, totaling
+242,258,114 logical bytes. Boot image, final kernel and manifests hash-verified
+unchanged; source inputs, build logs, symbols and all unique evidence retained.
+APFS/shared allocation and concurrent work make immediate free-space changes
+non-attributable; final free space was about3.8GiB. Audit is private
+work/storage-cleanup-asset-runtime.json. The staged0367 job is no longer a
+complete object-cache seed; use the preserved verified0358 seed for new builds.
+
 ## Standalone asset-reader and own-process exception discriminator ready (2026-11-21)
 
 Built and signed river-video-asset-diagnostic plus a standalone-only ObjC throw
