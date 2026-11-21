@@ -40,10 +40,29 @@ The check emits results as they arrive and requires the controller
 version to match across its two sessions. The private runner retains
 partial stdout on errors and timeouts.
 
-0361 has not been booted. The video milestone had the device slot during
-this work. The next separately coordinated slot is for one transport
-check with the same 250 ms reopen delay. Native daemon startup,
-discovery, pairing and reconnect with AirPods Max remain pending.
+The guarded temporary 0361 boot passed the user's Home check. The signed
+probe's Wi-Fi command attempt timed out at SSH banner exchange, before
+any probe execution. A trusted USB connection verified its exact
+fingerprint and ran the probe once. Command and ACL endpoints opened on
+the first session, termios and EBUSY checks passed, and the three HCI
+queries returned version 0x09, manufacturer 0x001d, subversion 0x07d3,
+a nonempty address and seven 1,024-byte classic ACL buffers. No address
+bytes were logged and no ACL payloads were transferred.
+
+The host published both endpoints CLOSED, reset its TX heads and RX tails
+and rang the doorbell. At the reopen, both peer endpoints reported state
+4 (CLOSING). They stayed CLOSING for all 80 preflight polls. The command
+TX tail remained 69 and RX head 99 while both host-owned cursors stayed
+zero. The ACL cursors stayed zero on both sides. The second socket
+returned EIO before attempting an OPENING transition or sending HCI.
+This locates the failure at peer close completion even on the unused ACL
+channel. Investigate the firmware's close acknowledgment handshake before
+changing ring recovery or repeating a probe.
+
+Post-check Home processes were alive, Wi-Fi associated and audio reported
+enabled=1, worker=1, blocked=0, error=0. The phone was left on temporary
+0361 and the reservation released. Native daemon startup, discovery,
+pairing and reconnect with AirPods Max remain pending.
 
 ## 0360 Apple-compatible Bluetooth H4 stream candidate (2026-11-20)
 
