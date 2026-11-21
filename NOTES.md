@@ -62,9 +62,11 @@ and mediaserverd 28 were alive. Wi-Fi was associated and audio reported
 enabled=1 worker=1 blocked=0 error=0. Kernel evidence showed HID attach
 and button events. The display trace readback had zero retained frames,
 and the captures do not identify the cause of the unlock symptom.
-The Bluetooth milestone retained the reservation while awaiting a
-coordinated 0358 rollback. The rollback fingerprint was verified.
-No AirPods Max test started.
+The coordinator authorized a guarded temporary 0358 rollback. The
+user confirmed swipe-up and Home worked. Trusted USB reported the
+original launchd fingerprint, Wi-Fi associated, and audio ready with no
+errors. The Bluetooth reservation was released. No AirPods Max test
+started.
 
 ## 0362 River stock SMD close acknowledgment (2026-11-20)
 
