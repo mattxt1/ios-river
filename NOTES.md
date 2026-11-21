@@ -56,6 +56,30 @@ candidate boot was sent. River was left on 0358, and the performance
 reservation was released. Private evidence is under
 `work/filmed-baseline-0358-usb` in the performance workspace.
 
+### 0358 baseline measurement and candidate start
+
+The supplied 0358 video showed the last intact bootloader at frame 735
+(30.638333 s), a mixed transition in the next frame (30.680000 s), and the
+first recognizable blue wallpaper at frame 11741 (426.268333 s), following
+a dark frame at 426.235000 s. The observed interval was 395.630 s and the
+frame-sampling bound was 395.555–395.630 s. Home appeared approximately
+165 s after bootloader exit. The wallpaper briefly went dark again.
+The user separately confirmed Home, fit and physical touch at both edges.
+
+The baseline replay over trusted USB completed two Spotlight cycles.
+The third open returned from input injection but produced zero new
+presentation attempts in the trace window. The runner saved kernel,
+SpringBoard and backboardd diagnostics before the candidate boot.
+Largest attempt gaps on the two completed opens were about 250 ms.
+The simulated edge steps were not reached. These are attempt timings.
+
+The coordinator confirmed that the same camera was rolling and the
+Motorola bootloader was visible. At 23:21:35 Eastern the Mac sent the
+verified fit candidate; fastboot returned success at 23:21:36.651.
+Candidate video and runtime checks are pending. Evidence is in the
+performance workspace under `work/incoming`, `work/0358-spotlight-usb`,
+and `work/filmed-fit-candidate-usb`.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
