@@ -5,6 +5,17 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Concurrent app attempt stopped before staging (2026-11-21)
+
+The authorized slot passed live app/audio/Wi-Fi baseline but timed out during
+fresh kernel-log retrieval after25seconds and393000bytes. The coordinator's
+stop-on-prerequisite-failure instruction applied. No test app, archive,
+helper or sampler was staged and no launch occurred. Post-check remained
+healthy and the reservation was released. Partial raw evidence is retained
+in work/app-slot-20261121T052236006530Z. Future baseline verification should
+emit a small on-device lifecycle-marker/boot-time summary instead of
+transferring the entire kernel buffer. A new slot is required.
+
 ## Concurrent UIKit compositor capture prepared offline (2026-11-21)
 
 The signed app and compact fixture remain byte-for-byte unchanged. The new
