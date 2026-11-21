@@ -41,9 +41,24 @@ Temporary 0362 image SHA-256
 match 0358 byte for byte and the 0358 rollback was hash-verified.
 The 0361 signed probe is reused byte for byte.
 
-0362 is unbooted. A new coordinated slot is required for the same
-single signed 250 ms reopen check. Native daemon startup, physical ACL
-traffic, discovery, pairing and reconnect with AirPods Max remain open.
+River accepted the guarded temporary 0362 boot and the user confirmed
+Home after unlock. The signed probe's fingerprint matched on River.
+One two-session probe passed over trusted USB. The first session
+completed all three calls, reported a nonempty controller address and
+seven 1,024-byte ACL buffers, and locally closed both channels. On the
+reopen, both peer endpoints were CLOSING with their earlier cursors.
+After local OPENING, both peers advanced to OPENED at poll 1 (about 6 ms)
+with all four cursors reset on both channels. The second session matched
+HCI version 0x09, manufacturer 0x001d and subversion 0x07d3. Both local
+endpoints logged CLOSED on its final release. The kernel counted three
+command/event exchanges in session one and one in session two. No ACL
+payload was sent.
+
+Post-check Wi-Fi was associated (state 4/result 1) and automatic audio
+reported enabled=1, worker=1, blocked=0, error=0. River remained on
+temporary 0362 and the reservation was released for video. Native daemon
+startup, physical ACL traffic, discovery, pairing and reconnect with
+AirPods Max remain open.
 
 ## 0361 River Bluetooth SMD close and reopen candidate (2026-11-20)
 
