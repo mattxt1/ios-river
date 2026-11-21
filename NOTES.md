@@ -27,7 +27,21 @@ device-usability workspace under `work`. The guarded temporary boot was
 accepted. Live kernel readback verified AW8691 ID 0x91, all 344 waveform
 bytes, and 12 kHz PWM. The signed diagnostic reported native mode and
 haptic readiness. Wi-Fi auto-joined and normal en0 HTTP passed again.
-The direct pulse remains pending user readiness and tactile confirmation.
+The user confirmed Home worked, then clearly felt a single signed direct
+pulse with Settings untouched. The controller reported GO=1 at gain 0x28
+and DONE (IRQ 0x1) at the end sample about 106 ms later. The deadline
+bounded the stop, and does not establish the waveform's physical duration.
+SpringBoard remained PID 26 and Wi-Fi remained associated. Private
+evidence is in the local `work/0353-haptics-first-pulse.txt`.
+
+Commit `c64d535` uses the native `effects-haptic` system preference and
+`visceral` keyboard preference separately, and adds a keyboard-generator
+hook using the real on-device Objective-C signature. Host regressions,
+signed iOS build and secure repack passed. The temporary 0354 candidate
+`c370fee71addec76142c862e91222b8d3b1d45b2e1bca39ec256b1d2d1e40791`
+keeps the proven 0353 kernel and changes the SpringBoard bridge only.
+0353 is the verified rollback. Native UIKit and physical keyboard/settings
+tests remain pending. Full Core Haptics capability is still absent.
 
 ## 0352 saved-network startup and reconnect service (2026-11-20)
 
