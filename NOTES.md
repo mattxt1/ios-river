@@ -5,6 +5,28 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Three-point native video sample on 0362 (2026-11-21)
+
+One authorized run independently captured the fresh 0362 local_fstate kernel
+marker and current shared-cache slide 0xfd28000. The compact clip and changed
+probe hashes matched. At two seconds the main thread waited for the remote
+AVAssetReader startReading extraction reply. At five seconds its stack reached
+vtCreateAndPopulateVideoDecoderRegistry through VTDecompressionSessionCreateWithOptions.
+At ten seconds it was in dyld loader/platform checks reached by VTLoadVideoDecoder.
+Thus setup advanced between samples but session creation had not returned.
+No decode was submitted. The phase label asset-open spans the setup calls;
+it must not be read as proof execution stayed inside asset opening.
+
+Main-thread cumulative user/system time was 63053/68813 us at two seconds,
+65191/73377 us at five, and 71239/82784 us at ten. This run provides setup
+progress and low CPU consumption evidence. It does not measure decode speed
+or prove the H264SW loop is stranded. The probe exited124 on its own, all
+staged files were removed, no residual process was listed, PIDs26/28 stayed,
+audio and Wi-Fi were healthy, and the reservation was released.
+Raw evidence: work/compact-20261121T050318552662Z in this milestone workspace.
+A future probe should label reader and session creation separately, then
+measure decoding from the successful session boundary. A fresh slot is needed.
+
 ## H264SW progress diagnostic prepared offline (2026-11-20)
 
 Disassembly bounds the sampled initializer at 0x1f0f63640 to 21 iterations
