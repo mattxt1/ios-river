@@ -203,3 +203,46 @@ roundtrip independently failed NV12 reconstruction while BGRA passed.
 The native 0367 kernel and temporary image built successfully with the
 0358 payload blobs and command line preserved exactly. Device verification
 of this correction and stock Safari playback is pending.
+
+## Isolate phone HTTP reachability from Safari startup
+
+0367 passed NV12 reconstruction and public-default native decoding of the
+original96-frame fixture. The first Safari follow-up remained black and made
+no HTTP request during its bounded capture. Verify page reachability before
+counting another playback attempt.
+
+`phone-tools/river-video-http-check.c` performs one plain HTTP GET to an IPv4
+host and requires status200, exact body length and SHA-256. It uses a single
+10-second connect/send/receive budget with a12-second process hard exit.
+It accepts at most64KiB of body and16KiB of headers. It does not run Safari,
+JavaScript or media. Build for iOS16 arm64 with CommonCrypto from the SDK,
+then ad-hoc sign and verify with codesign. The same source builds on macOS.
+
+`reachability-server.js HOST PORT NEW_DIRECTORY` serves a nonce-specific
+HTML diagnostic page, records its exact bytes/hash in a manifest, and logs a
+separate JavaScript DOM beacon. It contains no media endpoint or video element.
+It closes after60seconds and should also be stopped by its owning runner.
+Use the host address selected by the route to the trusted Wi-Fi SSH address.
+The command-line exact-page fetch proves reachability independently of Safari.
+Only a later page request and nonce DOM beacon with a WebKit user agent prove
+that Safari loaded and ran that page. An accepted openurl request alone does
+not establish page loading or playback.
+
+Host integration verification takes a compiled macOS fetcher and a local
+scratch root. It checks exact real-server content, mismatched fingerprints,
+missing media, separation of CLI fetch from the DOM beacon, and a stalled
+response deadline.
+
+```sh
+python3 tools/river-video/test-reachability.py /absolute/path/to/macos-fetcher /local/scratch
+```
+
+The next device test requires a fresh coordinator slot and atomic reservation.
+Check unchanged baseline services, healthy audio/Wi-Fi and unlocked Home.
+Stage only the signed fetcher and existing Home-status helper at unique paths.
+Fetch and verify the exact diagnostic page first. If it fails, stop before
+launching Safari. If it passes, launch the same URL once and allow20seconds
+from launch for a separate WebKit DOM beacon. Record frontmost status, close
+the diagnostic browser, stop the owned server, remove staged files, recheck
+baseline services and release. A failure or timeout is a diagnostic result,
+not a media decode failure. This diagnostic never starts video playback.

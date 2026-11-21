@@ -5,6 +5,24 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Offline HTTP and Safari first-launch discriminator prepared (2026-11-21)
+
+A signed arm64 POSIX HTTP helper now verifies exact served page length/SHA-256
+without using Safari. The complete socket operation has a10-second deadline
+and12-second hard exit. A scoped nonce-page server separately records a WebKit
+DOM beacon, contains no video/media and shuts down after60seconds. Host tests
+passed exact-page fetch, hash mismatch rejection, missing-media rejection,
+CLI/DOM-beacon separation and a stalled response exit at10.01seconds.
+
+The private reachability-0367-slot.py runner is offline by default and has not
+accessed River. A fresh coordinator slot is required. It checks unlocked Home
+and baseline health, uses trusted Wi-Fi and the corresponding host LAN route,
+requires exact phone fetch before one Safari launch, waits at most20seconds
+from launch for its separate WebKit beacon, then closes/removes the diagnostic
+and checks health before release. It never starts playback. Signed helper
+SHA-256 91cebfc7918fbfe0161350d1698e7c3e28d5d59dc061b5186a6cc388aab68b06.
+The passed0367 native-decode/NV12 checkpoint remains intact.
+
 ## 0367 single stock Safari attempt inconclusive before page load (2026-11-21)
 
 The coordinator authorized one bounded native HTMLVideoElement test on the
