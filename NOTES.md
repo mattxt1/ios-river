@@ -5,6 +5,40 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Gated0367 stock Safari playback failed after proven page load (2026-11-21)
+
+Fresh guarded0367 temporary boot was accepted and user-confirmed Home/full fit.
+The running boot arguments and boot time matched its successful boot record.
+The first Wi-Fi SSH baseline timed out before staging or launch. Trusted USB
+recovered with healthy baseline and the same authorized one-launch proceeded.
+The exact1525-byte native page fetch matchedSHAfe385e8cc6ebcfe6515128519a6b444f1af8d43120e16286ff4ebfcb9ecac870.
+
+Safari DOM was observed29.283seconds after launch. Capture began only after
+DOM and reported its first valid readback1.562seconds later. The host then
+armed native playback. Safari requested the originalMP4 byte ranges, loaded
+320x180 metadata, and reported MediaError3 'Media failed to decode'. Current
+playback time and total video frames stayed0. The captured error-page readback
+shows a black video region with the same failure status. No alternate path.
+This establishes a stock playback failure after page/network readiness on0367,
+while the earlier standalone public-default96-frame decode remains verified.
+
+Kernel evidence records mediaserverd28 SIGABRT at uptime367.904s, followed by
+restart as465. Raw kernel, bounded media log, timing, page/MP4 request log and
+compositor readbacks are preserved. CrashReporter only listed historical IPS
+files; they are not attributed to this run. Do not infer a root cause from
+nearby scaler/sandbox warnings alone. Crash addresses are available for offline
+symbolication against the matching iOS16 cache.
+
+Owned server stopped, Safari closed, all four staged files removed and absence
+verified. Reservation was retained for recovery because the PID changed. A
+separate bounded Home-status check then confirmed unlocked Home, unchanged
+SpringBoard26, stable mediaserverd465, healthy enabled audio and associated
+Wi-Fi. Recovery helper removed, no Safari/test process remained, reservation
+released. No repeat playback or reboot. The main chat received the result.
+Private evidence: work/gated-safari-0367-20261121T073254605214Z. The earlier
+preflight-only failure is gated-safari-0367-20261121T073152659602Z. Sanitized
+error-page output is outputs/river-safari-0367-error.png in the milestone root.
+
 ## Gated0367 playback runner prepared and host tested offline (2026-11-21)
 
 The new server leaves media unarmed until the exact page sends a nonce WebKit
