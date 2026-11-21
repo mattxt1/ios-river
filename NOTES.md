@@ -237,6 +237,32 @@ an authorized slot. See `PERFORMANCE.md` for the capture and timing
 procedure. The fit and vnode boot images and the stall-triggered
 system-stackshot helper retain their verified hashes.
 
+### Shared 0367 post-unlock wallpaper capture (2026-11-21)
+
+Pre-unlock trusted USB authenticated after timeouts, but transfer
+verification failed. The user then confirmed Home and fit. The
+readiness-marker helper activated 217.420 s after fastboot acceptance
+and retained 5,079 parsed events over 332.464 s of device wall time.
+The live events all reported zero continuous ticks. USB closed
+without a device deadline marker. The host recovered trusted USB,
+stopped the temporary reader, verified its removal and released the
+reservation. There was no reboot or replay.
+
+Device wall markers include a SpringBoard wallpaper variant snapshot
+update at 23:50:21.363, gallery update at 23:50:41.363, suspended
+queue of 86 at 23:50:44.149, six successful `Push To Proactive`
+assertions, and two successful `Gallery Async Fetch` assertions. The
+queue reached 246 operations at 23:54:18.076. The separate
+`Snapshotter is snapshotting` assertion was requested at
+23:54:18.204 and acquired at 23:54:18.216. The next snapshot operation
+started. The snapshot update did not identify the Home variant, and the
+trace had no active Home configuration publication marker.
+
+The current private helper SHA-256 is
+`c5a5a5711b632dd74f444071cb4718948521350591761931704328231541fc09`.
+Evidence is in `work/0367-wallpaper-20261121T074614856396Z` and
+`work/0367-wallpaper-20261121T074821752678Z` in the performance workspace.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
