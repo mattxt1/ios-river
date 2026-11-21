@@ -5,6 +5,35 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0367 NV12 and public-default native decode verified (2026-11-21)
+
+The coordinator authorized temporary0367 boot after user bootloader confirmation.
+The guarded boot passed River identity, candidate/rollback hashes and settings.
+The user confirmed unlocked Home and full display fit. USB SSH timed out during
+preflight before any staging or probe execution. The existing trusted Wi-Fi
+fallback recovered and remained healthy throughout the bounded test.
+
+BGRA and NV12 both passed surface creation, port import after producer release,
+CVPixelBuffer reconstruction, geometry and visible-pixel checks. This fixes the
+NV12 reconstruction failure (-6661) observed on0365 with the identical probe.
+
+The original96-frame compressed fixture passed public-default VideoToolbox
+creation and decoding with96 outputs,96 changing images,bad0 and decode/drain/
+wait0. Setup took6.158s, first output245ms and decode1.459s. The local control
+also passed96/96, first output40ms and decode465ms. Sampled hashes at frames
+0/24/48/72 matched across both routes. On0365 the public route had returned96
+callback errors -12902 and no images. Hardware support reported0 and the
+per-session hardware query was unsupported; hardware acceleration is unverified.
+
+All four staged files were removed and verified absent, no probe remained,
+SpringBoard26 and mediaserverd28 were unchanged, audio remained enabled with
+worker1/blocked0/error0 and Wi-Fi associated(state4). Reservation released.
+Private evidence is work/route-0367-20261121T070642570296Z in the milestone
+workspace. The earlier USB preflight evidence is route-0367-20261121T070540845419Z.
+
+The main chat received a proposed separate bounded stock Safari native MP4
+motion test. It has not run. Stock Safari playback remains unverified on0367.
+
 ## 0367 plane-stride candidate built and verified offline (2026-11-21)
 
 The single native build from committed source be398066cdc4b65919e0c08d882d45227e38c759
