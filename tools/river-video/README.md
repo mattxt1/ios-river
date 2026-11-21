@@ -295,3 +295,64 @@ page natively before Safari launch, and cleans up only its server/test processes
 and staged tools before checking health and releasing ownership. It must run
 on0367 with its verified NV12 fix. The0366 reachability checkpoint is not a
 substitute for that video boot. No phone action occurred during runner prep.
+
+## Standalone AVAssetReader discriminator after the recurring Safari abort
+
+The gated0367 test loaded the exact page and MP4, then returned media error3,
+zero frames and a mediaserverd abort. Matching-cache symbolication shows an
+exception-termination path on a dispatch queue, without the originating text.
+The passed default elementary route remains an independent checkpoint.
+
+Build a separate signed diagnostic plus its own-process exception recorder and
+unchanged elementary control. Build products stay in a new local work directory.
+
+```sh
+sh tools/river-video/build-asset-diagnostic.sh host /local/new-host-build
+sh tools/river-video/build-asset-diagnostic.sh ios /local/new-ios-build
+python3 tools/river-video/test-asset-diagnostic.py /local/new-host-build /local/original.mp4 /local/original.h264pack /local/new-host-results
+```
+
+The host test needs access to the host media services. Restricted execution can
+return AVFoundation cannot-decode/-12911 before testing the intended path.
+The successful host run used the original fingerprint-verified synthetic files.
+Each mode is a separate process:
+
+| Mode | Boundary and evidence |
+| --- | --- |
+| compressed | AVAssetReader demux only. Compare96 access units and PTS to the passed elementary fixture. Match SPS/PPS separately; omit only parameter sets/AUD from packet comparison, as the extractor does. |
+| vt-bgra | Pass the reader's original compressed CMSampleBuffers and format directly to public-default VideoToolbox, requesting BGRA. Compare packet bytes and changing outputs. |
+| reader-bgra | AVAssetReader requests decoded BGRA, bypassing the diagnostic's explicit VT-session code. Record reader status, errors and decoded hashes. |
+| reader-nv12 | AVAssetReader requests decoded NV12. Separate this from the BGRA path and the already-passed synthetic NV12 surface check. |
+
+The tool accepts only the exact original MP4 and packet fixture fingerprints.
+It records processing phase, caller UID, format/parameter comparison, bounded
+format metadata, recursive NSError domain/code/description, sample counts,
+PTS checks, output hashes, and cleanup phase. Empty reader marker samples are
+skipped within a bounded loop. It uses the existing20/22-second setup and10/12-
+second decode budgets, with a40-second host cap.
+
+For that one diagnostic invocation only, set DYLD_INSERT_LIBRARIES to the signed
+libriver-video-exception-trace.dylib. It records the first four Objective-C
+throws, bounded name/reason and16 own-thread return addresses, then forwards
+the original throw. Main-path exceptions are caught and return65. An own-task
+uncaught handler also logs asynchronous exception information before the usual
+termination. No system service, Safari, launch environment or preference is
+modified. The recorder does not catch C++ throws or exceptions in remote media
+services. A remote-service abort with no local throw remains inconclusive for
+its originating exception.
+
+Host tests passed all four96-frame modes, exact compressed-packet/PTS equality,
+matching sampled BGRA hashes against the default elementary control, one traced
+caught exception with exit65, one traced own-task async exception with SIGABRT,
+and hard exit124 at22seconds when stderr cannot drain. The trace forwarding bug
+found by the synthetic test was fixed before the final signed build and checks.
+
+The private asset-0367-slot.py is offline by default. A fresh coordinator slot
+is required. It checks the matching0367 boot record/runtime identity, baseline
+health and input/tool fingerprints. It first verifies a caught synthetic
+exception in its own process, then the default elementary control. It runs the
+four asset modes in the table's order, one at a time, stops after the first
+failure, and checks health after every process. It never launches Safari or
+injects a service. Cleanup removes only uniquely staged tools/fixtures and
+releases ownership only after baseline checks; a service restart retains the
+reservation for recovery. No device execution has occurred for this probe.

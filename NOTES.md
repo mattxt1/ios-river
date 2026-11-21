@@ -5,6 +5,36 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Standalone asset-reader and own-process exception discriminator ready (2026-11-21)
+
+Built and signed river-video-asset-diagnostic plus a standalone-only ObjC throw
+recorder. Four modes isolate compressed AVAssetReader, reader samples through
+public-default VT/BGRA, decoded reader BGRA and decoded reader NV12. Exact
+original MP4/fixture fingerprints are enforced. The compressed and VT modes
+compare all96 NAL packets, SPS/PPS and PTS against the passed elementary fixture.
+Phases, bounded format metadata, nested NSError details, output hashes, caught
+exceptions and own-task uncaught exceptions are logged. The throw recorder
+logs before the original throw, capped at4 throws/16 frames. No remote-task or
+system-wide instrumentation. Remote-service/C++ exceptions remain outside it.
+
+Final real host tests passed all four modes96/96,96 packet matches, zero PTS
+errors, and identical sampled BGRA pixels against a freshly built default
+elementary control. Caught synthetic exception logged once/exit65; async own-
+process exception logged once then SIGABRT. Blocked diagnostic output still
+exited124 at22seconds. The synthetic test exposed a tracer forwarding recursion
+bug, fixed before the final builds/tests. Initial restricted host runs lacked
+media-service access; final successful tests used access to host media services.
+
+Signed iOS artifacts are private work/asset-ios-final. Diagnostic SHA
+0a923d8b600e2591f117f88fd40e180dd487125a8c4587022df9b87de6d21fc7,
+control d9bd67951580c43f7839452a7b247a21336bc04160cd742ead7daf9f2744a079,
+trace eca0f7d02dfb4a09d2e53c84b3a698f004f0a9ec20be4dda1d279fd7cde555f3.
+Manifest work/asset-diagnostic-manifest.json; host results work/asset-host-final-check.
+Private asset-0367-slot.py passed syntax/hash checks offline. It requires a new
+coordinator slot and matching0367 boot provenance, verifies own-process trace
+and elementary control, then runs each mode once and stops on first failure
+or service restart. No Safari or reboot. No phone action during this work.
+
 ## Gated0367 stock Safari playback failed after proven page load (2026-11-21)
 
 Fresh guarded0367 temporary boot was accepted and user-confirmed Home/full fit.
