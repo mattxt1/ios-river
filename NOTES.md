@@ -5,6 +5,28 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Compact self-timed native decode on 0361 (2026-11-20)
+
+A single coordinated SSH-only run independently retrieved current kernel
+logs and verified the 0361 Bluetooth lifecycle marker before staging. The
+compact 10283-byte Constrained Baseline fixture and signed probe/trace
+hashes matched. Local BGRA session creation returned zero, hardware support
+reported false, and execution entered the first decode. No callback arrived.
+At ten seconds the probe captured three own-task stacks and exited 124.
+Cleanup removed all staged files and no residual diagnostic process was
+listed. PIDs 26/28 remained, audio was enabled/healthy and Wi-Fi associated.
+The shared reservation was released.
+
+Current same-boot slide 0x969c000 resolves the active main-thread PC
+0x1fa5ff640 to H264SW.videocodec at unslid 0x1f0f63640. Its callers also
+remain inside that software codec before returning through
+vtDecompressionDuctDecodeSingleFrame and vtDecompressionSessionDecodeFrameCommon.
+The sampled function contains arithmetic/table initialization instructions.
+This establishes execution inside Apple's software H.264 decoder at the
+sampling instant. It does not prove an infinite loop or explain the older
+remote -12902 error. Private raw evidence is in
+work/compact-20261121T045037004749Z in the video milestone workspace.
+
 ## Compact native video retry prepared offline (2026-11-20)
 
 A one-second FFmpeg testsrc fixture reduces clip transfer from 159811 to
