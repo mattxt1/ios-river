@@ -17,19 +17,25 @@ static void river_video_hard_exit(int signal_number)
     _exit(124);
 }
 
-static void *river_video_deadline(void *unused)
+static void river_video_capture(unsigned elapsed)
 {
-    (void)unused;
-    struct timespec delay = {.tv_sec = 10};
-    while (nanosleep(&delay, &delay) && errno == EINTR) {}
     // No task_for_pid, external process access, suspension or stack contents.
     thread_act_array_t threads = NULL;
     mach_msg_type_number_t count = 0;
     kern_return_t result = task_threads(mach_task_self(), &threads, &count);
-    dprintf(STDERR_FILENO, "deadline=10s self_task_threads=%d count=%u\n", result, count);
+    dprintf(STDERR_FILENO, "sample=%us self_task_threads=%d count=%u\n", elapsed, result, count);
     if (result == KERN_SUCCESS) {
         unsigned limit = count < 16 ? count : 16;
         for (unsigned i = 0; i < limit; ++i) {
+            thread_basic_info_data_t info = {0};
+            mach_msg_type_number_t info_size = THREAD_BASIC_INFO_COUNT;
+            kern_return_t info_result = thread_info(threads[i], THREAD_BASIC_INFO,
+                (thread_info_t)&info, &info_size);
+            if (!info_result) dprintf(STDERR_FILENO,
+                "thread=%u user_us=%llu system_us=%llu run_state=%d\n", i,
+                (unsigned long long)info.user_time.seconds * 1000000 + info.user_time.microseconds,
+                (unsigned long long)info.system_time.seconds * 1000000 + info.system_time.microseconds,
+                info.run_state);
             arm_thread_state64_t state = {0};
             mach_msg_type_number_t size = ARM_THREAD_STATE64_COUNT;
             result = thread_get_state(threads[i], ARM_THREAD_STATE64, (thread_state_t)&state, &size);
@@ -58,7 +64,21 @@ static void *river_video_deadline(void *unused)
             }
         }
     }
-    // The process is exiting. Its ports and VM mappings are reclaimed by XNU.
+    // At most three snapshots are retained until the imminent process exit.
+}
+
+static void *river_video_deadline(void *unused)
+{
+    (void)unused;
+    const unsigned intervals[] = {2, 3, 5};
+    unsigned elapsed = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        struct timespec delay = {.tv_sec = intervals[i]};
+        while (nanosleep(&delay, &delay) && errno == EINTR) {}
+        elapsed += intervals[i];
+        river_video_capture(elapsed);
+    }
+    dprintf(STDERR_FILENO, "deadline=10s exit=124\n");
     _exit(124);
 }
 

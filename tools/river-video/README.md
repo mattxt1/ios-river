@@ -76,3 +76,12 @@ A process-local SIGALRM forces exit 124 at twelve seconds even if writing
 stderr blocks. Ordinary completion exits with the existing decode result.
 No other process is inspected or suspended. Run test-deadline.py on the Mac
 to verify own-process capture and the blocked-output hard deadline.
+
+The progress sampler now records own-task snapshots at 2, 5 and 10 seconds,
+including cumulative user/system CPU time and Mach run state for each thread.
+Increasing CPU time establishes CPU consumption between samples. Repeated
+return PCs help identify repeated call paths. Stable CPU time with a waiting
+run state supports a wait diagnosis. These observations alone cannot prove
+forward progress through the bitstream or an infinite loop. The hard process
+exit remains twelve seconds. The host test exercises both a busy loop and a
+waiting thread and checks that the reported CPU times distinguish them.

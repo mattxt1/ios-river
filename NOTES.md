@@ -5,6 +5,28 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## H264SW progress diagnostic prepared offline (2026-11-20)
+
+Disassembly bounds the sampled initializer at 0x1f0f63640 to 21 iterations
+and 126 stores. The loop counter increments from -21 through zero and the
+carry branch terminates it. Its caller invokes it during decoder context
+setup before allocating subsequent frame structures. One sample there
+cannot establish why the first decode took ten seconds.
+
+The revised own-task sampler records PC/frame links plus cumulative thread
+CPU and run state at 2, 5 and 10 seconds. The twelve-second hard exit stays.
+Host busy/wait controls measured about 9.8 seconds versus under 1 ms user
+CPU, and both produced the bounded sample series and exited 124. Normal
+compact BGRA decoding still completed all 24 distinct frames. Signed iOS
+candidate SHA-256
+78365c54ea9b8ca4a3e4a8fa85d3528cf1cb16375331774e1f0d57368607b65f.
+River testing awaits a new coordinator slot.
+
+The prior Safari h264bsd software path is preserved. Its host test again
+passed four 96-frame runs with the same sampled pixel hashes. The existing
+River compositor capture pair remains in the milestone outputs. Native
+VideoToolbox playback remains unverified.
+
 ## Compact self-timed native decode on 0361 (2026-11-20)
 
 A single coordinated SSH-only run independently retrieved current kernel
