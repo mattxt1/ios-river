@@ -254,3 +254,44 @@ showed successful Safari execution during health/cleanup. Preserve both facts.
 For a future playback test, wait for a positive DOM gate within its separately
 authorized startup budget before counting a playback attempt or starting the
 short motion-capture interval. No video was served in the0366 diagnostic.
+
+## Gated playback after Safari startup
+
+`gated-playback-server.js HOST PORT NEW_DIRECTORY ORIGINAL_MP4` validates the
+original MP4 fingerprint, serves a unique exact-page manifest and initially
+blocks media access. Safari's page reports a separate DOM beacon and polls an
+unarmed gate. It does not attach the media source until the host arms playback.
+The host arm endpoint rejects requests before a WebKit DOM beacon. Once armed,
+the page uses a standard muted inline looping HTMLVideoElement, reports media
+status every500ms and pauses after12seconds. No alternate decoder is included.
+The scoped server has a90-second lifetime plus explicit runner cleanup.
+
+`capture-after-dom.py` allows a separate40-second first-launch budget. Once
+the nonce WebKit DOM beacon arrives, it starts the existing compositor sampler,
+requires a valid readback within8seconds, then arms playback. The sampler
+retains its15-second work budget/18-second hard exit and the host waits at most
+20seconds after arming. Startup latency cannot consume this capture window.
+Missing DOM or capture readiness stops without arming playback. Launch and
+capture subprocesses and their streams are closed in all outcomes; timing is
+saved even on failure. Only the newly loaded exact page and media events count
+for this run. Previous unrelated browser state does not satisfy the nonce gate.
+
+Host integration tests use the real scoped server, exact-page fetcher and
+subprocess runner with a simulated WebKit acknowledgment. They verify delayed
+startup, independent capture timing, arm-after-readback ordering, original MP4
+bytes/ranges, and no arm on missing DOM or capture readiness. These are host
+scheduling tests and establish no Safari or hardware coverage themselves.
+
+```sh
+python3 tools/river-video/test-gated-playback.py /local/clip.mp4 /local/macos-fetcher /local/scratch
+```
+
+The private gated-safari-0367-slot.py is offline by default. Execution requires
+a fresh coordinator slot and a matching successful guarded0367 boot record.
+The guarded boot records candidate fingerprint and host send/accept timestamps;
+the runner checks exact runtime boot arguments and matching boot-time window.
+It also checks unlocked Home and baseline health, verifies the exact served
+page natively before Safari launch, and cleans up only its server/test processes
+and staged tools before checking health and releasing ownership. It must run
+on0367 with its verified NV12 fix. The0366 reachability checkpoint is not a
+substitute for that video boot. No phone action occurred during runner prep.

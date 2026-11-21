@@ -5,6 +5,30 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Gated0367 playback runner prepared and host tested offline (2026-11-21)
+
+The new server leaves media unarmed until the exact page sends a nonce WebKit
+DOM beacon and a newly started compositor sampler reports a valid readback.
+There is a separate40-second first-launch budget,8-second capture readiness
+budget and existing15/18-second sampler budgets. Playback runs at most12seconds
+and host capture wait is20seconds after arming. Startup is excluded from capture.
+The original MP4 is fingerprint-verified, served with byte ranges and played by
+a standard native HTMLVideoElement. No fallback decoder or user action.
+
+Actual host integration passed delayed simulated DOM startup, independent capture
+timing, arm-after-readback ordering, exact originalMP4/range content, and failure
+without arm when DOM or compositor readiness is absent. The exact diagnostic
+page also passed the native fetcher's size/hash check. Host tests do not prove
+Safari playback. Private gated-safari-0367-slot.py passed syntax/offline checks.
+
+The boot guard now records selected-image fingerprint and send/accept times on
+a successful future boot. The runner requires that0367 boot record and matches
+running arguments/boot-time window before any browser launch. It then checks
+baseline/Home, requires exact page fetch, and uses gated startup/capture. All
+staged tools and owned server/browser processes are cleaned up, with reservation
+retained if recovery is needed. Fresh coordinator authorization is required.
+No phone activity during this preparation;0366 remains the latest device boot.
+
 ## 0366 exact HTTP and late Safari DOM execution verified (2026-11-21)
 
 The coordinator assigned a single SSH-only diagnostic slot after Bluetooth
