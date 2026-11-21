@@ -198,6 +198,7 @@ static void brightness(double v){amount=v;}
 - (void)impactOccurred;
 - (void)impactOccurredWithIntensity:(CGFloat)v;
 - (void)notificationOccurred:(UINotificationFeedbackType)t;
+- (void)contextMenuInteraction:(id)interaction willDisplayMenuForConfiguration:(id)configuration animator:(id)animator;
 @end
 @implementation FeedbackBase
 - (void)selectionChanged{originals++;}
@@ -205,6 +206,10 @@ static void brightness(double v){amount=v;}
 - (void)impactOccurred{originals++;[self impactOccurredWithIntensity:0.5];}
 - (void)impactOccurredWithIntensity:(CGFloat)v{originals++;}
 - (void)notificationOccurred:(UINotificationFeedbackType)t{originals++;}
+- (void)contextMenuInteraction:(id)interaction willDisplayMenuForConfiguration:(id)configuration animator:(id)animator{
+ assert([interaction isEqual:@"menu"]&&[configuration isEqual:@"config"]&&[animator isEqual:@"animator"]);
+ originals++;[self impactOccurred];
+}
 @end
 @interface Feedback:FeedbackBase @end
 @implementation Feedback @end
@@ -224,8 +229,14 @@ int main(){@autoreleasepool{
  [f notificationOccurred:(UINotificationFeedbackType)10];assert(feedbacks==4);
  FeedbackBase *base=[FeedbackBase new];[base selectionChanged];assert(feedbacks==4); /* parent implementation remains intact */
  IMP wrong=NULL;assert(!hook(c,@selector(notificationOccurred:),(IMP)notification,&wrong,"d")&&!wrong);
- assert(hook_arguments(c,@selector(actionOccurred:atLocation:),(IMP)keyboard_action,(IMP*)&keyboard_original,@encode(NSInteger),@encode(CGPoint)));
+ assert(hook_arguments(c,@selector(actionOccurred:atLocation:),(IMP)keyboard_action,(IMP*)&keyboard_original,@encode(NSInteger),@encode(CGPoint),NULL));
  [f actionOccurred:1 atLocation:CGPointMake(4,5)];assert(kind==RIVER_FEEDBACK_KEYBOARD&&feedbacks==5&&!feedback_depth);
+ SEL menu=@selector(contextMenuInteraction:willDisplayMenuForConfiguration:animator:);
+ assert(!hook_arguments(c,menu,(IMP)icon_menu,&wrong,@encode(id),@encode(id),@encode(NSInteger))&&!wrong);
+ assert(hook_arguments(c,menu,(IMP)icon_menu,(IMP*)&icon_menu_original,@encode(id),@encode(id),@encode(id)));
+ unsigned before_originals=originals;
+ [f contextMenuInteraction:@"menu" willDisplayMenuForConfiguration:@"config" animator:@"animator"];
+ assert(originals==before_originals+3&&kind==RIVER_FEEDBACK_IMPACT&&feedbacks==6&&!feedback_depth);
  puts("PASS: actual Objective-C hooks: forwarding, nested-call deduplication, repeated install, inherited-method isolation and ABI mismatch rejection");
 }}
 '''

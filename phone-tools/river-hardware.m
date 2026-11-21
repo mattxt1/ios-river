@@ -155,17 +155,28 @@ static void keyboard_action(id self, SEL cmd, NSInteger action, CGPoint location
  if (outer) feedback(RIVER_FEEDBACK_KEYBOARD, 1);
 }
 
+/* SpringBoardHome receives this UIKit delegate callback when the icon menu
+ * actually opens, including the long-press entry point. Its native click
+ * presentation generator does not use the public impact API. */
+static void (*icon_menu_original)(id, SEL, id, id, id);
+static void icon_menu(id self, SEL cmd, id interaction, id configuration, id animator) {
+ BOOL outer = feedback_depth++ == 0;
+ @try { icon_menu_original(self, cmd, interaction, configuration, animator); }
+ @finally { --feedback_depth; }
+ if (outer) feedback(RIVER_FEEDBACK_IMPACT, 1);
+}
+
 /* Verify the actual method ABI before installing, and add a local method
  * instead of replacing an inherited implementation on a parent class. */
-static BOOL hook_arguments(Class cls, SEL sel, IMP replacement, IMP *original, const char *first, const char *second) {
+static BOOL hook_arguments(Class cls, SEL sel, IMP replacement, IMP *original, const char *first, const char *second, const char *third) {
  if (!cls || *original) return NO;
  Method method = class_getInstanceMethod(cls, sel);
  if (!method) return NO;
  char result[16], arg[16];
  method_getReturnType(method, result, sizeof(result));
- if (strcmp(result, "v") || method_getNumberOfArguments(method) != 2u + !!first + !!second) return NO;
- const char *arguments[] = {first, second};
- for (unsigned i = 0; i < 2 && arguments[i]; ++i) {
+ if (strcmp(result, "v") || method_getNumberOfArguments(method) != 2u + !!first + !!second + !!third) return NO;
+ const char *arguments[] = {first, second, third};
+ for (unsigned i = 0; i < 3 && arguments[i]; ++i) {
   method_getArgumentType(method, i + 2, arg, sizeof(arg));
   if (strcmp(arg, arguments[i])) return NO;
  }
@@ -175,7 +186,7 @@ static BOOL hook_arguments(Class cls, SEL sel, IMP replacement, IMP *original, c
 }
 
 static BOOL hook(Class cls, SEL sel, IMP replacement, IMP *original, const char *argument) {
- return hook_arguments(cls, sel, replacement, original, argument, NULL);
+ return hook_arguments(cls, sel, replacement, original, argument, NULL, NULL);
 }
 
 #ifndef RIVER_HARDWARE_TEST
@@ -210,8 +221,12 @@ __attribute__((constructor)) static void river_hardware_loaded(void) {
   if (feedback_enabled) {
    BOOL keyboard_hooked = hook_arguments(NSClassFromString(@"_UIKeyboardFeedbackGenerator"),
      sel_registerName("actionOccurred:atLocation:"), (IMP)keyboard_action, (IMP *)&keyboard_original,
-     @encode(NSInteger), @encode(CGPoint));
+     @encode(NSInteger), @encode(CGPoint), NULL);
    NSLog(@"River haptics: keyboard hook %@", keyboard_hooked ? @"installed" : @"unavailable");
+   BOOL icon_menu_hooked = hook_arguments(NSClassFromString(@"SBIconView"),
+     @selector(contextMenuInteraction:willDisplayMenuForConfiguration:animator:),
+     (IMP)icon_menu, (IMP *)&icon_menu_original, @encode(id), @encode(id), @encode(id));
+   NSLog(@"River haptics: Home icon menu hook %@", icon_menu_hooked ? @"installed" : @"unavailable");
    hook(UISelectionFeedbackGenerator.class, @selector(selectionChanged), (IMP)selection, (IMP *)&selection_original, NULL);
    hook(UIImpactFeedbackGenerator.class, @selector(impactOccurred), (IMP)impact, (IMP *)&impact_original, NULL);
    hook(UIImpactFeedbackGenerator.class, @selector(impactOccurredWithIntensity:), (IMP)impact_intensity, (IMP *)&intensity_original, @encode(CGFloat));
