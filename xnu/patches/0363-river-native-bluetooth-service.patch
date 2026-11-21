@@ -1,0 +1,269 @@
+diff --git a/bsd/dev/river_bt_stream.h b/bsd/dev/river_bt_stream.h
+--- a/bsd/dev/river_bt_stream.h
++++ b/bsd/dev/river_bt_stream.h
+@@ -7,7 +7,15 @@
+ #include <sys/termios.h>
+ #include <sys/ttycom.h>
+ #include <sys/vnode.h>
++#include <os/atomic_private.h>
+ #include "river_bt_h4.h"
++
++extern bool RiverBluetoothPublish(void);
++#define RIVER_BT_NATIVE_HELPER "/usr/local/bin/river-bluetooth-native"
++
++static int river_bt_native_ready;
++SYSCTL_INT(_debug, OID_AUTO, river_bt_native_ready, CTLFLAG_RD | CTLFLAG_LOCKED,
++    &river_bt_native_ready, 0, "River HCI identity validated for BlueTool");
+ 
+ struct river_bt_channel {
+  uint32_t info;
+@@ -24,31 +32,39 @@
+  kern_ctl_ref control;
+  uint32_t unit;
+  bool available;
++ bool native;
++ bool bootstrap_owner;
+  bool opened;
+  bool reopen; /* A prior owner published CLOSED. */
+  struct termios terminal;
+  struct river_h4_queue tx;
+  uint8_t packet[RIVER_H4_MAX];
+  unsigned sent[2];
++ unsigned rejected_vendor;
++ uint8_t identity_tests;
++ uint8_t command_credit;
+  unsigned received[2];
+ } river_bt;
+ 
+ static bool
+-river_bt_caller(void)
++river_bt_caller(bool *bootstrap)
+ {
+  uid_t uid = kauth_cred_getuid(kauth_cred_get());
+  if (uid == 0) return true; /* Signed root maintenance probe. */
+  if (uid != 501) return false;
+  vnode_t caller = proc_getexecutablevnode(current_proc());
+  if (!caller) return false;
+- const char *const paths[] = { "/usr/sbin/bluetoothd", "/usr/sbin/BlueTool" };
++ const char *const paths[] = { "/usr/sbin/bluetoothd", "/usr/sbin/BlueTool", RIVER_BT_NATIVE_HELPER };
+  bool allowed = false;
+  for (unsigned i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+   vnode_t binary = NULLVP;
+   int error = vnode_lookup(paths[i], VNODE_LOOKUP_NOFOLLOW, &binary, vfs_context_kernel());
+   allowed = !error && caller == binary;
+   if (binary) vnode_put(binary);
+-  if (allowed) break;
++  if (allowed) {
++   *bootstrap = i == 2;
++   break;
++  }
+  }
+  vnode_put(caller);
+  return allowed;
+@@ -273,14 +289,23 @@
+ static errno_t
+ river_bt_connect(kern_ctl_ref ref, struct sockaddr_ctl *address, void **context)
+ {
+- if (!river_bt_caller()) return EPERM;
+- lck_mtx_lock(&river_bt_lock);
++ bool bootstrap = false;
++ if (!river_bt_caller(&bootstrap)) return EPERM;
++ lck_mtx_lock(&river_bt_lock);
++ if (bootstrap && !river_bt.native) {
++  lck_mtx_unlock(&river_bt_lock);
++  return EPERM;
++ }
+  if (!river_bt.available || river_bt.unit) {
+   int error = river_bt.available ? EBUSY : ENXIO;
+   lck_mtx_unlock(&river_bt_lock);
+   return error;
+  }
+  river_bt.unit = address->sc_unit;
++ river_bt.bootstrap_owner = bootstrap;
++ river_bt.identity_tests = 0;
++ river_bt.command_credit = 1;
++ if (bootstrap) os_atomic_store(&river_bt_native_ready, 0, relaxed);
+  *context = &river_bt;
+  lck_mtx_unlock(&river_bt_lock);
+  /* XNU serializes connect and close for this socket. The worker sees
+@@ -357,6 +382,49 @@
+  return 0;
+ }
+ 
++/* Never put an Apple vendor command on Qualcomm's overlapping vendor
++ * opcode space. Return Unknown HCI Command with the current command credit.
++ * A full client socket leaves the original command queued for later. */
++static int
++river_bt_reject_vendor(const uint8_t *command)
++{
++ uint8_t event[] = {RIVER_H4_EVENT, 0x0e, 4, river_bt.command_credit,
++     command[1], command[2], 1};
++ int error = ctl_enqueuedata(river_bt.control, river_bt.unit, event, sizeof(event), 0);
++ if (!error && river_bt.rejected_vendor++ < 16)
++  printf("RIVER BT: unsupported Apple vendor opcode=%#x\n",
++      (unsigned)command[1] | (unsigned)command[2] << 8);
++ return error;
++}
++
++static void
++river_bt_observe_event(const uint8_t *packet, unsigned payload)
++{
++ if (packet[0] != RIVER_H4_EVENT) return;
++ if (packet[1] == 0x0f && payload == 6) {
++  river_bt.command_credit = packet[4];
++  return;
++ }
++ if (packet[1] != 0x0e || payload < 5) return;
++ river_bt.command_credit = packet[3];
++ if (!river_bt.bootstrap_owner || payload < 6 || packet[6]) return;
++
++ unsigned opcode = packet[4] | (unsigned)packet[5] << 8;
++ if (opcode == 0x1001 && payload == 14 && packet[7] == 9 &&
++     packet[11] == 0x1d && packet[12] == 0 && packet[13] == 0xd3 && packet[14] == 7) {
++  river_bt.identity_tests |= 1;
++ } else if (opcode == 0x1009 && payload == 12) {
++  uint8_t bits_set = 0, bits_common = 255;
++  for (unsigned i = 7; i < 13; i++) {
++   bits_set |= packet[i];
++   bits_common &= packet[i];
++  }
++  if (bits_set && bits_common != 255) river_bt.identity_tests |= 2;
++ }
++ if (river_bt.identity_tests == 3)
++  os_atomic_store(&river_bt_native_ready, 1, release);
++}
++
+ static bool
+ river_bt_transfer_tx(void)
+ {
+@@ -369,29 +437,35 @@
+  if (!size || (unsigned)size > queue->count) return true;
+ 
+  unsigned index = header[0] == RIVER_H4_ACL;
+- struct river_bt_channel ch = river_bt.channel[index];
+- vm_offset_t smem = river_bt.smem;
+- uint32_t head = ri_rd(smem, ch.info + 16), tail = ri_rd(smem, ch.info + 12);
+- unsigned payload = (unsigned)size - 1;
+- unsigned total = RIVER_BT_SMD_HEADER + payload;
+- if (head >= RIVER_BT_FIFO_HALF || tail >= RIVER_BT_FIFO_HALF) return false;
+- if (((tail - head - 1) & RIVER_BT_FIFO_MASK) < total) return true;
+-
+- uint8_t *packet = river_bt.packet;
+- river_h4_copy(queue, packet, (unsigned)size);
+- volatile uint8_t *fifo = (volatile uint8_t *)(smem + ch.fifo);
+- for (unsigned i = 0; i < total; i++) {
+-  uint8_t byte = i < 4 ? (uint8_t)(payload >> (8 * i)) :
+-      i < RIVER_BT_SMD_HEADER ? 0 : packet[1 + i - RIVER_BT_SMD_HEADER];
+-  fifo[(head + i) & RIVER_BT_FIFO_MASK] = byte;
+- }
+- __asm__ volatile("dmb sy" ::: "memory");
+- ri_wr(smem, ch.info + 16, (head + total) & RIVER_BT_FIFO_MASK);
+- ri_wr(smem, ch.info + 8, (1u << 16) | 1u);
+- ri_wr(river_bt.ipc, 0, 1u << 17);
++ if (river_bt.native && index == 0 && (header[2] & 0xfc) == 0xfc) {
++  int error = river_bt_reject_vendor(header);
++  if (error) return error == ENOBUFS || error == ENOMEM;
++ } else {
++  struct river_bt_channel ch = river_bt.channel[index];
++  vm_offset_t smem = river_bt.smem;
++  uint32_t head = ri_rd(smem, ch.info + 16), tail = ri_rd(smem, ch.info + 12);
++  unsigned payload = (unsigned)size - 1;
++  unsigned total = RIVER_BT_SMD_HEADER + payload;
++  if (head >= RIVER_BT_FIFO_HALF || tail >= RIVER_BT_FIFO_HALF) return false;
++  if (((tail - head - 1) & RIVER_BT_FIFO_MASK) < total) return true;
++
++  uint8_t *packet = river_bt.packet;
++  river_h4_copy(queue, packet, (unsigned)size);
++  volatile uint8_t *fifo = (volatile uint8_t *)(smem + ch.fifo);
++  for (unsigned i = 0; i < total; i++) {
++   uint8_t byte = i < 4 ? (uint8_t)(payload >> (8 * i)) :
++       i < RIVER_BT_SMD_HEADER ? 0 : packet[1 + i - RIVER_BT_SMD_HEADER];
++   fifo[(head + i) & RIVER_BT_FIFO_MASK] = byte;
++  }
++  __asm__ volatile("dmb sy" ::: "memory");
++  ri_wr(smem, ch.info + 16, (head + total) & RIVER_BT_FIFO_MASK);
++  ri_wr(smem, ch.info + 8, (1u << 16) | 1u);
++  ri_wr(river_bt.ipc, 0, 1u << 17);
++  if (index == 0 && river_bt.command_credit) river_bt.command_credit--;
++  river_bt.sent[index]++;
++ }
+  queue->head = (queue->head + (unsigned)size) & (RIVER_H4_QUEUE - 1);
+  queue->count -= (unsigned)size;
+- river_bt.sent[index]++;
+  return true;
+ }
+ 
+@@ -418,6 +492,7 @@
+  if (river_h4_length(packet, payload + 1, true) != (int)(payload + 1)) return false;
+  /* No data are consumed on a full socket. The peer retains its flow control.
+   * The control API releases the socket lock before calling our callbacks. */
++ if (!index) river_bt_observe_event(packet, payload);
+  int error = ctl_enqueuedata(river_bt.control, river_bt.unit, packet, payload + 1, 0);
+  if (error == ENOBUFS || error == ENOMEM) return true;
+  if (error) return false;
+@@ -440,6 +515,7 @@
+    if (!online || !river_bt_transfer_tx() ||
+        !river_bt_transfer_rx(0) || !river_bt_transfer_rx(1)) {
+     printf("RIVER BT: stream fault, releasing local channels\n");
++    os_atomic_store(&river_bt_native_ready, 0, relaxed);
+     river_bt_close_channels();
+    }
+   }
+@@ -453,7 +529,8 @@
+ river_bt_register_stream(vm_offset_t smem, vm_offset_t ipc)
+ {
+  uint32_t mode = 0;
+- if (!PE_parse_boot_argn("rivbt", &mode, sizeof(mode)) || mode != 2) return;
++ if (!PE_parse_boot_argn("rivbt", &mode, sizeof(mode)) || (mode != 2 && mode != 3)) return;
++ river_bt.native = mode == 3;
+  struct river_bt_smd_item items[5] = {};
+  if (!smem || !ipc || !river_bt_lookup(smem, items) ||
+      !river_bt_named_channel(smem, items[0].offset, 7, "APPS_RIVA_BT_CMD") ||
+@@ -494,4 +571,6 @@
+  river_bt.available = true;
+  lck_mtx_unlock(&river_bt_lock);
+  printf("RIVER BT: native POSIX H4 stream registered\n");
+-}
++ if (river_bt.native && !RiverBluetoothPublish())
++  printf("RIVER BT: failed to publish the iOS controller service\n");
++}
+diff --git a/iokit/Kernel/arm/RiverWLAN.cpp b/iokit/Kernel/arm/RiverWLAN.cpp
+--- a/iokit/Kernel/arm/RiverWLAN.cpp
++++ b/iokit/Kernel/arm/RiverWLAN.cpp
+@@ -15,6 +15,7 @@
+ 
+ extern "C" void RiverWLANStart(const char * interface, const uint8_t * address);
+ extern "C" void MiniIONetworkStackStart(void);
++extern "C" bool RiverBluetoothPublish(void);
+ 
+ class IO80211Controller : public IOService
+ {
+@@ -66,6 +67,28 @@
+ 	}
+ 	service->registerService();
+ 	return service;
++}
++
++bool
++RiverBluetoothPublish(void)
++{
++ IOService * platform = IOService::getPlatform();
++ if (!platform) return false;
++ IOService * service = OSTypeAlloc(IOService);
++ if (!service || !service->init()) {
++  OSSafeReleaseNULL(service);
++  return false;
++ }
++ uint32_t speed = 3000000;
++ uint32_t encoding = 3; /* H4BC */
++ if (!service->setProperty("transport-speed", &speed, sizeof(speed)) ||
++     !service->setProperty("transport-encoding", &encoding, sizeof(encoding))) {
++  service->release();
++  return false;
++ }
++ if (!publish(service, platform, "bluetooth")) return false;
++ IOLog("RIVER BT: iOS bluetooth controller service published\n");
++ return true;
+ }
+ 
+ void
