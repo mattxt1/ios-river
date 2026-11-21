@@ -21,15 +21,18 @@ int main(void)
 {
 	const unsigned stride = RIVER_PANEL_WIDTH * 4 + 64;
 	const size_t panel_bytes = (size_t)stride * RIVER_PANEL_HEIGHT;
+	const size_t stage_bytes = (size_t)RIVER_CANVAS_STRIDE * RIVER_CANVAS_HEIGHT;
 	uint8_t *stage = calloc(RIVER_CANVAS_HEIGHT, RIVER_CANVAS_STRIDE);
+	uint8_t *stage_reference = malloc(stage_bytes);
 	uint8_t *panel = malloc(panel_bytes);
 	uint8_t *reference = malloc(panel_bytes);
-	assert(stage && panel && reference);
+	assert(stage && stage_reference && panel && reference);
 	for (unsigned y = 0; y < RIVER_CANVAS_HEIGHT; y++) {
 		uint32_t *row = (uint32_t *)(stage + y * RIVER_CANVAS_STRIDE);
 		for (unsigned x = 0; x < RIVER_CANVAS_WIDTH; x++)
 			row[x] = color(x, y);
 	}
+	memcpy(stage_reference, stage, stage_bytes);
 	memset(panel, 0xa5, panel_bytes);
 	struct river_fit_run runs[RIVER_FIT_MAX_RUNS];
 	uint32_t count = river_fit_build_runs(runs);
@@ -50,6 +53,7 @@ int main(void)
 		assert(river_wallpaper_scanout_append(&trace, panel, stride, i * RIVER_WALLPAPER_SCANOUT_PERIOD_NS));
 	assert(!river_wallpaper_scanout_append(&trace, panel, stride, RIVER_WALLPAPER_SCANOUT_LIMIT_NS));
 	assert(memcmp(panel, reference, panel_bytes) == 0);
+	assert(memcmp(stage, stage_reference, stage_bytes) == 0);
 	struct river_wallpaper_scanout_trace late = {0};
 	assert(!river_wallpaper_scanout_append(&late, panel, stride, RIVER_WALLPAPER_SCANOUT_LIMIT_NS + 1));
 	assert(river_wallpaper_scanout_append(&late, panel, stride, RIVER_WALLPAPER_SCANOUT_LIMIT_NS - 1));
@@ -65,6 +69,7 @@ int main(void)
 	assert(sizeof(trace) == 19208 && sizeof(packet) == 656);
 	free(reference);
 	free(panel);
+	free(stage_reference);
 	free(stage);
 	puts("PASS exact fitted pixel oracle, read-only sampling, boot deadline, rate, cap and ABI");
 	return 0;

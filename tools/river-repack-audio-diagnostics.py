@@ -258,6 +258,8 @@ def main():
     ap.add_argument('--wifi-autojoin-helper', type=Path, help='Install the opt-in saved-network startup service')
     ap.add_argument('--wallpaper-boot-helper', type=Path, help='Arm a one-shot diagnostic wallpaper capture at launchd startup')
     ap.add_argument('--wallpaper-boot-helper-sha256', help='Required exact fingerprint for the signed wallpaper boot helper')
+    ap.add_argument('--wallpaper-scanout', action='store_true',
+                    help='Arm the bounded in-kernel fit scanout sampler instead of the boot log reader')
     ap.add_argument('--wifi-monitor-helper', type=Path, help='Optional bounded read-only Wi-Fi monitor diagnostics')
     ap.add_argument('--msgbuf-bytes', type=int, choices=(131072, 262144, 1048576),
                     help='Optional bounded kernel log buffer for temporary diagnostics')
@@ -308,6 +310,13 @@ def main():
         require([token for token in tokens if token.startswith(b'riverblit=')] == [b'riverblit=1'],
                 'Expected one standard River GPU present argument')
         cmdline = b' '.join(b'riverblit=2' if token == b'riverblit=1' else token for token in tokens)
+    if args.wallpaper_scanout:
+        tokens = cmdline.split()
+        require([t for t in tokens if t.startswith(b'riverblit=')] == [b'riverblit=2'] and
+                not any(t.startswith((b'rws=', b'rwt=')) for t in tokens),
+                'Scanout sampling requires RGB fit and no other wallpaper observer')
+        cmdline += b' rws=1'
+        require(len(cmdline) < 608, 'Scanout sampling argument exceeds fixed field')
     if args.renderer_library_name is not None:
         cmdline = select_renderer(cmdline, args.renderer_library_name)
     if args.msgbuf_bytes is not None:
@@ -506,6 +515,8 @@ def main():
         manifest['net_helper_sha256'] = digest(net_helper)
     if args.msgbuf_bytes is not None:
         manifest['msgbuf_bytes'] = args.msgbuf_bytes
+    if args.wallpaper_scanout:
+        manifest['wallpaper_scanout'] = True
     if wallpaper_boot is not None:
         manifest['wallpaper_boot_helper_sha256'] = digest(wallpaper_boot)
         manifest['wallpaper_boot_launchd_sha256'] = digest(after[LAUNCHD_PATH][2])

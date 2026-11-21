@@ -406,6 +406,25 @@ The patch is unnumbered and has not been native-built or booted.
 Physical visibility still requires a panel recording. Private sources
 and artifacts are in `work/wallpaper-scanout`.
 
+### Native 0369 scanout diagnostic packaged offline
+
+The isolated one-patch kernel build and repack passed. Native kernel
+SHA-256 `238bf001215f4c95e8e509cdf7851c8e950a6407a0e429e47e7c5eeeb7744109`.
+The 33,052,672-byte temporary image SHA-256 is
+`1b20c496356363c98760e114f6eec3adf6051703d62480dd10010ed020853e3a`.
+The 0358 manifest rollback, firmware and RiverFiles verified. The
+parent fit and touch source files match byte for byte. The host test
+checked unchanged staging and output frame bytes in the presence of
+the sampler. Only the six-byte ` rws=1` addition changes boot args.
+
+The 60 Hz Mac model added a median 0.383 ms of CPU across 28,800
+submissions. The trace uses 19,208 kernel bytes and emits at most
+62,170 JSON bytes. These are host timings and static size bounds.
+Six synthetic matching checks passed. Independent hardware reference
+and holdout controls must separate Home from lock and placeholders.
+The sample timestamp establishes submission only. Pair with panel
+video to establish first visible wallpaper. River was not accessed.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
