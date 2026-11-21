@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <sys/resource.h>
 #include <sys/sysctl.h>
 
 static Class fixture_class(NSString *name)
@@ -27,10 +28,21 @@ static int fixture_mkstemp(__unused char *path)
 	return target ? open(target, O_WRONLY | O_CREAT | O_EXCL, 0600) : -1;
 }
 
+static int fixture_cpu(int who, struct rusage *usage)
+{
+	if (getenv("OSLOG_TEST_CPU_BUDGET")) {
+		memset(usage, 0, sizeof(*usage));
+		usage->ru_utime.tv_sec = 30;
+		return 0;
+	}
+	return getrusage(who, usage);
+}
+
 #define NSClassFromString fixture_class
 #define dlopen fixture_dlopen
 #define sysctlbyname fixture_sysctl
 #define mkstemp fixture_mkstemp
+#define getrusage fixture_cpu
 #define OSLogEventLiveStore TestOSLogEventLiveStore
 #define OSLogEventLiveStream TestOSLogEventLiveStream
 #define main oslog_main
@@ -67,11 +79,24 @@ static int fixture_mkstemp(__unused char *path)
 @implementation OSLogEventLiveStream {
 	void (^_eventHandler)(id);
 	void (^_invalidationHandler)(int, id);
+	NSPredicate *_filter;
 }
 - (id)initWithLiveSource:(__unused id)source { return [super init]; }
 - (void)setEventHandler:(void (^)(id))handler { _eventHandler = [handler copy]; }
 - (void)setInvalidationHandler:(void (^)(int, id))handler { _invalidationHandler = [handler copy]; }
 - (void)setFlags:(__unused unsigned long long)flags {}
+- (void)setFilterPredicate:(NSPredicate *)predicate { _filter = [predicate copy]; }
+- (BOOL)respondsToSelector:(SEL)selector
+{
+	if (selector == @selector(setFilterPredicate:) && getenv("OSLOG_TEST_NO_FILTER"))
+		return NO;
+	return [super respondsToSelector:selector];
+}
+- (void)deliver:(TestLogEvent *)event
+{
+	if (!_filter || [_filter evaluateWithObject:event])
+		_eventHandler(event);
+}
 - (void)activate
 {
 	TestLogEvent *event = [TestLogEvent new];
@@ -80,48 +105,54 @@ static int fixture_mkstemp(__unused char *path)
 	event.wallSeconds = 3660;
 	event.machContinuousTimestamp = 100;
 	event.composedMessage = @"acquireAssertion:'PrewarmRuntimeAssertion' reason:'Push To Proactive'";
-	_eventHandler(event);
+	[self deliver:event];
 
 	event.process = @"SpringBoard";
 	event.sender = @"PosterBoardServices";
 	event.wallSeconds = 1; // The wall clock stepped backwards.
 	event.machContinuousTimestamp = 200;
 	event.composedMessage = @"posting PRSServiceDidUpdateActivePosterConfigurationNotification with userInfo={PRSServiceHomeScreenAssociatedPosterConfigurationUserInfoKey = Home;}";
-	_eventHandler(event);
+	[self deliver:event];
 
 	event.composedMessage = @"posting PRSServiceDidUpdateActivePosterConfigurationNotification with userInfo={Lock = lock;}";
-	_eventHandler(event);
+	[self deliver:event];
 
 	event.sender = @"RunningBoardServices";
 	event.machContinuousTimestamp = 250;
 	event.composedMessage = @"Acquiring assertion: initializing PRSWallpaperObserver";
-	_eventHandler(event);
+	[self deliver:event];
 
 	event.sender = @"SpringBoard";
 	event.formatString = @"SETTING WALLPAPER: %{public}@";
 	event.machContinuousTimestamp = 300;
 	event.composedMessage = @"SETTING WALLPAPER: Home";
-	_eventHandler(event);
+	[self deliver:event];
 
 	event.sender = @"PaperBoardUI";
 	event.machContinuousTimestamp = 0;
 	event.composedMessage = @"wasSnapshotUpdated=YES";
-	_eventHandler(event);
+	[self deliver:event];
 
 	event.sender = @"SpringBoard";
 	event.formatString = @"App switcher updated";
 	event.composedMessage = @"App switcher updated";
-	_eventHandler(event);
+	[self deliver:event];
 
 	event.process = @"PosterBoardExtra";
 	event.sender = @"PosterBoard";
 	event.composedMessage = @"unrelated process";
-	_eventHandler(event);
+	[self deliver:event];
 
 	event.process = @"PosterBoard";
 	event.sender = @"PosterBoard";
 	event.composedMessage = @"gallery update received; taking snapshots";
-	_eventHandler(event);
+	[self deliver:event];
+
+	if (_filter) {
+		event.formatString = @"Will reap gallery snapshot: %{public}@";
+		event.composedMessage = @"Will reap gallery snapshot: unused";
+		[self deliver:event];
+	}
 
 	if (getenv("OSLOG_TEST_INVALIDATE"))
 		_invalidationHandler(42, nil);

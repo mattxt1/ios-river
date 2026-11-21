@@ -83,7 +83,33 @@ class WallpaperLogTest(unittest.TestCase):
             self.assertIn("stage=gallery-update", trace)
             self.assertIn("stage=wallpaper-snapshot", trace)
             self.assertNotIn("stage=context", trace)
+            self.assertIn("source-filter=requested processes=SpringBoard,PosterBoard", trace)
+            self.assertRegex(trace, r"counts callbacks=9 formatted=7 retained=6 cpu_us=\d+")
+            self.assertNotIn("Will reap gallery snapshot", trace)
             self.assertIn("# oslog deadline", trace)
+
+    def test_boot_stops_at_cpu_budget(self):
+        with tempfile.TemporaryDirectory(dir=FIXTURE.parent) as work:
+            output = Path(work) / "boot.log"
+            result = self.run_fixture("-b", "-w", "-t", "4", OSLOG_TEST_BOOT_FILE=str(output),
+                                      OSLOG_TEST_BOOT_ARGS="rwt=1", OSLOG_TEST_CPU_BUDGET="1")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            trace = output.read_text()
+            self.assertIn("cpu_us=30000000", trace)
+            self.assertIn("reason=cpu-budget", trace)
+            self.assertNotIn("# oslog deadline", trace)
+
+    def test_boot_refuses_unfiltered_fallback(self):
+        with tempfile.TemporaryDirectory(dir=FIXTURE.parent) as work:
+            for env in ({"OSLOG_TEST_NO_FILTER": "1"}, {"LOG_USE_STREAMFILTER": "0"}):
+                with self.subTest(env=env):
+                    output = Path(work) / (next(iter(env)) + ".log")
+                    result = self.run_fixture("-b", "-w", "-t", "1", OSLOG_TEST_BOOT_FILE=str(output),
+                                              OSLOG_TEST_BOOT_ARGS="rwt=1", **env)
+                    self.assertEqual(result.returncode, 1)
+                    trace = output.read_text()
+                    self.assertIn("process filter API unavailable", trace)
+                    self.assertNotIn("# oslog active CT=", trace)
 
 
 if __name__ == "__main__":

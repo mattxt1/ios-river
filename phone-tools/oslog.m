@@ -15,6 +15,7 @@
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/sysctl.h>
 #include <time.h>
 #include <unistd.h>
@@ -28,6 +29,7 @@
 - (void)setEventHandler:(void (^)(id event))handler;
 - (void)setInvalidationHandler:(void (^)(int reason, id position))handler;
 - (void)setFlags:(unsigned long long)flags;
+- (void)setFilterPredicate:(NSPredicate *)predicate;
 - (void)activate;
 @end
 @interface OSLogEventProxy : NSObject
@@ -62,6 +64,44 @@ static BOOL wallpaper_format(NSString *format)
 	return format.length &&
 	       ([format rangeOfString:@"wallpaper" options:NSCaseInsensitiveSearch].location != NSNotFound ||
 	        [format rangeOfString:@"poster" options:NSCaseInsensitiveSearch].location != NSNotFound);
+}
+
+static BOOL wallpaper_boot_noise(NSString *format)
+{
+	return [format hasPrefix:@"_accessQueue_fixupResourceValues "] ||
+	       [format hasPrefix:@"Will reap gallery snapshot:"] ||
+	       [format hasPrefix:@"Operations active "] ||
+	       [format hasPrefix:@"Prewarm Assertion was not acquired;"];
+}
+
+static NSPredicate *wallpaper_process_filter(void)
+{
+	// iOS 16 LoggingSupport serializes these exact process comparisons
+	// as stream_filter in the diagnosticd request and checks them locally too.
+	return [NSPredicate predicateWithFormat:@"process == %@ OR process == %@", @"SpringBoard", @"PosterBoard"];
+}
+
+typedef struct {
+	atomic_uint callbacks;
+	atomic_uint formatted;
+	atomic_uint retained;
+} WallpaperCounts;
+
+static int64_t capture_cpu_us(void)
+{
+	struct rusage usage;
+	if (getrusage(RUSAGE_SELF, &usage) != 0)
+		return -1;
+	return (int64_t)(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * 1000000 +
+	       usage.ru_utime.tv_usec + usage.ru_stime.tv_usec;
+}
+
+static void capture_stats(WallpaperCounts *counts, int64_t cpu_us)
+{
+	printf("# oslog counts callbacks=%u formatted=%u retained=%u cpu_us=%" PRId64 "\n",
+	       atomic_load_explicit(&counts->callbacks, memory_order_relaxed),
+	       atomic_load_explicit(&counts->formatted, memory_order_relaxed),
+	       atomic_load_explicit(&counts->retained, memory_order_relaxed), cpu_us);
 }
 
 static const char *wallpaper_stage(NSString *process, NSString *sender, NSString *message)
@@ -177,12 +217,43 @@ int main(int argc, char **argv)
 				return 1;
 		}
 		mach_timebase_info_data_t timebase = {0};
-		if (wallpaper && (mach_timebase_info(&timebase) != KERN_SUCCESS || !timebase.denom)) {
+		if (wallpaper && (mach_timebase_info(&timebase) != KERN_SUCCESS || !timebase.numer || !timebase.denom)) {
 			fprintf(stderr, "oslog: no Mach timebase\n");
 			return 1;
 		}
 		__block atomic_bool activated = false;
-		if (wallpaper) {
+		__block WallpaperCounts counts = {0};
+		__attribute__((objc_precise_lifetime)) dispatch_source_t boot_watchdog = nil;
+		if (boot) {
+			uint64_t started = mach_continuous_time();
+			__uint128_t duration_ticks = (__uint128_t)secs * NSEC_PER_SEC * timebase.denom / timebase.numer;
+			boot_watchdog = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
+			                   dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+			if (!boot_watchdog)
+				return 1;
+			dispatch_source_set_timer(boot_watchdog, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC),
+			                          NSEC_PER_SEC, NSEC_PER_SEC / 20);
+			dispatch_source_set_event_handler(boot_watchdog, ^{
+				int64_t cpu = capture_cpu_us();
+				uint64_t now = mach_continuous_time();
+				if (cpu < 0 || cpu >= 30000000) {
+					capture_stats(&counts, cpu);
+					printf("# oslog ended reason=%s CT=%" PRIu64 "\n",
+					       cpu < 0 ? "cpu-clock-unavailable" : "cpu-budget", now);
+					exit(1);
+				}
+				if ((__uint128_t)(now - started) >= duration_ticks) {
+					capture_stats(&counts, cpu);
+					if (!atomic_load(&activated)) {
+						fprintf(stderr, "oslog: stream did not activate before deadline\n");
+						exit(1);
+					}
+					printf("# oslog deadline CT=%" PRIu64 "\n", now);
+					exit(0);
+				}
+			});
+			dispatch_activate(boot_watchdog);
+		} else if (wallpaper) {
 			// The watchdog covers framework loading and live-source preparation too.
 			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)secs * NSEC_PER_SEC),
 			               dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
@@ -196,7 +267,6 @@ int main(int argc, char **argv)
 		}
 		dlopen("/System/Library/PrivateFrameworks/LoggingSupport.framework/LoggingSupport", RTLD_NOW);
 		__block OSLogEventLiveStream *stream = nil;
-		__block atomic_uint boot_records = 0;
 		id store = [NSClassFromString(@"OSLogEventLiveStore") liveLocalStore];
 		if (wallpaper && !store) {
 			fprintf(stderr, "oslog: no live store\n");
@@ -213,7 +283,19 @@ int main(int argc, char **argv)
 				exit(1);
 			}
 			[stream setFlags:levels ? 0x3f : 0x3f];	/* info, debug */
+			if (boot) {
+				const char *filter_setting = getenv("LOG_USE_STREAMFILTER");
+				if (![stream respondsToSelector:@selector(setFilterPredicate:)] ||
+				    (filter_setting && !strcmp(filter_setting, "0"))) {
+					fprintf(stderr, "oslog: process filter API unavailable\n");
+					exit(1);
+				}
+				[stream setFilterPredicate:wallpaper_process_filter()];
+				printf("# oslog source-filter=requested processes=SpringBoard,PosterBoard cpu_budget_us=30000000\n");
+			}
 			[stream setEventHandler:^(OSLogEventProxy *e) {
+				if (boot)
+					atomic_fetch_add_explicit(&counts.callbacks, 1, memory_order_relaxed);
 				NSString *p = e.process ?: @"?";
 				if (wallpaper && !wallpaper_process(p))
 					return;
@@ -228,26 +310,31 @@ int main(int argc, char **argv)
 				NSString *sender = e.sender ?: @"";
 				BOOL springboard = wallpaper && [p isEqualToString:@"SpringBoard"] &&
 				                   [sender isEqualToString:@"SpringBoard"];
+				BOOL posterboard = boot && [p isEqualToString:@"PosterBoard"] &&
+				                   [sender isEqualToString:@"PosterBoard"];
 				if (wallpaper && !wallpaper_sender(p, sender) && !springboard)
 					return;
-				NSString *format = springboard && [e respondsToSelector:@selector(formatString)]
+				NSString *format = (springboard || posterboard) && [e respondsToSelector:@selector(formatString)]
 				                   ? e.formatString : nil;
-				if (format.length && !wallpaper_format(format))
+				if ((springboard && format.length && !wallpaper_format(format)) ||
+				    (posterboard && wallpaper_boot_noise(format)))
 					return;
 				uint64_t receipt = wallpaper ? mach_continuous_time() : 0;
+				if (boot)
+					atomic_fetch_add_explicit(&counts.formatted, 1, memory_order_relaxed);
 				NSString *message = e.composedMessage ?: @"";
 				if (springboard && !format.length && !wallpaper_format(message))
 					return;
 				const char *stage = wallpaper ? wallpaper_stage(p, sender, message) : NULL;
+				BOOL record_limit = NO;
 				if (boot) {
 					if (!stage || [message hasPrefix:@"Operations active "] ||
 					    [message hasPrefix:@"Prewarm Assertion was not acquired;"])
 						return;
-					unsigned record = atomic_fetch_add(&boot_records, 1);
-					if (record == 1024)
-						printf("# oslog boot record limit reached\n");
+					unsigned record = atomic_fetch_add_explicit(&counts.retained, 1, memory_order_relaxed);
 					if (record >= 1024)
 						return;
+					record_limit = record == 1023;
 				}
 				struct timeval *tv = e.unixDate;
 				struct tm tm;
@@ -271,8 +358,15 @@ int main(int argc, char **argv)
 				       tv ? (int)(tv->tv_usec / 1000) : 0, type_name(e.logType), p.UTF8String,
 				       e.processIdentifier, sender.UTF8String, boot ? 960 : INT_MAX,
 				       message.UTF8String);
+				if (record_limit) {
+					capture_stats(&counts, capture_cpu_us());
+					printf("# oslog ended reason=record-budget CT=%" PRIu64 "\n", mach_continuous_time());
+					exit(1);
+				}
 			}];
 			[stream setInvalidationHandler:^(int reason, __unused id pos) {
+				if (boot)
+					capture_stats(&counts, capture_cpu_us());
 				printf("oslog: stream ended (%d)\n", reason);
 				exit(wallpaper ? 1 : 0);
 			}];

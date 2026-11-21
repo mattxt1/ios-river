@@ -322,6 +322,30 @@ The full capture was preserved in
 The phone stayed on the diagnostic with its reader stopped and the
 reservation was released for Bluetooth at 03:29:31.471 EST.
 
+### 0367 offline capture overhead follow-up
+
+LoggingSupport decodes each delivered XPC object before invoking the
+callback. The previous boot mode supplied no source predicate. The new
+signed helper requests exact SpringBoard and PosterBoard processes via
+`stream_filter` and rejects known repetitive PosterBoard formats before
+message composition. It reports callback, composition, retention and
+process CPU counts. Its one-second watchdog checks the continuous
+deadline and a 30 CPU-second budget. The record cap is 1,024.
+
+The host model replayed 5,079 saved focused messages and preserved the
+same 82 selected records on every pass. Median CPU fell from 381.7 ms
+to 234.1 ms with no injected unrelated traffic, and from 656.3 ms to
+234.9 ms with nine synthetic unrelated events per row. This models XPC
+delivery and client filtering. It does not assign the original phone's
+152.14 CPU seconds to either stage. Eight host checks passed.
+
+The private signed candidate is `work/wallpaper-filtered/river-wallpaper-log`
+with SHA-256
+`93c888d854046a9ad494af52c96de67d046ef5772d14f574ea1ea17fc1ab9a6b`.
+The original diagnostic and reader remain available. No new image was
+repacked or booted. First visibility still requires video or compositor
+evidence identifying the content at scanout.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup

@@ -233,6 +233,44 @@ is available. A gallery update alone supplies no active-config timestamp.
 Without an active-config marker, record the capture gap or missing marker
 before assigning a delay to SpringBoard.
 
+### Process-filtered boot reader
+
+The original boot reader requested all processes. In the local iOS 16
+LoggingSupport, live activation sends `all_procs` and optionally a
+`stream_filter` to diagnosticd. The latter is built by
+`setFilterPredicate:`. The filter compiler supports exact `process`
+comparisons. The receiver fills an Objective-C event proxy from each
+delivered XPC dictionary before it checks the local predicate or invokes
+the client callback. The old client then resolved the process path and
+composed messages from selected senders before dropping most of them.
+The 152.14 CPU seconds were for the reader process and cover all of that
+work. The run recorded neither incoming counts nor profile samples, so
+it cannot apportion device CPU between dispatch, decoding and filtering.
+
+The new candidate requests only SpringBoard and PosterBoard at stream
+activation. The boot reader exits if that API is missing or explicitly
+disabled. It checks exact, known PosterBoard noise formats before
+composing them and preserves the content-based fallback if the format
+is missing. It logs counts for callbacks, composed messages and retained
+records, and reader process CPU time. The callback count is measured
+after LoggingSupport's own predicate check. It cannot independently
+reveal how many events diagnosticd sent.
+
+The capture checks a continuous deadline once per second and samples the
+reader's user-plus-system CPU time on the same watchdog. It ends with a
+partial marker at the first check at or above 30 CPU seconds, or on
+emitting 1,024 records. Each boot message is capped at 960 bytes.
+Requested duration is at most 600 seconds, with 420 seconds in the
+prepared launch configuration. Timer checks can be delayed by scheduling
+or suspend. Daemon CPU is outside the reader's limit. A capped run can
+end before a Home notice. Device-side filter behavior and CPU savings
+require hardware validation.
+
+Keep physical first-visible timing tied to recorded panel frames or a
+compositor measurement that identifies the correct content and ties it
+to scanout. The active Home notice, variant snapshot and reader receipt
+times characterize earlier stages.
+
 ## Matched measurements in fit mode
 
 Start with one measured 0358 baseline boot and one measured candidate boot.
