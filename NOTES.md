@@ -346,6 +346,29 @@ The original diagnostic and reader remain available. No new image was
 repacked or booted. First visibility still requires video or compositor
 evidence identifying the content at scanout.
 
+### Filtered wallpaper diagnostic packaged on verified 0367
+
+The distinct filtered image is 33,128,448 bytes, SHA-256
+`5c8c9863c7fbb04f9a25c32f37b052ff0810c9c04cbc64a4ee85bfb847f55f0b`.
+It keeps the exact 0367 kernel, shim and firmware. The overlay adds
+the signed filtered reader, one launchd job and `rwt=1`. The measured
+output peak was about 33.1 MiB. Original 0367, its launchd restoration
+plist, and the earlier broad-reader diagnostic were independently
+verified. No hardware access ran.
+
+AVPlayer local/HTTP may share the diagnostic boot after the capture
+ends and the reader is absent. The video guard needs a separate
+pinned identity for the altered image hash and the one appended boot
+argument. It retains the fresh-boot and normal-health checks.
+
+The saved 0367 Home delivery precedes the first retained Proactive
+gallery marker by 162.497 s on the receipt clock. SpringBoard's active
+configuration callback transfers to a main-queue block before applying
+the Home configuration. The later variant snapshot and the delivery
+notice leave the time of visible wallpaper unresolved. Keep the
+verified zero-attempt Spotlight system capture ready. Host fallback,
+vnode sampler and fit checks passed again.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
