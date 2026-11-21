@@ -389,6 +389,23 @@ The guarded boot record and partial trace are preserved in
 handoff record was issued. River stayed on the diagnostic without the
 reader and the reservation was released at 17:14:30.810 EST.
 
+### Offline fitted scanout sampler prototype
+
+The coordinator relayed the user's ready reply to the single unlock,
+Home, fit and both-edge cue for the filtered diagnostic. The device was
+already released and no further access ran.
+
+The offline prototype observes the submitted fitted frame using sixteen
+interior RGB444 points once per second, for at most 480 boot seconds and
+480 records. It uses a 19 KiB fixed buffer and a root-only frozen
+readback. The normal path stays unarmed without `rws=1`. Host checks
+verified exact fitted pixels, a byte-identical frame after sampling,
+rate, cap, cutoff and packet readback. The driver patch dry-runs against
+the retained performance kernel and the iOS reader was built and signed.
+The patch is unnumbered and has not been native-built or booted.
+Physical visibility still requires a panel recording. Private sources
+and artifacts are in `work/wallpaper-scanout`.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
