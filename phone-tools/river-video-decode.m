@@ -1,6 +1,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <CoreVideo/CoreVideo.h>
 #import <VideoToolbox/VideoToolbox.h>
+#include <dlfcn.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
@@ -67,9 +68,9 @@ int main(int argc, const char *argv[])
 {
     @autoreleasepool {
         setvbuf(stdout, NULL, _IOLBF, 0);
-        if (argc != 4 || (strcmp(argv[2], "default") && strcmp(argv[2], "software")) ||
+        if (argc != 4 || (strcmp(argv[2], "default") && strcmp(argv[2], "software") && strcmp(argv[2], "local")) ||
             (strcmp(argv[3], "auto") && strcmp(argv[3], "nv12") && strcmp(argv[3], "bgra"))) {
-            fprintf(stderr, "usage: river-video-decode FILE default|software auto|nv12|bgra\n");
+            fprintf(stderr, "usage: river-video-decode FILE default|software|local auto|nv12|bgra\n");
             return 2;
         }
         AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:@(argv[1])] options:nil];
@@ -111,8 +112,29 @@ int main(int argc, const char *argv[])
         struct FrameStats stats = {0};
         VTDecompressionOutputCallbackRecord callback = {output, &stats};
         VTDecompressionSessionRef session = NULL;
-        OSStatus status = VTDecompressionSessionCreate(NULL, format, (__bridge CFDictionaryRef)spec,
-            (__bridge CFDictionaryRef)attributes, &callback, &session);
+        OSStatus status;
+        if (!strcmp(argv[2], "local")) {
+            // Verified against the iOS 16.7 export and call site. The option
+            // makes the standalone process own decoding and its diagnostics.
+            typedef OSStatus (*CreateWithOptions)(CFAllocatorRef, CMVideoFormatDescriptionRef,
+                CFDictionaryRef, CFDictionaryRef, const VTDecompressionOutputCallbackRecord *,
+                CFDictionaryRef, VTDecompressionSessionRef *);
+            CreateWithOptions create = dlsym(RTLD_DEFAULT, "VTDecompressionSessionCreateWithOptions");
+            const CFStringRef *key = dlsym(RTLD_DEFAULT,
+                "kVTDecompressionSessionOption_AllowClientProcessDecode");
+            if (!create || !key || !*key) {
+                CFRelease(sample);
+                fprintf(stderr, "local decoder API unavailable\n");
+                return 1;
+            }
+            NSDictionary *options = @{(__bridge NSString *)*key: @YES};
+            status = create(NULL, format, (__bridge CFDictionaryRef)spec,
+                (__bridge CFDictionaryRef)attributes, &callback,
+                (__bridge CFDictionaryRef)options, &session);
+        } else {
+            status = VTDecompressionSessionCreate(NULL, format, (__bridge CFDictionaryRef)spec,
+                (__bridge CFDictionaryRef)attributes, &callback, &session);
+        }
         printf("create=%d mode=%s format=%s hardwareSupport=%d\n", status, argv[2], argv[3],
                VTIsHardwareDecodeSupported(kCMVideoCodecType_H264));
         if (status) {

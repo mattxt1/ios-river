@@ -5,6 +5,22 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Native decode isolation prepared (2026-11-20)
+
+Recovered matching iOS 16 libraries from the local HFS image using read-only
+catalog and extent reads. The 0359 kernel snapshot records mediaserverd
+creating a 320×180 NV12 surface followed by BGRA successfully. The client
+allocation interposer could not see allocations in that other process.
+The prior NV12 cleanup crash resolves to remote VideoToolbox pending-frame
+cleanup calling vm_deallocate. Its underlying invalid mapping remains open.
+
+Added a standalone local decoder option after checking the iOS 16.7 exported
+function ABI and the AllowClientProcessDecode branch. On the Mac host, local
+BGRA and NV12 each produced 96 distinct frames without callback errors. The
+NV12 allocation interposer also produced a successful from-surface record.
+This is a diagnostic routing correction. River's -12902 cause and playback
+fix remain unverified. Request a coordinated slot before running it on River.
+
 ## Native video probe on 0359 (2026-11-20)
 
 One standalone BGRA run over trusted USB reproduced the 0358 native

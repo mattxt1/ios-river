@@ -59,3 +59,11 @@ and IOSurface presence on stderr. A host smoke test observed success
 and failure statuses without changing the returned values. Calls that
 bypass these public bindings will be absent from the trace. If no
 allocation lines appear, record that result as inconclusive.
+
+The local decoder mode uses the verified iOS 16.7 export
+VTDecompressionSessionCreateWithOptions with AllowClientProcessDecode=true.
+Symbol availability is checked before the call. This lets the standalone
+probe's CoreVideo interposer observe allocations inside its decoder process.
+On the Mac host, local BGRA and NV12 runs each decoded 96 changing frames,
+and the local NV12 trace recorded a successful IOSurface-backed allocation.
+River validation of this mode remains pending.
