@@ -141,9 +141,11 @@ print('PASS: repacker adds/replaces ADSP helper, preserves unrelated entries and
 
 # A ready PAS does not imply that the DSP has published the APR audio route.
 helper = (r/'phone-tools/river-adsp-status.c').read_text()
+metadata_gate = 'static bool waiting_for_metadata_prerequisite(' + helper.split('static bool waiting_for_metadata_prerequisite(', 1)[1].split('static int stage_image(', 1)[0]
 probe = 'static int wait_for_apr(' + helper.split('static int wait_for_apr(', 1)[1].split('static int audio_boot(', 1)[0]
 program = r'''
 #include <assert.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 static unsigned mode, probes, sleeps;
@@ -171,8 +173,12 @@ static int read_status(const char *name, char *note, size_t capacity) {
     }
     return 0;
 }
-''' + probe + r'''
+''' + metadata_gate + probe + r'''
 int main(void) {
+    assert(waiting_for_metadata_prerequisite("phase=metadata_prerequisites gpu_crypto_pas_ready=0 firmware_start_requested=0"));
+    assert(waiting_for_metadata_prerequisite("probe=1 smem=unavailable retained_map_only=1 metadata_refused=prerequisites_or_channel_ownership"));
+    assert(!waiting_for_metadata_prerequisite("probe=1 smem_valid=1 adsp_channels=1 metadata_refused=prerequisites_or_channel_ownership"));
+    assert(!waiting_for_metadata_prerequisite("phase=metadata_init attempted=1 init_result=1 metadata_accepted=0"));
     assert(wait_for_apr() == 0 && probes == 3 && sleeps == 2);
     for (mode = 1; mode <= 2; mode++) {
         probes = sleeps = 0;
