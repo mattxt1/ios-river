@@ -31,11 +31,13 @@ Verified 0358 rollback SHA-256 is
 `4bd785d92e2e73a51dfba59119058a089f49e486a4f79d9f2eb314d86bc66010`.
 The private manifest and guarded boot observer are in the performance
 milestone work directory. The candidate remains local. The coordinator
-has queued this milestone after Bluetooth. Device tests require an
-explicit slot and the shared reservation. Matched on-device replays,
-visible-wallpaper timing, the Spotlight freeze investigation and checks
-of the known existing device behavior remain pending. See
-PERFORMANCE.md for the measurement procedure.
+deferred the camera session when the user was unavailable. River
+remains on temporary Bluetooth diagnostic 0359, with Home, Wi-Fi and
+automatic audio verified by that milestone. Performance sent no device
+commands and released its reservation. For the next explicit slot, start
+camera timing on verified 0358. Matched device replays, visible wallpaper
+timing, the Spotlight freeze investigation and the 0358 behavior checks
+remain pending. See PERFORMANCE.md for the measurement procedure.
 
 ## 0357–0358 automatic audio startup (2026-11-20)
 
