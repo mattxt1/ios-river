@@ -5,6 +5,35 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Stock cold-init optional-command compatibility audit (2026-11-21)
+
+The exact iOS 20H392 binary requests `0x0c5b` with parameter 1 as the
+last step of its cold HCI command chain. Its shared submission
+routine rejects the clear bit in captured octet 18 (`0x83 & 0x08 = 0`)
+with local status `0x274` before TX. The cold submitter fails the
+chain. The synchronous outer poll maps failed state to `0x6c`, so
+the outer restart reason can be 108 even when the local gate was
+628. Neither userspace status was captured in the device trace.
+
+The same binary's separate parameter-restore path tolerates
+`0x274` for this command and advances without a controller reply.
+An offline descriptor audit found 25 parameter-restore command
+entries, with only Write Page Scan Mode `0x0c3e` and `0x0c5b`
+absent from the sample. Both route through the existing
+optional-command handler. Later policy, discovery and ACL activity
+are still untested. Erroneous Data Reporting concerns SCO/eSCO
+packet status, and the current River H4 path has no SCO data support.
+
+The narrow host-tested rule is to advance the cold chain only
+for `0x0c5b` returning local `0x274` with the capability bit clear.
+Preserve the actual success callback and all other errors. This is
+a host decision model, not a deployed daemon. No matching firmware
+upgrade or supported stock cold-start setting was identified. An
+on-device candidate requires an authorized daemon implementation
+that keeps Apple's service identity and required entitlements. The
+stock binary and raw capture hashes still match. No device access
+or boot image change.
+
 ## 0365 raw supported-command capture (2026-11-21)
 
 The fresh exact 0365 boot accepted and the user confirmed responsive
