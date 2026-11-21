@@ -41,8 +41,10 @@ completed about 23 ms after endpoint validation with HCI/LMP version
 0x09, HCI revision 0, manufacturer 0x001d (Qualcomm), and LMP subversion
 0x07d3. The probe logged local command-channel release. Wi-Fi auto-joined
 (state 4/result 1), and the packaged audio job reported enabled=1, worker=1,
-blocked=0, error=0. The native HCI bridge, discovery, pairing and reconnect
-remain open.
+blocked=0, error=0. The signed endpoint observer ran over trusted USB after
+a byte-for-byte readback. The expected UART/power device nodes, Bluetooth
+I/O Registry services and both Apple UART controls were absent. The native
+HCI bridge, discovery, pairing and reconnect remain open.
 
 ## 0357–0358 automatic audio startup (2026-11-20)
 
