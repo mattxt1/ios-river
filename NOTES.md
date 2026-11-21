@@ -5,6 +5,35 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0356 native haptics Settings and Home routing (2026-11-20)
+
+On 0354 the user felt neither the Home icon long press nor Spotlight typing
+and could not find the haptics controls. The keyboard getter ABI correction
+in 0355 was built but never booted. The iOS 16.7 Settings framework uses
+separate availability checks for System Haptics and keyboard haptics.
+0356 uses an opt-in compatibility library scoped to Preferences and the
+Sounds and Haptics framework. The controls still use their native storage.
+The bridge also recognizes the verified SpringBoardHome icon menu callback
+and requests a bounded impact through the system preference gate.
+
+The native kernel build from `eefb8a0` and signed userland build from
+`5c0332f` passed. 0356 image SHA-256 is
+`931e87d2aa8f37503288e89904c5fde969e04793ded7bcd8ecfcbac290e8cec5`.
+The guarded temporary boot was accepted by River fastboot. 0353 is the
+verified rollback. The 0356 image preserves the Wi-Fi startup service,
+display configuration and firmware. The physical motor test was on 0353.
+Trusted USB and Wi-Fi returned. On-device hashes matched both libraries,
+SpringBoard and backboardd ran, the AW8691 driver verified all 344 waveform
+bytes, and Wi-Fi reached state 4/result 1. The native preference observer
+read System Haptics enabled by default and keyboard haptics off. On-screen
+switch visibility and its effect on Home and keyboard feedback still need
+an unlocked-device test. The host driver, bridge and packaging models pass.
+
+To make space during the build, the superseded 0351 generated XNU object
+tree was removed after checking its retained kernel hash, build log and
+rollback images. The 0353 and 0356 build logs were compressed losslessly.
+See HARDWARE.md for the independent native actuator architecture review.
+
 ## 0353 AW8691 physical output isolation (2026-11-20)
 
 The verified Wi-Fi branch was pushed and merged into river by PR #1, merge

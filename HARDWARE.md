@@ -51,6 +51,31 @@ The current candidate changes the kernel only while we isolate output.
 Motorola reference: [AW869x driver](https://github.com/LineageOS/android_kernel_motorola_sdm632/blob/e098be34e94ab00ad922803492995eef75017d78/drivers/misc/awinic/aw869x/aw869x.c)
 and [River board description](https://github.com/LineageOS/android_kernel_motorola_sdm632/blob/e098be34e94ab00ad922803492995eef75017d78/arch/arm64/boot/dts/qcom/sdm632-river-common-overlay.dtsi).
 
+## Native actuator path review
+
+The 0356 temporary candidate carries the native Settings compatibility
+library and a targeted SpringBoardHome icon menu route. The keyboard
+bridge reads the original integer preference and still needs a live key
+action test. These paths use the existing bounded AW8691 requests.
+
+The reviewed HakiOS Redwood implementation selects the native closed-loop
+haptics path through the product device tree. Its audio HAL registers a
+mono output named `Actuator` and passes mixed signed 16-bit samples to the
+actuator driver. The driver approximates the signal with board-specific
+firmware waveforms and a gain envelope. Its published tests cover system
+feedback, Home menus, ringtone vibration and Core Haptics. The 0356 River
+device tree contains `/product` and lacks `/product/haptics`. River needs
+both a verified native route and an output implementation before activating
+that capability. Keep River's tested AW8691 gain cap and pulse bounds, keep
+I2C out of the audio callback, and use one owning route to prevent duplicate
+pulses. Start with read-only enumeration and a silent actuator stream to
+prove the iOS 16.7 route before connecting it to physical output.
+
+[HakiOS device tree builder](https://github.com/oosexgang/hakios-xnu-kernel/blob/63fc2b4633bac3af8e57dadab9f5a8d4cb940438/xnuloader/mkidentity.py)
+· [HAL plug-in](https://github.com/oosexgang/hakios-xnu-kernel/blob/63fc2b4633bac3af8e57dadab9f5a8d4cb940438/userland/src/audio_plugin.c)
+· [AW86927 driver](https://github.com/oosexgang/hakios-xnu-kernel/blob/63fc2b4633bac3af8e57dadab9f5a8d4cb940438/drivers/haptic/hakios.haptic.c)
+· [Published test sequence](https://github.com/oosexgang/hakios-xnu-kernel/blob/63fc2b4633bac3af8e57dadab9f5a8d4cb940438/userland/rc.jobs.haptic)
+
 ## 0349 device results
 
 - **Battery.** The connected read-only sysctl reported 3719 mV, 0 mA and 16%
