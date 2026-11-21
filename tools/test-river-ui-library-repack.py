@@ -79,3 +79,14 @@ for invalid in (base, autojoin):
     else:
         raise AssertionError('Missing launchd or duplicate Wi-Fi auto-join job was accepted')
 print('PASS optional Wi-Fi auto-join job and helper with unrelated launchd jobs preserved')
+
+settings_path = b'/usr/local/lib/libRiverHapticSettings.dylib'
+with_settings = edit(base, b'clock', haptic_settings=b'settings')
+assert unpack(with_settings) == {**unpack(base), settings_path: (0o755, b'settings', 0)}
+try:
+    edit(with_settings, b'clock', haptic_settings=b'settings')
+except ValueError:
+    pass
+else:
+    raise AssertionError('Duplicate haptic Settings library was accepted')
+print('PASS Preferences-only haptic library addition and duplicate rejection')

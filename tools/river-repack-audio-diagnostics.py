@@ -21,6 +21,7 @@ from river_camera_service import validate_capture_removal
 
 WIFI_AUTOJOIN_PATH = b'/usr/local/bin/river-wifi-autojoin'
 LAUNCHD_PATH = b'/System/Library/xpc/launchd.plist'
+HAPTIC_SETTINGS_PATH = b'/usr/local/lib/libRiverHapticSettings.dylib'
 
 NAMES = ('RiverGPUFW', 'RiverWCNSSMeta', 'RiverWCNSSImage', 'RiverWCNSSNV', 'RiverFiles')
 
@@ -76,7 +77,9 @@ def with_wifi_autojoin(launchd):
     return plistlib.dumps(config, fmt=plistlib.FMT_BINARY, sort_keys=False)
 
 
-def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, network_state=None, ipconfig=None, wifi_check=None, launchd=None, ui_library=None, wifi_autojoin=None):
+def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, network_state=None,
+                   ipconfig=None, wifi_check=None, launchd=None, ui_library=None, wifi_autojoin=None,
+                   haptic_settings=None):
     require(blob[:8] == b'RIVFILES', 'Invalid RiverFiles magic')
     count, = struct.unpack_from('<I', blob, 8)
     require(count <= 64 and 12 + count * 128 <= len(blob), 'Invalid file table')
@@ -161,6 +164,10 @@ def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, ne
     require(wifi_check_found <= 1, 'Duplicate connectivity probe')
     if wifi_check is not None and not wifi_check_found:
         entries.append((b'/usr/local/bin/river-wifi-check', 0o755, wifi_check, 0))
+    if haptic_settings is not None:
+        require(not any(name.split(b'\0')[0] == HAPTIC_SETTINGS_PATH for name, _, _, _ in entries),
+                'Haptic Settings library is already present')
+        entries.append((HAPTIC_SETTINGS_PATH, 0o755, haptic_settings, 0))
     count = len(entries)
     require(count <= 64, 'Too many RiverFiles entries')
     offset = (12 + count * 128 + 15) & ~15
@@ -190,6 +197,8 @@ def main():
     ap.add_argument('--ipconfig-helper', type=Path, help='Optional read-only native DHCP/media reader')
     ap.add_argument('--network-state-helper', type=Path, help='Optional read-only kernel/SC state reader')
     ap.add_argument('--net-helper', type=Path, help='Optional existing Wi-Fi daemon with publication observations')
+    ap.add_argument('--haptic-settings-library', type=Path,
+                    help='Add the arm64 Preferences-only haptics compatibility library')
     ap.add_argument('--wifi-autojoin-helper', type=Path, help='Install the opt-in saved-network startup service')
     ap.add_argument('--wifi-monitor-helper', type=Path, help='Optional bounded read-only Wi-Fi monitor diagnostics')
     ap.add_argument('--msgbuf-bytes', type=int, choices=(131072, 262144, 1048576),
@@ -218,6 +227,11 @@ def main():
     if args.native_feedback:
         require(args.ui_library is not None, 'Native feedback requires the combined UI/bridge library')
         cmdline = select_native_feedback(cmdline)
+    if args.haptic_settings_library:
+        tokens = cmdline.split(b' ')
+        require(tokens.count(b'riverfeedback=1') == 1 and b'riverfeedback=2' not in tokens,
+                'Expected the native feedback baseline for the Settings integration')
+        cmdline = b' '.join(b'riverfeedback=2' if token == b'riverfeedback=1' else token for token in tokens)
     if args.rgb_display_fit:
         tokens = cmdline.split(b' ')
         require([token for token in tokens if token.startswith(b'riverblit=')] == [b'riverblit=1'],
@@ -288,9 +302,13 @@ def main():
     wifi_autojoin = args.wifi_autojoin_helper.read_bytes() if args.wifi_autojoin_helper else None
     if wifi_autojoin is not None:
         require(wifi_autojoin[:8] == bytes.fromhex('cffaedfe0c000001'), 'Expected arm64 Wi-Fi auto-join helper')
+    haptic_settings = args.haptic_settings_library.read_bytes() if args.haptic_settings_library else None
+    if haptic_settings is not None:
+        require(len(haptic_settings) >= 32 and haptic_settings[:8] == bytes.fromhex('cffaedfe0c000001') and
+                struct.unpack_from('<I', haptic_settings, 12)[0] == 6, 'Expected arm64 haptic Settings dylib')
     blobs['RiverFiles'] = replace_helper(prior_files, replacement, adsp_helper, wifi_helper,
                                        net_helper, network_state, ipconfig, wifi_check, launchd,
-                                       ui_library, wifi_autojoin)
+                                       ui_library, wifi_autojoin, haptic_settings)
     # Compare the actual containers: every unrelated file and metadata survives.
     def files(blob):
         result = {}
@@ -318,6 +336,9 @@ def main():
                        (b'/usr/local/bin/river-wifi-check', wifi_check)]:
         if data is not None:
             changed[name] = data
+    if haptic_settings is not None:
+        changed[HAPTIC_SETTINGS_PATH] = haptic_settings
+        require(after[HAPTIC_SETTINGS_PATH][:2] == (0o755, 0), 'Unexpected haptic Settings library metadata')
     require(set(after) == set(before) | set(changed), 'Unexpected file set')
     for name, (mode, reserved, data) in after.items():
         require(data == (changed[name] if name in changed else before[name][2]), 'File data mismatch')
@@ -367,7 +388,9 @@ def main():
                     cmdline_bytes=len(cmdline), kernel_payload_segments_verified=True,
                     clock_helper_sha256=digest(replacement), temporary_boot_only=True)
     manifest['unrelated_riverfiles_verified'] = True
-    manifest['native_hardware_bridge_opt_in'] = b'riverfeedback=1' in cmdline.split()
+    manifest['native_hardware_bridge_opt_in'] = any(t in cmdline.split() for t in (b'riverfeedback=1', b'riverfeedback=2'))
+    if haptic_settings is not None:
+        manifest['haptic_settings_library_sha256'] = digest(haptic_settings)
     if args.rgb_display_fit:
         manifest['rgb_display_fit'] = True
     if ui_library is not None:
