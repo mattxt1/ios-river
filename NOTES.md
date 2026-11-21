@@ -26,8 +26,14 @@ Kernel evidence records mediaserverd28 SIGABRT at uptime367.904s, followed by
 restart as465. Raw kernel, bounded media log, timing, page/MP4 request log and
 compositor readbacks are preserved. CrashReporter only listed historical IPS
 files; they are not attributed to this run. Do not infer a root cause from
-nearby scaler/sandbox warnings alone. Crash addresses are available for offline
-symbolication against the matching iOS16 cache.
+nearby scaler/sandbox warnings alone. Offline matching-cache symbolication resolves the abort through libc++abi
+termination, objc_terminate and dispatch_client_callout on a serial dispatch
+queue. It matches the normalized abort/termination offsets preserved from0358.
+The trace does not identify the original thrown exception or a video allocation
+failure; the nearest-symbol label at one libc++abi PC is not evidence of a
+malloc failure. The bounded media log was captured after restart and contains
+no original exception text. Further diagnosis needs exception evidence or a
+focused asset-reader/stock-session discriminator, not another blind replay.
 
 Owned server stopped, Safari closed, all four staged files removed and absence
 verified. Reservation was retained for recovery because the PID changed. A
