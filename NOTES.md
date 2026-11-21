@@ -25,6 +25,17 @@ restart records to same-PID kernel replies and exits. Host fixtures
 covered matched, unmatched and absent reasons. This preparation
 changed no boot image or launch configuration and used no device slot.
 
+An authorized repeat booted the exact 0368 image. The user confirmed
+unlock and Home, the installed launchd and helper hashes matched, Wi-Fi
+associated and audio was ready without errors. All four traced daemon
+PIDs again completed 17 commands and exited with status 1 and no signal
+within 2–8 ms after successful `0x0c31`. The signed unified-log reader
+captured startup from PID 382 during the same run. It emitted no
+restart reason or command-specific failure before that PID exited.
+The missing-capability hypothesis remains unconfirmed. The temporary
+reader was removed and verified absent. River remained on temporary
+0368 and the reservation was released.
+
 ## 0368 Bounded stock Bluetooth startup trace (2026-11-21)
 
 The retained 0366 readback shows three stock startup sessions. Each
