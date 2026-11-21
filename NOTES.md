@@ -100,8 +100,9 @@ performance workspace. The coordinator relayed the
 confirmed bootloader cue. Fastboot accepted hash-verified 0358 at
 23:35:23 Eastern, and trusted USB subsequently confirmed SpringBoard,
 backboardd, Wi-Fi association, the expected audio helper hash and an
-enabled audio worker with no error. The reservation was released.
-Return evidence is in `work/0358-return`.
+enabled audio worker with no error. The user confirmed Home responded
+after unlocking restored 0358. The reservation was released. Return
+evidence is in `work/0358-return`.
 
 ## 0357–0358 automatic audio startup (2026-11-20)
 
