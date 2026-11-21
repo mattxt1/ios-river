@@ -27,6 +27,9 @@ with tempfile.TemporaryDirectory(prefix="river-bt-stream-") as temporary:
     registry = repo / "xnu/patches/0366-river-bluetooth-registry-identity.patch"
     stream_patch, _ = registry.read_text().split("diff --git a/iokit/", 1)
     subprocess.run(["patch", "-s", "-p1"], cwd=directory, text=True, input=stream_patch, check=True)
+    trace = repo / "xnu/patches/0368-river-bluetooth-startup-trace.patch"
+    stream_patch, _ = trace.read_text().split("diff --git a/bsd/kern/", 1)
+    subprocess.run(["patch", "-s", "-p1"], cwd=directory, text=True, input=stream_patch, check=True)
     # The fixture supplies the same kernel calls and types with in-memory substitutes.
     stream = headers / "river_bt_stream.h"
     lines = [line for line in stream.read_text().splitlines() if not line.startswith(("#include <sys/", "#include <os/"))]
@@ -35,4 +38,18 @@ with tempfile.TemporaryDirectory(prefix="river-bt-stream-") as temporary:
     subprocess.run([os.environ.get("CC", "clang"), "-std=gnu11", "-Wall", "-Wextra", "-Werror",
                     "-Wno-unused-parameter", "-fsanitize=address,undefined", "-I", str(headers),
                     str(repo / "tools/tests/river-bt-stream-host.c"), "-o", str(executable)], check=True)
-    subprocess.run([str(executable)], check=True)
+    result = subprocess.run([str(executable)], check=True, text=True, stdout=subprocess.PIPE)
+    trace = [line.split("trace pid=", 1)[1] for line in result.stdout.splitlines() if "trace pid=" in line]
+    assert trace[:5] == [
+        "42 open result=1",
+        "42 tx opcode=0x0c03 bytes=3",
+        "42 reject opcode=0xfc18 status=1",
+        "42 rx event=0x0e opcode=0x0c03 status=12 bytes=6",
+        "42 rx event=0x0f opcode=0x0401 status=22 bytes=6",
+    ]
+    assert trace[5:-2] == ["42 rx event=0xff bytes=4"] * 60
+    assert trace[-2:] == [
+        "42 close cmd_tx=1 evt_rx=67 acl_tx=0 acl_rx=0 records=64",
+        "42 exit status=3 signal=0 reason=7 code=0x123",
+    ]
+    print(result.stdout, end="")

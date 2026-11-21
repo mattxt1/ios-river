@@ -38,6 +38,7 @@ struct kern_ctl_reg {
 #define VNODE_LOOKUP_NOFOLLOW 0
 #define SYSCTL_INT(...) typedef int fixture_sysctl_declaration
 #define os_atomic_store(where, value, order) (*(where) = (value))
+#define os_atomic_load(where, order) (*(where))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
 static uint8_t memory[0x10000];
@@ -75,6 +76,8 @@ static uid_t kauth_cred_getuid(kauth_cred_t unused) { return simulated_uid; }
 static int stock_binary, other_binary, native_binary;
 static vnode_t simulated_executable;
 static proc_t current_proc(void) { return NULL; }
+static int proc_pid(proc_t unused) { return 42; }
+static uint64_t proc_uniqueid(proc_t process) { return process ? 101 : 100; }
 static vnode_t proc_getexecutablevnode(proc_t unused) { return simulated_executable; }
 static void *vfs_context_kernel(void) { return NULL; }
 static int vnode_lookup(const char *path, int flags, vnode_t *binary, void *context) {
@@ -409,5 +412,42 @@ int main(void) {
     fail_address_publication = true;
     river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
     assert(!river_bt.opened && !river_bt_native_ready && address_publications == 2);
-    puts("PASS River H4 ownership, framing, wrapped SMD transfer, backpressure, timeout, reopen and native identity/vendor guards");
+
+    memset(memory, 0, sizeof(memory));
+    memset(&river_bt, 0, sizeof(river_bt));
+    mode = 4;
+    model_reopen = false;
+    river_bt_register_stream(smem, (vm_offset_t)&doorbell);
+    assert(river_bt.native && river_bt.trace && !river_bt_trace_sessions);
+    assert(river_bt_connect(river_bt.control, &owner, &owner_context) == 0);
+    assert(!river_bt.trace_pid && !river_bt_trace_sessions);
+    river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
+
+    simulated_executable = &stock_binary;
+    model_reopen = true;
+    peer_close_pause = 1;
+    assert(river_bt_connect(river_bt.control, &owner, &owner_context) == 0);
+    assert(river_bt.trace_pid == 42 && river_bt_trace_sessions == 1);
+    const uint8_t reset[] = {1, 0x03, 0x0c, 0};
+    assert(send_bytes(owner.sc_unit, reset, sizeof(reset)) == 0 && river_bt_transfer_tx());
+    assert(send_bytes(owner.sc_unit, vendor, sizeof(vendor)) == 0 && river_bt_transfer_tx());
+    const uint8_t complete[] = {0x0e, 4, 1, 0x03, 0x0c, 12};
+    const uint8_t status[] = {0x0f, 4, 22, 1, 0x01, 0x04};
+    const uint8_t private_event[] = {0xff, 2, 0xa9, 0xbc};
+    stage_rx(cmd, cmd_fifo, 0, complete, sizeof(complete));
+    socket_error = ENOBUFS;
+    assert(river_bt_transfer_rx(0) && river_bt.trace_records == 2);
+    socket_error = 0;
+    assert(river_bt_transfer_rx(0));
+    stage_rx(cmd, cmd_fifo, ri_rd(smem, cmd + 32), status, sizeof(status));
+    assert(river_bt_transfer_rx(0));
+    for (unsigned i = 0; i < 65; i++) {
+        stage_rx(cmd, cmd_fifo, ri_rd(smem, cmd + 32), private_event, sizeof(private_event));
+        assert(river_bt_transfer_rx(0));
+    }
+    assert(river_bt.trace_records == 64 && river_bt.received[0] == 67);
+    river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
+    river_bt_trace_exit(&other_binary, 1, 0, 0, 0);
+    river_bt_trace_exit(current_proc(), 3, 0, 7, 0x123);
+    puts("PASS River H4 transport, native identity, and bounded startup trace and exit correlation");
 }

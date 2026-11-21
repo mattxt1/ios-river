@@ -1,0 +1,220 @@
+diff --git a/bsd/dev/river_bt_stream.h b/bsd/dev/river_bt_stream.h
+--- a/bsd/dev/river_bt_stream.h
++++ b/bsd/dev/river_bt_stream.h
+@@ -14,6 +14,26 @@
+ extern bool RiverBluetoothSetAddress(const uint8_t *address);
+ #define RIVER_BT_NATIVE_HELPER "/usr/local/bin/river-bluetooth-native"
+ 
++enum { RIVER_BT_TRACE_SESSIONS = 4, RIVER_BT_TRACE_RECORDS = 64 };
++/* Publish authenticated process identities for the independent exit path.
++ * Keep entries through socket close so process exit may follow disconnect. */
++static uint64_t river_bt_trace_process[RIVER_BT_TRACE_SESSIONS];
++static unsigned river_bt_trace_sessions;
++void river_bt_trace_exit(proc_t process, int status, int signal, unsigned reason, uint64_t code);
++
++void
++river_bt_trace_exit(proc_t process, int status, int signal, unsigned reason, uint64_t code)
++{
++ uint64_t identity = proc_uniqueid(process);
++ for (unsigned i = 0; i < RIVER_BT_TRACE_SESSIONS; i++) {
++  if (identity && identity == os_atomic_load(&river_bt_trace_process[i], acquire)) {
++   printf("RIVER BT: trace pid=%d exit status=%d signal=%d reason=%u code=%#llx\n",
++       proc_pid(process), status, signal, reason, (unsigned long long)code);
++   return;
++  }
++ }
++}
++
+ static int river_bt_native_ready;
+ SYSCTL_INT(_debug, OID_AUTO, river_bt_native_ready, CTLFLAG_RD | CTLFLAG_LOCKED,
+     &river_bt_native_ready, 0, "River HCI identity validated for BlueTool");
+@@ -34,6 +54,9 @@
+  uint32_t unit;
+  bool available;
+  bool native;
++ bool trace;
++ int trace_pid;
++ unsigned trace_records;
+  bool bootstrap_owner;
+  bool opened;
+  bool reopen; /* A prior owner published CLOSED. */
+@@ -49,7 +72,7 @@
+ } river_bt;
+ 
+ static bool
+-river_bt_caller(bool *bootstrap)
++river_bt_caller(bool *bootstrap, bool *stock)
+ {
+  uid_t uid = kauth_cred_getuid(kauth_cred_get());
+  if (uid == 0) return true; /* Signed root maintenance probe. */
+@@ -65,6 +88,7 @@
+   if (binary) vnode_put(binary);
+   if (allowed) {
+    *bootstrap = i == 2;
++   *stock = i == 0;
+    break;
+   }
+  }
+@@ -277,6 +301,33 @@
+  return true;
+ }
+ 
++static bool
++river_bt_trace_next(void)
++{
++ if (!river_bt.trace_pid || river_bt.trace_records == RIVER_BT_TRACE_RECORDS) return false;
++ river_bt.trace_records++;
++ return true;
++}
++
++static void
++river_bt_trace_event(const uint8_t *packet, unsigned payload)
++{
++ if (!river_bt_trace_next()) return;
++ if (packet[1] == 0x0e && payload >= 5) {
++  unsigned opcode = packet[4] | (unsigned)packet[5] << 8;
++  int status = payload >= 6 ? packet[6] : -1;
++  printf("RIVER BT: trace pid=%d rx event=0x0e opcode=0x%04x status=%d bytes=%u\n",
++      river_bt.trace_pid, opcode, status, payload);
++ } else if (packet[1] == 0x0f && payload == 6) {
++  unsigned opcode = packet[5] | (unsigned)packet[6] << 8;
++  printf("RIVER BT: trace pid=%d rx event=0x0f opcode=0x%04x status=%u bytes=%u\n",
++      river_bt.trace_pid, opcode, (unsigned)packet[3], payload);
++ } else {
++  printf("RIVER BT: trace pid=%d rx event=0x%02x bytes=%u\n",
++      river_bt.trace_pid, (unsigned)packet[1], payload);
++ }
++}
++
+ static void
+ river_bt_close_channels(void)
+ {
+@@ -284,6 +335,10 @@
+  river_bt.opened = false;
+  river_bt_snapshot("close-before-release", 0);
+  river_bt_release_channels("close-local-release");
++ if (river_bt.trace_pid)
++  printf("RIVER BT: trace pid=%d close cmd_tx=%u evt_rx=%u acl_tx=%u acl_rx=%u records=%u\n",
++      river_bt.trace_pid, river_bt.sent[0], river_bt.received[0], river_bt.sent[1],
++      river_bt.received[1], river_bt.trace_records);
+  printf("RIVER BT: stream closed cmd_tx=%u evt_rx=%u acl_tx=%u acl_rx=%u\n",
+      river_bt.sent[0], river_bt.received[0], river_bt.sent[1], river_bt.received[1]);
+ }
+@@ -291,8 +346,8 @@
+ static errno_t
+ river_bt_connect(kern_ctl_ref ref, struct sockaddr_ctl *address, void **context)
+ {
+- bool bootstrap = false;
+- if (!river_bt_caller(&bootstrap)) return EPERM;
++ bool bootstrap = false, stock = false;
++ if (!river_bt_caller(&bootstrap, &stock)) return EPERM;
+  lck_mtx_lock(&river_bt_lock);
+  if (bootstrap && !river_bt.native) {
+   lck_mtx_unlock(&river_bt_lock);
+@@ -304,6 +359,14 @@
+   return error;
+  }
+  river_bt.unit = address->sc_unit;
++ river_bt.trace_pid = 0;
++ river_bt.trace_records = 0;
++ if (river_bt.trace && stock && river_bt_trace_sessions < RIVER_BT_TRACE_SESSIONS) {
++  proc_t process = current_proc();
++  river_bt.trace_pid = proc_pid(process);
++  os_atomic_store(&river_bt_trace_process[river_bt_trace_sessions], proc_uniqueid(process), release);
++  river_bt_trace_sessions++;
++ }
+  river_bt.bootstrap_owner = bootstrap;
+  river_bt.identity_tests = 0;
+  river_bt.command_credit = 1;
+@@ -318,6 +381,8 @@
+  river_bt.tx.head = river_bt.tx.count = 0;
+  bzero(river_bt.sent, sizeof(river_bt.sent));
+  bzero(river_bt.received, sizeof(river_bt.received));
++ if (river_bt.trace_pid)
++  printf("RIVER BT: trace pid=%d open result=%u\n", river_bt.trace_pid, opened);
+  lck_mtx_unlock(&river_bt_lock);
+  printf("RIVER BT: stream channel open result=%u\n", opened);
+  return opened ? 0 : EIO;
+@@ -339,6 +404,7 @@
+    }
+   }
+   river_bt.unit = 0;
++  river_bt.trace_pid = 0;
+   river_bt.tx.head = river_bt.tx.count = 0;
+  }
+  lck_mtx_unlock(&river_bt_lock);
+@@ -454,6 +520,9 @@
+  if (river_bt.native && index == 0 && (header[2] & 0xfc) == 0xfc) {
+   int error = river_bt_reject_vendor(header);
+   if (error) return error == ENOBUFS || error == ENOMEM;
++  if (river_bt_trace_next())
++   printf("RIVER BT: trace pid=%d reject opcode=0x%04x status=1\n",
++       river_bt.trace_pid, (unsigned)header[1] | (unsigned)header[2] << 8);
+  } else {
+   struct river_bt_channel ch = river_bt.channel[index];
+   vm_offset_t smem = river_bt.smem;
+@@ -475,7 +544,12 @@
+   ri_wr(smem, ch.info + 16, (head + total) & RIVER_BT_FIFO_MASK);
+   ri_wr(smem, ch.info + 8, (1u << 16) | 1u);
+   ri_wr(river_bt.ipc, 0, 1u << 17);
+-  if (index == 0 && river_bt.command_credit) river_bt.command_credit--;
++  if (index == 0) {
++   if (river_bt.command_credit) river_bt.command_credit--;
++   if (river_bt_trace_next())
++    printf("RIVER BT: trace pid=%d tx opcode=0x%04x bytes=%u\n",
++        river_bt.trace_pid, (unsigned)header[1] | (unsigned)header[2] << 8, payload);
++  }
+   river_bt.sent[index]++;
+  }
+  queue->head = (queue->head + (unsigned)size) & (RIVER_H4_QUEUE - 1);
+@@ -509,7 +583,10 @@
+  int error = ctl_enqueuedata(river_bt.control, river_bt.unit, packet, payload + 1, 0);
+  if (error == ENOBUFS || error == ENOMEM) return true;
+  if (error) return false;
+- if (!index) river_bt_observe_event(packet, payload);
++ if (!index) {
++  river_bt_observe_event(packet, payload);
++  river_bt_trace_event(packet, payload);
++ }
+  __asm__ volatile("dmb sy" ::: "memory");
+  ri_wr(smem, ch.info + 32, (tail + total) & RIVER_BT_FIFO_MASK);
+  ri_wr(smem, ch.info + 28, 1u << 8);
+@@ -543,8 +620,9 @@
+ river_bt_register_stream(vm_offset_t smem, vm_offset_t ipc)
+ {
+  uint32_t mode = 0;
+- if (!PE_parse_boot_argn("rivbt", &mode, sizeof(mode)) || (mode != 2 && mode != 3)) return;
+- river_bt.native = mode == 3;
++ if (!PE_parse_boot_argn("rivbt", &mode, sizeof(mode)) || mode < 2 || mode > 4) return;
++ river_bt.native = mode >= 3;
++ river_bt.trace = mode == 4;
+  struct river_bt_smd_item items[5] = {};
+  if (!smem || !ipc || !river_bt_lookup(smem, items) ||
+      !river_bt_named_channel(smem, items[0].offset, 7, "APPS_RIVA_BT_CMD") ||
+@@ -584,6 +662,7 @@
+  lck_mtx_lock(&river_bt_lock);
+  river_bt.available = true;
+  printf("RIVER BT: native POSIX H4 stream registered\n");
++ if (river_bt.trace) printf("RIVER BT: bounded stock startup metadata trace enabled\n");
+  if (river_bt.native && !RiverBluetoothPublish())
+   printf("RIVER BT: failed to publish the iOS controller service\n");
+  lck_mtx_unlock(&river_bt_lock);
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1845,6 +1845,15 @@
+ 	int kr = 0;
+ 	int create_corpse = FALSE;
+ 
++#if defined(ARM64_BOARD_CONFIG_SWEET)
++	if (strcmp(p->p_comm, "bluetoothd") == 0) {
++		extern void river_bt_trace_exit(proc_t, int, int, unsigned, uint64_t);
++		os_reason_t reason = p->p_exit_reason;
++		river_bt_trace_exit(p, WEXITSTATUS(rv), WTERMSIG(rv),
++		    reason ? reason->osr_namespace : 0, reason ? reason->osr_code : 0);
++	}
++#endif
++
+ 	if (p->p_crash_behavior != 0 || p == initproc) {
+ 		proc_handle_critical_exit(p, rv);
+ 	}

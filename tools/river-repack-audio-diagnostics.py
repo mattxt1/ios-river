@@ -311,6 +311,8 @@ def main():
                            help='Run one mobile controller identity preflight with the baseline Bluetooth jobs')
     ap.add_argument('--bluetooth-native-helper', type=Path, help='Signed iOS launcher and BlueTool adapter')
     ap.add_argument('--bluetooth-native-stock-job', type=Path, help='Original matching iOS bluetoothd job')
+    ap.add_argument('--bluetooth-startup-trace', action='store_true',
+                    help='Collect bounded stock Bluetooth startup metadata')
     ap.add_argument('--msgbuf-bytes', type=int, choices=(131072, 262144, 1048576),
                     help='Optional bounded kernel log buffer for temporary diagnostics')
     ap.add_argument('--output', type=Path, required=True)
@@ -319,6 +321,7 @@ def main():
     require((args.bluetooth_native or args.bluetooth_native_preflight) == bool(args.bluetooth_native_helper) and
             args.bluetooth_native == bool(args.bluetooth_native_stock_job),
             'Bluetooth launcher modes require the signed helper and full startup also requires the stock daemon job')
+    require(not args.bluetooth_startup_trace or args.bluetooth_native, 'Startup trace requires native Bluetooth')
     base = args.base.read_bytes()
     require(digest(base) == args.base_sha256.lower(), 'Base image hash mismatch')
     require(base[:8] == b'ANDROID!', 'Expected Android boot image')
@@ -371,8 +374,13 @@ def main():
                   else b'RIVER BT: HCI local version')
         if native_endpoint:
             marker = b'RIVER BT: iOS bluetooth controller service published'
+        if args.bluetooth_startup_trace:
+            marker = b'RIVER BT: bounded stock startup metadata trace enabled'
         require(marker in args.kernel.read_bytes(), 'Kernel lacks selected Bluetooth mode')
-        mode = 3 if native_endpoint else 2 if args.bluetooth_h4_stream else 1
+        if args.bluetooth_startup_trace:
+            mode = 4
+        else:
+            mode = 3 if native_endpoint else 2 if args.bluetooth_h4_stream else 1
         cmdline += f' rivbt={mode}'.encode('ascii')
         require(len(cmdline) < 608, 'Bluetooth command line exceeds fixed field')
     adt_off, adt_size = struct.unpack_from('<2Q', prior, 0x20)
@@ -576,6 +584,8 @@ def main():
         manifest['bluetooth_h4_stream'] = True
     if args.bluetooth_native_endpoint:
         manifest['bluetooth_native_endpoint_only'] = True
+    if args.bluetooth_startup_trace:
+        manifest['bluetooth_startup_trace'] = True
     if bluetooth_native is not None:
         mode = 'bluetooth_native' if args.bluetooth_native else 'bluetooth_native_preflight_only'
         manifest[mode] = True
