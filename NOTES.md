@@ -5,7 +5,7 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
-## 0365 Mobile Bluetooth preflight isolation candidate (2026-11-21)
+## 0365 Mobile Bluetooth preflight isolation (2026-11-21)
 
 0365 keeps the same kernel and command line. It adds one RunAtLoad
 job that starts as mobile, waits for the 0364 endpoint, performs the
@@ -21,7 +21,18 @@ the helper, and exact preservation of all other files and firmware.
 The candidate and 0358 rollback passed the dry-run boot guard.
 0365 SHA-256
 `2cdba1c4595da9be820f7d73e9ed5c37c0addedf7b80c44c1d2897af4e8f2cdb`
-(33,124,352 bytes, 607 command-line bytes). No 0365 boot attempted.
+(33,124,352 bytes, 607 command-line bytes).
+
+Fastboot accepted the guarded temporary 0365 boot. The user confirmed
+swipe-up and Home. USB matched the staged launchd and signed helper
+hashes. The mobile job reported verified controller identity, and the
+current boot kernel recorded two HCI commands, two events, and both CMD
+and ACL locally released. No ACL data was sent. No stock bluetoothd
+or BlueTool was running. Wi-Fi was associated and the audio worker
+and DSP were ready with no errors. The preflight alone did not
+reproduce the stall. No powered-on or discovery test was possible
+in this isolation image. River was left on temporary 0365 and the
+Bluetooth reservation was released.
 
 The 0363 log shows that stock bluetoothd received the nonempty HCI
 address string. In that installed binary, the environment branch
