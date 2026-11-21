@@ -11,6 +11,8 @@
 #include <time.h>
 #include <unistd.h>
 
+enum { RIVER_HCI_EVENT_FRAME_MAX = 3 + 255 };
+
 static inline int
 river_hci_open(void)
 {
@@ -74,31 +76,42 @@ river_hci_read_exact(int fd, uint8_t *bytes, unsigned length, uint64_t deadline)
     return true;
 }
 
+/* Return the matching Command Complete exactly as received on H4. */
 static inline bool
-river_hci_command(int fd, unsigned opcode, uint8_t *reply, unsigned expected)
+river_hci_command_complete(int fd, unsigned opcode, uint8_t frame[RIVER_HCI_EVENT_FRAME_MAX],
+    unsigned *length)
 {
     uint8_t command[] = { 1, opcode & 255, opcode >> 8, 0 };
     /* Split the H4 type from its command header across two writes. */
     if (write(fd, command, 1) != 1 || write(fd, command + 1, 3) != 3) return false;
     uint64_t deadline = river_hci_now_ms() + 2000;
     for (unsigned i = 0; i < 8; i++) {
-        uint8_t header[3], event[255];
-        if (!river_hci_read_exact(fd, header, sizeof(header), deadline)) return false;
-        if (header[0] != 4) {
+        if (!river_hci_read_exact(fd, frame, 3, deadline)) return false;
+        if (frame[0] != 4) {
             errno = EPROTO;
             return false;
         }
-        if (!river_hci_read_exact(fd, event, header[2], deadline)) return false;
-        if (header[1] != 0x0e || header[2] < 3 || river_hci_le16(event + 1) != opcode) continue;
-        if (header[2] != expected + 4 || event[3]) {
-            errno = EPROTO;
-            return false;
-        }
-        memcpy(reply, event + 4, expected);
+        if (!river_hci_read_exact(fd, frame + 3, frame[2], deadline)) return false;
+        if (frame[1] != 0x0e || frame[2] < 3 || river_hci_le16(frame + 4) != opcode) continue;
+        *length = 3 + frame[2];
         return true;
     }
     errno = EPROTO;
     return false;
+}
+
+static inline bool
+river_hci_command(int fd, unsigned opcode, uint8_t *reply, unsigned expected)
+{
+    uint8_t frame[RIVER_HCI_EVENT_FRAME_MAX];
+    unsigned length;
+    if (!river_hci_command_complete(fd, opcode, frame, &length)) return false;
+    if (expected > 251 || length != expected + 7 || frame[6]) {
+        errno = EPROTO;
+        return false;
+    }
+    memcpy(reply, frame + 7, expected);
+    return true;
 }
 
 #endif

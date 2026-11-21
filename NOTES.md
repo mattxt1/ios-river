@@ -5,6 +5,30 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Read Local Supported Commands capture prepared (2026-11-21)
+
+The next capability check can use the existing verified temporary
+0365 preflight-only image. Its three WCNSS firmware blob fingerprints
+match 0368 and its launch configuration leaves the stock daemon
+inactive. The root maintenance reader opens one exclusive H4
+connection, sends only the read-only `0x1002` command, retains the
+complete raw H4 event, and closes. It sends no reset or configuration
+commands. It does not change advertised capabilities. Run it only
+after an authorized slot and confirmation that swipe-up and Home
+work. The guarded remote runner checks the installed 0365 launchd
+hash and the signed reader, and removes its temporary copy after
+the capture.
+
+The host analyzer validates the 71-byte successful Command Complete
+and extracts the stock `0x0c5b` descriptor from the fingerprinted
+20H392 binary. It reports zero-based bitmap octet 18 and mask
+`0x08`. A clear bit on 0365 supports the 0368 pre-submit rejection
+hypothesis. The capture would be a separate session, so it does
+not supply the exact daemon exit reason. A set bit contradicts a
+missing capability in the sampled response. The signed reader and
+host framing and decoder tests passed. The 0365 and 0358 image
+guards passed again. No new kernel build or phone access.
+
 ## 0368 Offline analysis of the stock daemon exit (2026-11-21)
 
 In the installed iOS 20H392 arm64 bluetoothd, the command-chain
