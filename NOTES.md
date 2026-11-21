@@ -8,24 +8,33 @@
 ## Fit scanout performance candidate (2026-11-20)
 
 Performance work is isolated from the other milestones on
-`codex/river-performance-milestone`, based on `c77c48c`.
-Kernel commit `0753b634697d1204dc1e7f87e20cdf26ebf7e1f3` replaces
-per-pixel indexed reads in the nearest-neighbor horizontal fit with
-contiguous copies of the same pixels. Host checks match all panel pixels,
-the sidebars and edge geometry. A compatible trace reports attempts
-and separately timestamps successful fit scanout submissions. A
-controller submission alone does not establish physical visibility.
+`codex/river-performance-milestone`, based on `c77c48c`. The renderer
+uses contiguous fixed-size copies of the same nearest-neighbor fit
+pixels. Host checks match every panel pixel, the sidebars and edge
+geometry. The trace reports attempts and separately timestamps
+successful fit scanout submissions. Panel video establishes physical
+visibility.
 
-Native XNU build and signing of both arm64 replay helpers passed. The
-33,052,672-byte candidate SHA-256 is
-`50233d8e081425f28a72d83dcd3440cf343894a35a922966d6baefd0efe265db`.
-RiverFiles, firmware and boot arguments are byte-identical to 0358.
+The first candidate (`0753b634697d`, image SHA-256 `50233d8e0814…`)
+was withdrawn after a host benchmark showed a regression with its
+variable-size copies. Revised kernel commit
+`6fe562d9af0ce5a07ce44528de9fecc2643b3ed8` passed the native
+build and host checks. In 16 paired host samples of 60 frames per
+sample, the median resample took 0.640 ms versus 1.445 ms for the 0358
+loop, using the native kernel compiler flags on the Mac. This times
+only CPU resampling. Both arm64 replay helpers were ad hoc signed.
+
+The 33,052,672-byte temporary candidate SHA-256 is
+`f9eefd9084914d43ade3958ff40f5427cfa3807b2e34f949fda9b43adeb528de`.
+RiverFiles, firmware and boot arguments match 0358 byte for byte.
 Verified 0358 rollback SHA-256 is
 `4bd785d92e2e73a51dfba59119058a089f49e486a4f79d9f2eb314d86bc66010`.
 The private manifest and guarded boot observer are in the performance
-milestone work directory. The candidate remains local. Matched on-device
-replays, visible-wallpaper timing, the Spotlight freeze investigation and
-checks of the known existing device behavior remain pending. See
+milestone work directory. The candidate remains local. The coordinator
+has queued this milestone after Bluetooth. Device tests require an
+explicit slot and the shared reservation. Matched on-device replays,
+visible-wallpaper timing, the Spotlight freeze investigation and checks
+of the known existing device behavior remain pending. See
 PERFORMANCE.md for the measurement procedure.
 
 ## 0357–0358 automatic audio startup (2026-11-20)
