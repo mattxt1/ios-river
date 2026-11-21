@@ -124,6 +124,45 @@ H.264 to `panel.mp4` and writes host UTC gesture and camera markers to
 Frame comparisons inside the runner use logical compositor pixels and the
 presentation trace describes attempts. Neither measures the physical panel.
 
+## Matched measurements in fit mode
+
+Use 0358 as the baseline, with RGB fit, the same wallpaper, portrait
+orientation, and the same locked startup state. Record the physical panel
+continuously for each temporary boot at the same camera angle and frame
+rate. Keep the Motorola bootloader screen in the recording. Measure from
+the last video frame showing that screen to the first frame on which the
+actual iOS wallpaper is recognizable. Retain both frame timestamps and
+the host log of the verified temporary boot command. Use recorded video
+timestamps, including any camera gaps. Measure all images this way.
+First SSH, wallpaper process startup, and a framebuffer attempt have
+different meanings from wallpaper visibility.
+
+Once the phone is responsive on Home, use the same verified Home and
+Spotlight reference images and the same trusted SSH transport for both boot
+images. Run multiple center Spotlight open/close cycles, then repeat the
+physical panel edge tests using x=40 and x=1039. For each side, swipe down
+from y=635 to y=1450 over 320 ms, then tap the Spotlight backdrop at
+y=990 for 50 ms. Record the physical screen for both boot images. Check the
+clock against the notch, the top and bottom edges, and physical touch near
+both sides under the same conditions. Use replay separately to verify that
+the coordinate mapping triggers the expected app transitions.
+
+An optional signed arm64 `river-fb-trace` built against the applied XNU
+`iokit/Kernel/arm` headers can be passed as `--trace-helper`. It also
+reads the original metadata from baseline kernels. Replay writes attempt
+counts and inter-attempt gaps per checkpoint. On the fitted timing kernel
+it also records successful scanout submissions and their gaps. Submission
+means programming the display controller for the next hardware refresh.
+Use panel video for visible changes, repeated frames, pauses and timing
+comparisons against 0358. Compare matched transition windows and record
+reference misses separately from SSH or trace failures. Quiet periods at a
+settled screen are expected and do not establish a pause.
+
+If a replay stalls or fails, retain the replay diagnostics before asking
+for a restart. Check the kernel ring, process state, userspace stacks and
+PID-scoped stackshots for both SpringBoard and backboardd. Keep raw
+recordings, traces and screenshots out of Git.
+
 ## Current checkpoint: image 0345, November 19
 
 The user confirms Spotlight, the settled home-screen Search pill and folders

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shlex
@@ -75,6 +76,15 @@ def reference_state(frame, refs):
     return name if best < .14 and distances[1][0] - best > .035 else "unknown"
 
 
+def timing_ns(times):
+    gaps = sorted(right - left for left, right in zip(times, times[1:]))
+    return {
+        "count": len(times),
+        "max_gap_ns": gaps[-1] if gaps else None,
+        "p95_gap_ns": gaps[math.ceil(.95 * len(gaps)) - 1] if gaps else None,
+    }
+
+
 class NoPresentation(RuntimeError):
     pass
 
@@ -87,22 +97,35 @@ class River:
         self.ssh = ["ssh", "-F", "/dev/null", "-o", "Compression=yes", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
                     "-o", "IdentityAgent=none", "-o", "StrictHostKeyChecking=yes",
                     "-o", "HostKeyAlias=192.168.7.2", "-o", "ConnectTimeout=5",
+                    "-o", "KexAlgorithms=curve25519-sha256,curve25519-sha256@libssh.org",
                     "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=4",
                     "-i", str(args.identity), f"root@{args.host}"]
-        data = args.helper.read_bytes()
+        self.helper = None
+        self.trace = TRACE
+        self.viewport = None
+
+    def stage(self, name, path):
+        data = path.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
-        self.helper = f"/private/var/tmp/river-ui-replay-{digest[:12]}"
-        sha = self.read("installed-ui-sha", [BIN + "river-file-sha339", "/usr/local/lib/libcgprobe.dylib"])
-        if sha.split()[:1] != [args.ui_sha.encode()]:
-            raise RuntimeError("installed SpringBoard library does not match the selected candidate")
-        self.read("helper-stage", [BIN + "rput", self.helper, "0755"], data=data)
-        installed = self.read("helper-sha", [BIN + "river-file-sha339", self.helper])
+        target = f"/private/var/tmp/{name}-{digest[:12]}"
+        self.read(f"{name}-stage", [BIN + "rput", target, "0755"], data=data)
+        installed = self.read(f"{name}-sha", [BIN + "river-file-sha339", target])
         if installed.split() != [digest.encode(), str(len(data)).encode()]:
-            raise RuntimeError("deployed helper does not match the local binary")
-        if args.mode in ("spotlight", "gesture"):
-            viewport = self.read("viewport", [self.helper, "viewport"]).decode().strip()
-            if viewport != args.viewport:
-                raise RuntimeError(f"installed viewport is {viewport}; replay requested {args.viewport}")
+            raise RuntimeError(f"deployed {name} does not match the local binary")
+        return target
+
+    def prepare(self, args):
+        if args.mode != "capture":
+            sha = self.read("installed-ui-sha", [BIN + "river-file-sha339", "/usr/local/lib/libcgprobe.dylib"])
+            if sha.split()[:1] != [args.ui_sha.encode()]:
+                raise RuntimeError("installed SpringBoard library does not match the selected candidate")
+        self.helper = self.stage("river-ui-replay", args.helper)
+        if args.trace_helper and args.mode != "capture":
+            self.trace = self.stage("river-fb-trace", args.trace_helper)
+        if args.mode in ("spotlight", "gesture") or args.trace_helper and args.mode == "observe":
+            self.viewport = self.read("viewport", [self.helper, "viewport"]).decode().strip()
+            if args.mode != "observe" and self.viewport != args.viewport:
+                raise RuntimeError(f"installed viewport is {self.viewport}; replay requested {args.viewport}")
 
     def read(self, name, argv, timeout=18, data=None):
         command = argv if isinstance(argv, str) else shlex.join(argv)
@@ -118,7 +141,7 @@ class River:
             out.write(json.dumps({"utc": utc(), "event": name, **fields}) + "\n")
 
     def snapshot(self, name, gesture=None, observation_seconds=1.25):
-        self.read(f"{name}-trace-start", [TRACE, "--start"], timeout=10)
+        self.read(f"{name}-trace-start", [self.trace, "--start"], timeout=10)
         try:
             if gesture:
                 self.mark("gesture-start", step=name, gesture=gesture)
@@ -126,12 +149,22 @@ class River:
                 self.mark("gesture-return", step=name)
             time.sleep(observation_seconds)
         finally:
-            self.read(f"{name}-trace-stop", [TRACE, "--stop"], timeout=10)
-        trace = json.loads(self.read(f"{name}-trace.json", [TRACE, "--read"], timeout=12))
+            self.read(f"{name}-trace-stop", [self.trace, "--stop"], timeout=10)
+        trace = json.loads(self.read(f"{name}-trace.json", [self.trace, "--read"], timeout=12))
         records = trace["records"]
+        selected = records
+        timing = {"attempts": timing_ns([r["time_ns"] for r in records]),
+                  "retained_all_attempts": len(records) == trace["total"]}
+        if trace.get("version") == 2 and self.viewport == "fit":
+            selected = [r for r in records if r["scanout_submit_ns"]]
+            timing.update(scanout_submissions=timing_ns([r["scanout_submit_ns"] for r in selected]),
+                          finished_without_scanout=sum(bool(r["fit_finished_ns"]) for r in records) - len(selected))
+        self.mark("presentation-timing", step=name, **timing)
         if not records:
             raise NoPresentation(f"{name}: no new presentation attempt")
-        latest = records[-1]
+        if not selected:
+            raise RuntimeError(f"{name}: no completed scanout submission in the trace")
+        latest = selected[-1]
         layer = latest["layers"][0]
         if (latest["mask"] != 1 or tuple(layer["source"]) != CANVAS or
                 tuple(layer["destination"]) != CANVAS or layer["surface"] <= 0):
@@ -144,7 +177,8 @@ class River:
         state = reference_state(frame, self.refs) if self.refs else "unclassified"
         (self.directory / f"{name}.pgm").write_bytes(frame)
         self.mark("observed", step=name, state=state, surface=layer["surface"], swap=latest["swap"],
-                  presents=len(records), device_time_ns=latest["time_ns"])
+                  attempts=len(records), device_time_ns=latest["time_ns"],
+                  scanout_submit_ns=latest.get("scanout_submit_ns") or None)
         print(f"{name}: {state} (surface {layer['surface']}, {len(records)} present attempts)", flush=True)
         return state
 
@@ -167,7 +201,10 @@ class River:
                 if len(fields) != 5 or not fields[0].isdecimal() or fields[-1] not in PROCESSES:
                     continue
                 pid, name = fields[0], fields[-1]
-                for kind, helper in (("kcdata", [self.helper, "stackshot"]), ("txt", [BIN + "pstack"])):
+                helpers = [("txt", [BIN + "pstack"])]
+                if self.helper:
+                    helpers.append(("kcdata", [self.helper, "stackshot"]))
+                for kind, helper in helpers:
                     pending[name, kind] = pool.submit(capture, f"failure-{name}-{pid}.{kind}",
                                                        [*helper, pid], 16)
             results = {key: bool(job.result()) for key, job in pending.items()}
@@ -189,7 +226,7 @@ def panel_video(river, camera, fps):
     with (river.directory / "panel-video.stderr").open("xb") as log:
         command = ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-f", "avfoundation",
                    "-framerate", str(fps), "-i", f"{camera}:none", "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20",
-                   "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(river.directory / "panel.mp4")]
+                   "-pix_fmt", "yuv420p", "-fps_mode", "passthrough", "-movflags", "+faststart", str(river.directory / "panel.mp4")]
         child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log)
         river.mark("camera-start", source=camera, fps=fps)
         try:
@@ -244,6 +281,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("spotlight", "observe", "capture", "gesture"))
     parser.add_argument("--helper", type=Path, required=True)
+    parser.add_argument("--trace-helper", type=Path, help="Optional signed trace reader with fit scanout timing")
     parser.add_argument("--home-reference", type=Path)
     parser.add_argument("--spotlight-reference", type=Path)
     parser.add_argument("--confirmed-home", action="store_true", help="Use a just-confirmed physical Home if idle produces no new frame")
@@ -278,11 +316,12 @@ def main():
     directory.mkdir(parents=True, exist_ok=False)
     print(f"Evidence: {directory}", flush=True)
     river = River(args, directory)
-    if args.mode == "capture":
-        if not river.diagnose():
-            raise SystemExit("diagnostics incomplete; check evidence")
-        return
     try:
+        river.prepare(args)
+        if args.mode == "capture":
+            if not river.diagnose():
+                raise SystemExit("diagnostics incomplete; check evidence")
+            return
         with panel_video(river, args.camera, args.camera_fps):
             replay(args, river)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
