@@ -5,6 +5,41 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Stderr diagnostic handoff finalized with private readback bounds (2026-11-21)
+
+Coordinator prioritizes the next slot but has not authorized device access.
+Candidate and original0367 rollback guards still pass offline. The unchanged
+image is cf746df015be2b3c7a5917f892af2591584a29ba936d74f3763d9ee797414f95.
+Signed staged readback helper SHA
+16c25f4c2f7908fff9fce1ab071333de92d30694cd6994321ee35a67b9cdeba2.
+It transfers only exception/assertion records from bytes added between immediate
+pre/post-test metadata snapshots of the exact unique service stderr file.
+Baseline content is not transferred. It verifies regular/no-symlink identity,
+inode/device, unchanged original-prefix hash and <=1MiB size; scans<=128KiB,
+emits<=32 records/16 frames and the runner caps the transfer at40KiB. On-device
+alarm5seconds and host8seconds bound each readback. Own player cap40seconds.
+
+Host file tests proved startup/unrelated/post-window exclusion, frame/scan
+bounds, truncation/symlink/oversize rejection and5-second blocked-open exit.
+No broad kernel/unified logs or raw stderr fallback remains in this runner.
+Files/evidence use local access-restricted storage and selected exception text
+is reviewed/redacted before public reporting. One exact synthetic local clip
+only; no HTTP, Safari, alternate player, retry or user-content input.
+
+Rollback rule: any identity/baseline/log-preflight failure stops before playback;
+local failure/service restart/readback failure stops the sequence with bounded
+evidence, cleanup and recovery ownership as needed. After the one attempted
+test even if it passes, request the coordinator's original0367 return boot.
+Never trigger another boot absent explicit authorization and bootloader relay.
+Verify restored launchdSHAf2e46cb..., fresh original0367 identity and healthy
+Home/audio/Wi-Fi. Only then may the exact old diagnostic log be removed; never
+unlink an actively redirected log or touch other private files. Test tools are
+removed before handoff; original image and media binary are never modified live.
+
+Final handoff is outputs/river-video-stderr-diagnostic-handoff.txt in the
+milestone root. No River access during preparation. The working UIKit software
+route/archive remain preserved, and no playback fix is claimed.
+
 ## Exception stderr discriminator prepared from matched abort evidence (2026-11-21)
 
 Offline correlation confirms identical normalized PC/LR/all10 return PCs for
@@ -44,11 +79,16 @@ pins the exact candidate and original0367 rollback; both dry runs passed.
 Proposed future player-stderr-0367-slot.py verifies fresh boot provenance,
 installed launchd and exact mediaserverd binary hashes, healthy baseline and
 existing stderr destination before one unchanged local AVPlayer invocation.
-It collects at most64KiB prefix plus64KiB tail per snapshot, with a1MiB file
-collection cap, before evaluating possible service restart. No HTTP/Safari,
-logging flags, injection or service executable changes. It preserves the
-unique service log until an authorized original0367 return boot closes the
-redirect; the original job list then needs its restore digest verified.
+The finalized reader records only baseline file metadata, then scans only new
+bytes appended during the single local test. A signed on-device filter emits
+exception/assertion headers and at most16 stack frames, not raw log chunks.
+At most128KiB is scanned (first/last64KiB if needed),32 selected lines and40KiB
+output, from a regular no-symlink file capped at1MiB. Device/inode and prefix
+hash must match. Each readback has a5-second hard exit/8-second host cap. No
+startup text, general kernel/unified logs, HTTP/Safari or fallback file search.
+Selected text remains private pending review. It preserves the unique service
+log until an authorized original0367 return boot closes the redirect; the
+original job list then needs its restore digest verified.
 No device activity or new kernel build during preparation. Fresh coordinator
 slot/boot confirmation is required. This may reveal exception text; iOS capture
 and any playback fix remain unverified. The working UIKit archive copies still

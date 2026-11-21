@@ -493,9 +493,32 @@ The prepared image's kernel, firmware,599-byte arguments and other files/tree
 were independently checked against original0367. Original-image rollback and
 candidate guards pass offline. The next proposed slot requires a fresh guarded
 diagnostic boot, exact installed launchd/service-binary fingerprints and health,
-then one unchanged local AVPlayer test with bounded stderr prefix/tail retrieval.
+then one unchanged local AVPlayer test with bounded exception-only readback.
 HTTP/Safari and repeated attempts are excluded. A service restart retains the
 reservation for recovery review. The unique log is evidence, and the stderr
 configuration remains until a separately authorized original0367 boot restores
 the job list. Do not remove an actively redirected log as if it restored routing.
 No device action has occurred for this diagnostic, and it is not a playback fix.
+
+The finalized river-media-origin-readback helper reads only the exact uniquely
+named diagnostic stderr file, with O_NOFOLLOW and regular-file checks. Baseline
+metadata contains size/inode/device/hash only. Post-test transfer covers only
+the newly appended byte window and emits recognized exception/assertion headers
+plus at most16 first-throw frames. Original prefix identity is checked before
+reading. A1MiB file cap,128KiB scan cap,32-line/40KiB output bounds and5-second
+process alarm/8-second host cap apply. Larger windows use two64KiB ends and
+explicitly report a gap. Replaced/truncated files, failed reads or excessive
+sizes stop without a generic-log/raw-file fallback. No kernel or unified log
+collection is used by this version. Selected text is private until reviewed.
+
+```sh
+python3 tools/river-video/test-origin-readback.py /local/host-readback /local/scratch
+```
+
+Host tests prove pre-test/unrelated/post-window exclusion, frame/scan bounds,
+truncation/symlink/oversize rejection and the blocked-open hard exit. The host
+build uses RIVER_ORIGIN_HOST_TEST solely to permit a local scratch directory;
+the signed iOS build requires the exact private-var-tmp diagnostic naming form.
+The runner additionally pins the one complete destination path from this image.
+One test or any failed guard ends the attempt. A separately authorized original
+0367 return is the restoration plan; no automatic extra boot is permitted.
