@@ -5,7 +5,7 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
-## 0368 Bounded stock Bluetooth startup trace candidate (2026-11-21)
+## 0368 Bounded stock Bluetooth startup trace (2026-11-21)
 
 The retained 0366 readback shows three stock startup sessions. Each
 transmitted 17 commands, received 17 events, and closed both channels
@@ -34,10 +34,21 @@ exit record after close. Kernel SHA-256
 Temporary 0368 SHA-256
 `b73ff3c887289d252d5f7faf194094d8c8e1c419d4f8facf572ea69dbad7d2f5`
 (33,126,400 bytes and 607 command-line bytes). The 0368 and 0358
-rollback guards passed offline. No device use or reservation taken.
-Swipe-up and Home are the first gate for any later approved boot.
-Capture the kernel trace promptly after confirmation. Pairing remains
-outside this trace experiment.
+rollback guards passed offline.
+
+Fastboot accepted temporary 0368. The user confirmed swipe-up and
+Home. The 0366 launchd and helper hashes matched. Two complete stock
+daemon sessions captured all 17 commands and matching Command Complete
+events at status 0. Both ended at `0x0c31` (Set Controller To Host
+Flow Control), with status 0. PIDs 90 and 273 exited with status 1,
+signal 0 and no structured reason, 24.725 ms and 10.470 ms after
+the successful reply, respectively. Both channel releases followed
+their process exit records. There was no ACL traffic. This localizes
+the observed failure to stock userspace after the last successful HCI
+reply. The specific exit branch and stable power/discovery remain
+unverified. Wi-Fi associated, audio worker and DSP ready, no errors.
+River was left on temporary 0368 and the reservation was released.
+No peripheral action.
 
 ## 0366 Native Bluetooth registry identity (2026-11-21)
 
