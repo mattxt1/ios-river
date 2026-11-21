@@ -5,6 +5,34 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Stock Bluetooth deployment trust and firmware discriminator (2026-11-21)
+
+The installed 20H392 daemon is ad hoc signed with identifier
+com.apple.bluetoothd, cdhash `3442c3f9d2d6c787d72f4e30eff4146857fe51b6`,
+and Apple private entitlements. River's existing SWEET policy
+marks validated root-filesystem code as platform code and attaches
+embedded XML entitlements. That project policy differs from Apple
+authorization. H4 checks the mobile daemon's executable vnode and
+the BlueTool adapter checks its executable path. Keeping launchd
+labels and Mach services alone would leave those checks unresolved.
+RiverFiles refuses /usr/sbin/bluetoothd and writes permitted files
+persistently. Neither existing rollback image carries that daemon's
+original executable for restoration after an overwrite. No authorized
+daemon source, signing entitlement grant, or exact rollback route
+was found for shipping the cold-init change in this build.
+
+The authenticated firmware payloads were re-extracted and matched
+across 0365 and 0368. The raw bitmap also clears the companion
+`0x0c5a` read at octet 18 mask `0x04`; the existing evidence measures
+advertisement, not controller execution of either opcode. A signed
+read-only diagnostic was built and host-tested to query only
+`0x0c5a` on the existing verified 0365. It records a real Command
+Complete or terminal failure Command Status and closes H4. A success
+would prove the read implementation only. An Unknown HCI Command
+would strengthen the evidence that a firmware route is absent. No
+firmware, stock daemon, trust policy, capability or device state
+changed. The exact 0365, 0368 and 0358 rollback guards passed offline.
+
 ## Stock cold-init optional-command compatibility audit (2026-11-21)
 
 The exact iOS 20H392 binary requests `0x0c5b` with parameter 1 as the

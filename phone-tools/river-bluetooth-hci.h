@@ -76,10 +76,10 @@ river_hci_read_exact(int fd, uint8_t *bytes, unsigned length, uint64_t deadline)
     return true;
 }
 
-/* Return the matching Command Complete exactly as received on H4. */
+/* Return the matching H4 event without discarding the status or parameters. */
 static inline bool
-river_hci_command_complete(int fd, unsigned opcode, uint8_t frame[RIVER_HCI_EVENT_FRAME_MAX],
-    unsigned *length)
+river_hci_command_reply(int fd, unsigned opcode, uint8_t frame[RIVER_HCI_EVENT_FRAME_MAX],
+    unsigned *length, bool accept_failure_status)
 {
     uint8_t command[] = { 1, opcode & 255, opcode >> 8, 0 };
     /* Split the H4 type from its command header across two writes. */
@@ -92,12 +92,22 @@ river_hci_command_complete(int fd, unsigned opcode, uint8_t frame[RIVER_HCI_EVEN
             return false;
         }
         if (!river_hci_read_exact(fd, frame + 3, frame[2], deadline)) return false;
-        if (frame[1] != 0x0e || frame[2] < 3 || river_hci_le16(frame + 4) != opcode) continue;
+        bool complete = frame[1] == 0x0e && frame[2] >= 3 && river_hci_le16(frame + 4) == opcode;
+        bool refused = accept_failure_status && frame[1] == 0x0f && frame[2] == 4 &&
+            frame[3] != 0 && river_hci_le16(frame + 5) == opcode;
+        if (!complete && !refused) continue;
         *length = 3 + frame[2];
         return true;
     }
     errno = EPROTO;
     return false;
+}
+
+static inline bool
+river_hci_command_complete(int fd, unsigned opcode, uint8_t frame[RIVER_HCI_EVENT_FRAME_MAX],
+    unsigned *length)
+{
+    return river_hci_command_reply(fd, opcode, frame, length, false);
 }
 
 static inline bool

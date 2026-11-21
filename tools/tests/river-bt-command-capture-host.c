@@ -32,6 +32,21 @@ main(void)
     assert(length == sizeof(refused) && memcmp(frame, refused, length) == 0);
     assert(write(sockets[1], refused, sizeof(refused)) == sizeof(refused));
     assert(!river_hci_command(sockets[0], 0x1002, decoded, sizeof(decoded)) && errno == EPROTO);
+
+    const uint8_t failed_status[] = {4, 0x0f, 4, 1, 1, 0x5a, 0x0c};
+    assert(write(sockets[1], failed_status, sizeof(failed_status)) == sizeof(failed_status));
+    assert(river_hci_command_reply(sockets[0], 0x0c5a, frame, &length, true));
+    assert(length == sizeof(failed_status) && memcmp(frame, failed_status, length) == 0);
+    const uint8_t accepted_status[] = {4, 0x0f, 4, 0, 1, 0x5a, 0x0c};
+    const uint8_t reporting_disabled[] = {4, 0x0e, 5, 1, 0x5a, 0x0c, 0, 0};
+    assert(write(sockets[1], accepted_status, sizeof(accepted_status)) == sizeof(accepted_status));
+    assert(write(sockets[1], reporting_disabled, sizeof(reporting_disabled)) == sizeof(reporting_disabled));
+    assert(river_hci_command_reply(sockets[0], 0x0c5a, frame, &length, true));
+    assert(length == sizeof(reporting_disabled) && memcmp(frame, reporting_disabled, length) == 0);
+    assert(write(sockets[1], failed_status, sizeof(failed_status)) == sizeof(failed_status));
+    assert(write(sockets[1], reporting_disabled, sizeof(reporting_disabled)) == sizeof(reporting_disabled));
+    assert(river_hci_command_complete(sockets[0], 0x0c5a, frame, &length));
+    assert(length == sizeof(reporting_disabled) && memcmp(frame, reporting_disabled, length) == 0);
     close(sockets[0]);
     close(sockets[1]);
     puts("PASS exact raw event, unrelated event filtering, request opcode, decoded reply, and refusal");
