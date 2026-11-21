@@ -1,0 +1,31 @@
+Subject: [PATCH] river: publish display plane alignment as the iOS16 dictionary
+
+VideoToolbox reads DisplayPipePlaneBaseAlignment through CFDictionaryGetValue
+with PlaneBaseAlignmentLinear. Publishing OSNumber64 throws NSInvalidArgumentException
+in normal local AVPlayer and stock Safari. Keep the existing 64-byte requirement,
+leave absent DisplayPipeStrideRequirements on its explicit framework default,
+and preserve the non-River publication. No surface/fit/timing/audio changes.
+
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -521,7 +521,20 @@
+ 
+ 	setProperty(kIOUserClientClassKey, "IOMobileFramebufferUserClient");
+ 	setProperty("external", false);
++#if defined(RIVER)
++	/* VideoToolbox expects a dictionary of byte counts, not a scalar/mask. */
++	OSDictionary *planeAlignment = OSDictionary::withCapacity(1);
++	OSNumber *linearPlaneAlignment = OSNumber::withNumber(64ULL, 32);
++	if (planeAlignment != NULL && linearPlaneAlignment != NULL &&
++	    planeAlignment->setObject("PlaneBaseAlignmentLinear", linearPlaneAlignment)) {
++		setProperty("DisplayPipePlaneBaseAlignment", planeAlignment);
++	}
++	/* Allocation/publication failure leaves the framework's 64-byte default. */
++	OSSafeReleaseNULL(linearPlaneAlignment);
++	OSSafeReleaseNULL(planeAlignment);
++#else
+ 	setProperty("DisplayPipePlaneBaseAlignment", 64ULL, 32);
++#endif
+ 	registerService();
+ 	IOLog("SWEET FB: AppleCLCD %ux%u stride %u at 0x%llx, default surface %u, presented as %ux%u\n",
+ 	    fWidth, fHeight, fRowBytes, fPhys, fSurface->id, fLogicalW, fLogicalH);

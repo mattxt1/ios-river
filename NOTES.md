@@ -5,6 +5,33 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0370 display-alignment contract fix ready for native build (2026-11-21)
+
+Coordinator assigned0370. River now publishes DisplayPipePlaneBaseAlignment as
+an OSDictionary containing PlaneBaseAlignmentLinear=OSNumber64 (32-bit, bytes).
+Non-River behavior stays unchanged. Allocation/publication failure leaves the
+property absent, using the framework's verified64-byte default. Numeric value,
+framebuffer fit/timing/surface code and absent DisplayPipeStrideRequirements
+are unchanged. No stride property was added without evidence.
+
+Host regression reconstructs the actual SweetFramebuffer.cpp from the patch
+series, compiles its publication block under ASan/UBSan and runs the matching
+CFDictionaryGetValue/CFNumber consumer calls through real host Foundation.
+It reproduces the old NSNumber/objectForKey exception, verifies both expected
+plane/stride dictionary shapes and byte units, absence/default stride behavior,
+retained-object ownership, allocation/member/publication failure paths and
+unchanged non-River behavior. Existing actual plane serializer and composition
+trace regressions pass.
+
+Exact complete0358 seed kernelSHA561c8758b870de236ac09f70e2355f7ea96b481a3be1873ab422364e1a41be17
+and local22G74 KDK verified. About19.5GiB free. Use required local build helper
+with the preserved complete0358 seed; the old0367 object's cache was pruned.
+Both0367 and0370 patches will be applied in the isolated native job. Commit
+before build. Keep exact original0367 rollback and all verified userland blobs.
+No device access. Local AVPlayer verification comes first in a future slot;
+visible app proof needs later separate authorization. Build is next, not yet
+claimed successful.
+
 ## Original exception identified; original0367 restored and released (2026-11-21)
 
 Coordinator-authorized stderr candidate boot was accepted, then user Home/fit
