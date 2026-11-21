@@ -167,6 +167,33 @@ stackshot was not triggered and the vnode reference holder remains
 unidentified. No retry or reboot was issued. The reservation was
 released. Private evidence is in `work/0362-spotlight-system-usb`.
 
+### Built vnode reclaim diagnostic candidate
+
+The separate diagnostic image adds up to eight per-boot samples at
+backboardd's vnode-backed `vm_object_destroy` paging/activity wait.
+It records the entry counters, up to sixteen already-tracked UPLs
+on the object, and elapsed wait time if the thread returns. There is
+no new reference, tracking enablement, or change in wait behavior.
+The native build passed after correcting a BSD header collision and
+resuming the same isolated tree. Native disassembly confirms the
+tracked queue scan. Host sampler, full-frame fit and replay tests
+passed. Fit and touch sources match the previous verified candidate.
+
+The private diagnostic image and manifest are under the performance
+workspace. The 33,052,672-byte image SHA-256 is
+`4f6670d41a920910764a0e7d319b7364293eb6a835a6beb7836b27a9b21a690a`.
+Verified 0358 provides rollback. The prior fit image is preserved.
+No device operations ran. The next authorized slot can use one
+three-cycle Spotlight replay and the existing pre-restart captures.
+
+In the 0358 boot ring PosterBoard executed at 146.667550 s, with its
+first retained key-store open and lock-state query at 391.414661 and
+391.414714 s of kernel uptime. These are activity markers, separate
+from the filmed moment of first visible wallpaper. A bounded
+PosterBoard/SpringBoard unified-log capture on the diagnostic boot
+can test when the wallpaper request and publication occur, without
+another unchanged filmed boot.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
