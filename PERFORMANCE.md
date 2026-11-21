@@ -126,6 +126,10 @@ presentation trace describes attempts. Neither measures the physical panel.
 
 ## Matched measurements in fit mode
 
+Start with one measured 0358 baseline boot and one measured candidate boot.
+Return to 0358 afterward and film that rollback boot if practical. One
+matched pair gives a first comparison; a second pair tests repeatability.
+
 Use 0358 as the baseline, with RGB fit, the same wallpaper, portrait
 orientation, and the same locked startup state. Record the physical panel
 continuously for each temporary boot at the same camera angle and frame
@@ -139,7 +143,7 @@ different meanings from wallpaper visibility.
 
 Once the phone is responsive on Home, use the same verified Home and
 Spotlight reference images and the same trusted SSH transport for both boot
-images. Use `spotlight --viewport fit --runs 5 --edge-checks` to run five center
+images. Use `spotlight --viewport fit --runs 3 --edge-checks` to run three center
 cycles followed by edge replays at x=40 and x=1039. For each side, swipe down
 from y=635 to y=1450 over 320 ms, then tap the Spotlight backdrop at
 y=990 for 50 ms. Record the physical screen for both boot images. Check the

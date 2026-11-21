@@ -37,7 +37,12 @@ automatic audio verified by that milestone. Performance sent no device
 commands and released its reservation. For the next explicit slot, start
 camera timing on verified 0358. Matched device replays, visible wallpaper
 timing, the Spotlight freeze investigation and the 0358 behavior checks
-remain pending. See PERFORMANCE.md for the measurement procedure.
+remain pending. The shortened first comparison uses a filmed 0358/candidate
+pair with three Spotlight cycles and both edge checks per image, then a
+return to 0358. The shared UI library SHA and reference checkpoints were
+verified offline. Camera timing now has a local frame timestamp comparison
+tool, checked with a synthetic dropped-frame recording. See PERFORMANCE.md
+for the measurement procedure.
 
 ## 0357–0358 automatic audio startup (2026-11-20)
 

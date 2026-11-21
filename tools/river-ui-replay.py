@@ -226,18 +226,19 @@ def panel_video(river, camera, fps):
         return
     # The selected Mac camera must physically face the panel. No audio input.
     with (river.directory / "panel-video.stderr").open("xb") as log:
+        video = river.directory / "panel.mp4"
         command = ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-f", "avfoundation",
                    "-framerate", str(fps), "-i", f"{camera}:none", "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20",
-                   "-pix_fmt", "yuv420p", "-fps_mode", "passthrough", "-movflags", "+faststart", str(river.directory / "panel.mp4")]
+                   "-pix_fmt", "yuv420p", "-fps_mode", "passthrough", "-movflags", "+faststart", str(video)]
         child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log)
         river.mark("camera-start", source=camera, fps=fps)
         try:
             time.sleep(1)
             if child.poll() is not None:
                 raise RuntimeError("camera could not start; see panel-video.stderr")
-            yield
+            yield child
             if child.poll() is not None:
-                raise RuntimeError("camera stopped during replay; see panel-video.stderr")
+                raise RuntimeError("camera stopped during capture; see panel-video.stderr")
         finally:
             try:
                 if child.poll() is None:
@@ -246,6 +247,8 @@ def panel_video(river, camera, fps):
                 child.kill()
                 child.wait()
             river.mark("camera-end", exit=child.returncode)
+        if child.returncode != 0 or not video.is_file() or not video.stat().st_size:
+            raise RuntimeError("camera did not finalize a recording; see panel-video.stderr")
 
 
 def replay(args, river):
