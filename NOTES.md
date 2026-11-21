@@ -5,7 +5,7 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
-## 0357 automatic audio startup (2026-11-20)
+## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
 unrequested. Its normal app audio required the qualified muted sequence
@@ -14,7 +14,17 @@ its APR audio channel. The first CORE request stopped at the layout gate
 with no ownership or message sent. After the exact idle APR channel
 appeared, the signed startup helper continued from that boundary. The
 physical playback and mic coordinator reached enabled=1, worker=1,
-blocked=0, error=0. Leave the service enabled.
+blocked=0, error=0. The user confirmed audio in and out through Voice Memos.
+Readback showed one physical mic session with 192 exact completions, no
+timestamp gaps, and successful cleanup. Five playback sessions completed
+1,025,024 accepted frames with no driver error. Leave the service enabled.
+
+At the user's request, captured the live shutdown dialog before reboot.
+The compositor surface already contains its purple background and magenta
+slider. The observed presentation used one full canvas, which locates the
+problem upstream of panel scanout. The exact effect or source layer
+responsible remains open. Private color capture and display trace are in
+the November 20 device-usability work directory.
 
 Commit `42b7c69` packages the helper and exact stock DSP firmware in a
 one-shot launchd job. The helper verifies decompressed firmware before
@@ -29,8 +39,21 @@ packaging, and coordinator regressions passed.
 The 33,052,672-byte image preserves the verified 0356 kernel, boot
 arguments, haptics and Wi-Fi. 0356 is the verified rollback. The local
 manifest and temporary-boot guard are in the device-usability workspace.
-Await a fresh boot to verify startup without an SSH enable and a normal
-Voice Memos record/replay with physical output confirmation.
+0357 reached responsive Home and Wi-Fi. Its launchd job ran before the
+kernel had retained the ADSP shared-memory mapping and stopped before
+authentication. Commit `c82c35f` adds bounded retries for that exact
+pre-authentication condition. The signed 0358 repack SHA-256 is
+`4bd785d92e2e73a51dfba59119058a089f49e486a4f79d9f2eb314d86bc66010`.
+It preserves the 0356 rollback, startup job, and stock firmware. On fresh
+0358 the installed helper hash matched. The launchd job waited for the map,
+verified and staged the full stock image, reached the idle APR route, and
+enabled the audio coordinator with no manual request. Trusted USB and Wi-Fi
+both reported enabled=1, worker=1, blocked=0, error=0. Wi-Fi associated and
+the user confirmed Home worked. The user then confirmed Voice Memos
+recording and playback both worked. Readback showed 127 exact microphone
+completions, zero timestamp gaps, verified cleanup, and two playback
+sessions with all 202,752 accepted frames completed. The audio service is
+enabled and the physical routes are idle.
 
 ## 0356 native haptics Settings and Home routing (2026-11-20)
 
