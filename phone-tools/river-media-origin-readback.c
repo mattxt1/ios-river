@@ -37,6 +37,17 @@ static int hash_prefix(int fd,uint64_t size,char hex[65]) {
     CC_SHA256_Final(hash,&ctx);for(unsigned i=0;i<32;++i)snprintf(hex+i*2,3,"%02x",hash[i]);return 1;
 }
 static unsigned lines,frames;
+static int addresses_only;
+static void stack_addresses(const char *text) {
+    while(frames<16 && lines<32) {
+        const char *pc=strstr(text,"0x");if(!pc)break;
+        size_t count=0;while(isxdigit((unsigned char)pc[2+count]))++count;
+        if(count>=8 && count<=16) {
+            printf("origin_frame: pc=%.*s\n",(int)(count+2),pc);++frames;++lines;
+        }
+        text=pc+2+count;
+    }
+}
 static void filter(char *data,size_t size) {
     data[size]=0;char *cursor=data;int stack=0;
     while(*cursor && lines<32) {
@@ -44,13 +55,11 @@ static void filter(char *data,size_t size) {
         int header=strstr(cursor,"Terminating app due to uncaught exception")!=NULL ||
             strstr(cursor,"libc++abi: terminating due to")!=NULL ||
             strstr(cursor,"ASSERTION FAILURE")!=NULL || strstr(cursor,"Assertion failed:")!=NULL;
-        int first=strstr(cursor,"First throw call stack:")!=NULL;
-        if(header || first){printf("origin: %.1024s\n",cursor);++lines;stack=first;}
-        else if(stack && frames<16) {
-            char *p=cursor;while(isspace((unsigned char)*p))++p;
-            if(isdigit((unsigned char)*p) && strstr(p,"0x")) {printf("origin_frame: %.512s\n",p);++frames;++lines;}
-            else if(*p==')')stack=0;
-        }
+        char *first=strstr(cursor,"First throw call stack:");
+        if(header){if(!addresses_only){printf("origin: %.1024s\n",cursor);++lines;}stack=0;}
+        if(first){if(!addresses_only){printf("origin: *** First throw call stack:\n");++lines;}stack=1;stack_addresses(first+strlen("First throw call stack:"));}
+        else if(stack)stack_addresses(cursor);
+        if(stack && strchr(cursor,')'))stack=0;
         if(!end)break;cursor=end+1;
     }
 }
@@ -58,12 +67,14 @@ static void timed_out(int signal_number){(void)signal_number;_exit(124);}
 int main(int argc,char **argv) {
     signal(SIGALRM,timed_out);alarm(5);
     if(argc<3 || !allowed(argv[2]))return 2;
-    int meta=!strcmp(argv[1],"meta"),window=!strcmp(argv[1],"window");
+    int meta=!strcmp(argv[1],"meta"),window=!strcmp(argv[1],"window") || !strcmp(argv[1],"stack-window");
+    addresses_only=!strcmp(argv[1],"stack-window");
     if((meta && argc!=3)||(window && argc!=8)||(!meta&&!window))return 2;
     int fd=open(argv[2],O_RDONLY|O_NOFOLLOW|O_CLOEXEC);if(fd<0)return 1;
     struct stat st;if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<0||st.st_size>LIMIT){close(fd);return 1;}
-    char hash[65];if(!hash_prefix(fd,(uint64_t)st.st_size,hash)){close(fd);return 1;}
+    char hash[65];
     if(meta) {
+        if(!hash_prefix(fd,(uint64_t)st.st_size,hash)){close(fd);return 1;}
         printf("{\"device\":%llu,\"inode\":%llu,\"size\":%llu,\"sha256\":\"%s\"}\n",(unsigned long long)st.st_dev,(unsigned long long)st.st_ino,(unsigned long long)st.st_size,hash);close(fd);return 0;
     }
     uint64_t before,after,device,inode;

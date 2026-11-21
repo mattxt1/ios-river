@@ -20,6 +20,15 @@ with tempfile.TemporaryDirectory(prefix='origin-readback-',dir=args.scratch) as 
  assert result.returncode==0 and 'synthetic origin' in result.stdout
  assert all(word not in result.stdout for word in ['PRIVATE_STARTUP','UNRELATED_TEST_WINDOW','AFTER_WINDOW','DoNotCollect'])
  assert result.stdout.count('origin_frame:')==16 and len(result.stdout)<40*1024
+ # Compact iOS first-throw arrays transfer addresses only, at most16.
+ compact=Path(tmp)/'river-mediaserverd-origin-9999999999999999.log';compact.write_text('START_PRIVATE\n')
+ cb=json.loads(run('meta',compact).stdout)
+ with compact.open('a') as f:f.write('*** First throw call stack:\n('+ ' '.join('0x1234%04x'%i for i in range(30))+')\nUNRELATED_COMPACT_SECRET\n')
+ ca=json.loads(run('meta',compact).stdout)
+ cr=run('window',compact,cb['size'],ca['size'],cb['device'],cb['inode'],cb['sha256'])
+ assert cr.returncode==0 and cr.stdout.count('origin_frame: pc=')==16 and 'UNRELATED_COMPACT_SECRET' not in cr.stdout and 'START_PRIVATE' not in cr.stdout
+ only=run('stack-window',path,before['size'],after['size'],before['device'],before['inode'],before['sha256'])
+ assert only.returncode==0 and only.stdout.count('origin_frame: pc=')==16 and 'origin:' not in only.stdout and 'synthetic origin' not in only.stdout and 'PRIVATE' not in only.stdout
  # Rewrites/truncation of the original prefix fail closed.
  path.write_text('changed prefix\n')
  assert run('window',path,before['size'],after['size'],before['device'],before['inode'],before['sha256']).returncode!=0

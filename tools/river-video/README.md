@@ -522,3 +522,19 @@ the signed iOS build requires the exact private-var-tmp diagnostic naming form.
 The runner additionally pins the one complete destination path from this image.
 One test or any failed guard ends the attempt. A separately authorized original
 0367 return is the restoration plan; no automatic extra boot is permitted.
+
+The stderr diagnostic subsequently captured NSInvalidArgumentException because
+NSNumber received objectForKey:. A separately authorized address-only read of
+the same fixed byte window recovered16 compact first-throw PCs after host tests.
+The revised reader emits only PC values for stacks (including compact arrays),
+with the same privacy/size/time limits. Original0367 was then restored and its
+job/hash/Home/baseline verified; only after redirect closure was the exact log
+removed, followed by tool cleanup and reservation release.
+
+The first contract frame resolves to FigGetAlignmentForIOSurfaceOutputToDisplayService.
+It treats the DisplayPipePlaneBaseAlignment registry result as a dictionary and
+reads PlaneBaseAlignmentLinear. Built0367 publishes that property as OSNumber64.
+This explains the exception and supports a narrow type correction while retaining
+value64. The absent stride-requirements property has an explicit framework default;
+no extra property/value change is justified by this trace. A fix remains unbuilt
+and unverified on River. The working UIKit route is preserved.

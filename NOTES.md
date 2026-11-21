@@ -5,6 +5,47 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Original exception identified; original0367 restored and released (2026-11-21)
+
+Coordinator-authorized stderr candidate boot was accepted, then user Home/fit
+readiness relayed. Runtime boot binding, original media binary and diagnostic
+launchd fingerprints passed. Single local AVPlayer failed with media-service
+restart28->490; HTTP/Safari/retry were excluded. Filtered test-window6311bytes
+(5582..11893, same device/inode/prefix hash) yielded NSInvalidArgumentException:
+NSNumber received objectForKey:. Only3 exception lines transferred initially.
+The compact first-throw format needed a parser revision; after host tests and
+separate explicit coordinator authorization, one ADDRESS-ONLY re-read of the
+same window recovered16 PCs. No raw text, wider window or replay. All new test/
+readback helpers removed, unlocked Home verified and media490/audio/Wi-Fi stable.
+
+Coordinator then authorized original0367 return after bootloader relay. Exact
+original image boot accepted and readiness relayed. Fresh runtime args/boot-time,
+original launchdSHAf2e46cb... and mediaserverdSHA dfa944f1... matched; unlocked
+Home and stable baseline passed. Only after fresh boot and restored job proved
+the redirect closed, the exact private diagnostic log was removed. Return tools
+removed, no test process, healthy audio/Wi-Fi. Reservation released. No extra
+boot, flash or direct user interaction. Return evidence work/stderr-return-20261121T231954.
+
+Offline16-PC symbolication derives slide0x1697c000 and independently matches
+CoreFoundation exceptionPreprocess and objc_exception_throw. Original contract
+frame is VideoToolbox FigGetAlignmentForIOSurfaceOutputToDisplayService+124 at
+unslid0x194f3b48c. The call immediately before it is CFDictionaryGetValue on the
+result of IORegistryEntrySearchCFProperty. Matching CFStrings identify outer
+DisplayPipePlaneBaseAlignment and inner PlaneBaseAlignmentLinear. The second
+independent query expects DisplayPipeStrideRequirements/StrideLinearHorizontal
+and has a64 default when absent.
+
+Exact built0367 SweetFramebuffer.cpp line524 publishes DisplayPipePlaneBaseAlignment
+as OSNumber64. Patch0046 introduced that scalar. This directly explains the
+observed NSNumber/objectForKey exception: current iOS expects an outer dictionary
+with numeric PlaneBaseAlignmentLinear. No evidence requires adding the absent
+stride dictionary or changing the alignment value. This is a focused source
+contract mismatch; correction/build/runtime validation remain pending. Matching
+cache/source evidence is private work/player-offline-origin; result and16 PCs
+are work/player-stderr-0367-20261121T231409295943Z/origin-result-summary.json.
+Coordinator received exact contract finding after cleanup/release. No hardware
+access for the offline investigation. Working UIKit archive remains intact.
+
 ## Stderr diagnostic handoff finalized with private readback bounds (2026-11-21)
 
 Coordinator prioritizes the next slot but has not authorized device access.
