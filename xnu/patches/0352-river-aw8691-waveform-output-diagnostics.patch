@@ -1,0 +1,95 @@
+diff --git a/bsd/dev/sweet_keys.c b/bsd/dev/sweet_keys.c
+--- a/bsd/dev/sweet_keys.c
++++ b/bsd/dev/sweet_keys.c
+@@ -59,6 +59,8 @@
+ static LCK_MTX_DECLARE(ri_qup2_lock, &ri_qup2_grp);
+ static bool ri_haptics_ok;
+ static uint64_t ri_vib_deadline;
++static unsigned ri_haptic_trace_budget = 4;
++static bool ri_haptic_trace_active;
+ static int ri_vib_request = -1; /* packed gain/duration; input worker owns AW8691 */
+ static int ri_native_feedback;
+ SYSCTL_INT(_debug, OID_AUTO, river_native_feedback, CTLFLAG_RD | CTLFLAG_LOCKED, &ri_native_feedback, 0, "River native hardware bridge mode");
+@@ -4255,7 +4257,24 @@
+  for (unsigned i = 0; i < sizeof(ri_aw869x_fw); i++) {
+   if (!ri_aw_wr(0x42, ri_aw869x_fw[i])) goto setup_failed;
+  }
++ /* Verify the wave table and complete first waveform in SRAM before
++  * reporting ready. RAMDATA auto-increments on reads and writes. */
++ if (!ri_aw_wr(0x40, 0x10) || !ri_aw_wr(0x41, 0x00)) goto setup_failed;
++ for (unsigned i = 0; i < sizeof(ri_aw869x_fw); i++) {
++  uint8_t actual = 0;
++  if (!ri_aw_rd(0x42, &actual) || actual != ri_aw869x_fw[i]) {
++   printf("RIVER HAPTICS: Wave 1 RAM readback failed at byte %u\n", i);
++   goto setup_failed;
++  }
++ }
++ {
++  uint8_t pwm = 0;
++  /* Motorola selects 12 kHz for the RAM waveform. Preserve other PWM bits. */
++  if (!ri_aw_rd(0x2e, &pwm) || !ri_aw_wr(0x2e, (pwm & ~0x60u) | 0x60u) ||
++      !ri_aw_rd(0x2e, &pwm) || (pwm & 0x60u) != 0x60u) goto setup_failed;
++ }
+  if (!ri_aw_wr(0x04, 0x01)) goto setup_failed;
++ printf("RIVER HAPTICS: Wave 1 RAM verified (%zu bytes), PWM 12 kHz\n", sizeof(ri_aw869x_fw));
+ 
+  __atomic_store_n(&ri_haptics_ok, true, __ATOMIC_RELEASE);
+  printf("RIVER HAPTICS: AW8691 initialized with Motorola haptic waveform table (ready)\n");
+@@ -4271,26 +4290,46 @@
+  if (!__atomic_load_n(&ri_haptics_ok, __ATOMIC_ACQUIRE) || !ri_qup2) return;
+  if (ms > 1000) ms = 1000;
+  if (gain > 0x28) gain = 0x28; /* never exceed the previously verified drive */
+- if (ms == 0 || gain == 0) {
+-  if (!ri_aw_wr(0x04, 0x01)) __atomic_store_n(&ri_haptics_ok, false, __ATOMIC_RELEASE);
+-  ri_vib_deadline = 0;
+-  return;
+- }
+- if (!ri_aw_wr(0x07, 0x01)) goto play_failed;
+- if (!ri_aw_wr(0x08, 0x00)) goto play_failed;
+- if (!ri_aw_wr(0x39, (uint8_t)gain)) goto play_failed;
+- if (!ri_aw_wr(0x04, 0x20)) goto play_failed;
+- if (!ri_aw_wr(0x02, 0xff)) goto play_failed;
+- if (!ri_aw_wr(0x05, 0x01)) goto play_failed;
++ uint8_t irq = 0, datactrl = 0;
++ if (ri_haptic_trace_active) {
++  uint8_t sys = 0, debug = 0;
++  bool sampled = ri_aw_rd(0x01, &sys) && ri_aw_rd(0x02, &irq) && ri_aw_rd(0x30, &debug);
++  printf("RIVER HAPTICS: end sampled=%u sys=%#x irq=%#x debug=%#x\n",
++      sampled, sys, irq, debug);
++  ri_haptic_trace_active = false;
++ }
++ if (!ri_aw_wr(0x04, 0x01)) goto play_failed;
++ ri_vib_deadline = 0;
++ if (ms == 0 || gain == 0) return;
++
++ /* Follow the stock standby-to-active RAM sequence. Keep bypass and
++  * existing gain limits while isolating electrical and tactile output. */
++ delay(1000);
++ if (!ri_aw_wr(0x07, 0x01) || !ri_aw_wr(0x08, 0x00) ||
++     !ri_aw_wr(0x09, 0x00) || !ri_aw_wr(0x0a, 0x00) ||
++     !ri_aw_wr(0x0b, 0x00) || !ri_aw_wr(0x0c, 0x00) ||
++     !ri_aw_rd(0x2b, &datactrl) || !ri_aw_wr(0x2b, datactrl & ~0x08u) ||
++     !ri_aw_wr(0x39, (uint8_t)gain) || !ri_aw_wr(0x04, 0x20) ||
++     !ri_aw_rd(0x02, &irq) || !ri_aw_wr(0x05, 0x01)) goto play_failed;
+ 
+  uint64_t dur_mat = 0;
+  nanoseconds_to_absolutetime((uint64_t)ms * NSEC_PER_MSEC, &dur_mat);
+  ri_vib_deadline = mach_absolute_time() + dur_mat;
++ if (ri_haptic_trace_budget) {
++  uint8_t sys = 0, go = 0, debug = 0, actual_gain = 0;
++  bool sampled = ri_aw_rd(0x01, &sys) && ri_aw_rd(0x05, &go) &&
++      ri_aw_rd(0x30, &debug) && ri_aw_rd(0x39, &actual_gain);
++  --ri_haptic_trace_budget;
++  ri_haptic_trace_active = true;
++  printf("RIVER HAPTICS: start ms=%u sampled=%u sys=%#x go=%#x debug=%#x gain=%#x\n",
++      ms, sampled, sys, go, debug, actual_gain);
++ }
+  return;
+ play_failed:
+  (void)ri_aw_wr(0x04, 0x01);
+  ri_vib_deadline = 0;
+  __atomic_store_n(&ri_haptics_ok, false, __ATOMIC_RELEASE);
++ printf("RIVER HAPTICS: playback I2C transaction failed\n");
+ }
+ 
+ void

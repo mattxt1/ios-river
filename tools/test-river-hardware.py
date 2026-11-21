@@ -237,9 +237,13 @@ static bool ri_haptics_ok=true,ri_native_feedback=true;
 static uintptr_t ri_qup2=1;
 static uint64_t ri_vib_deadline;
 static int ri_vib_request=-1;
-static unsigned writes,fail_write,last_reg,last_value,gain_value;
+static unsigned writes,fail_write,last_reg,last_value,gain_value,reads,fail_read;
+static unsigned ri_haptic_trace_budget=1;
+static bool ri_haptic_trace_active;
+static void delay(unsigned us){assert(us==1000);}
+static bool ri_aw_rd(uint8_t reg,uint8_t *value){*value=reg==5;return ++reads!=fail_read;}
 static bool ri_aw_wr(uint8_t reg,uint8_t value){
- writes++;last_reg=reg;last_value=value;if(reg==0x39)gain_value=value;
+ assert(reg!=0x02);writes++;last_reg=reg;last_value=value;if(reg==0x39)gain_value=value;
  return writes!=fail_write;
 }
 #define NSEC_PER_MSEC 1000000ULL
@@ -262,17 +266,21 @@ int main(void){
  for(unsigned i=0;i<sizeof(invalid)/sizeof(invalid[0]);i++){requested=invalid[i];assert(river_haptic_sysctl(0,0,0,&write)==EINVAL&&writes==0&&ri_vib_request==-1);}
  requested=(0x18<<16)|30;assert(!river_haptic_sysctl(0,0,0,&write)&&ri_vib_request==requested&&writes==0);
  unsigned packet=(unsigned)__atomic_exchange_n(&ri_vib_request,-1,__ATOMIC_ACQUIRE);
- river_haptic_play(packet&0xffff,packet>>16);assert(gain_value==0x18&&ri_vib_deadline==30001000&&writes==6);
+ river_haptic_play(packet&0xffff,packet>>16);assert(gain_value==0x18&&ri_vib_deadline==30001000&&writes==11&&ri_haptic_trace_active);
  requested=0;assert(!river_haptic_sysctl(0,0,0,&write)&&ri_vib_request==0);
  river_haptic_play(0,0);assert(ri_vib_deadline==0&&last_reg==4&&last_value==1);
  requested=25;assert(!river_vibrate_sysctl(0,0,0,&write)&&ri_vib_request==((0x20<<16)|25));
  requested=1000;assert(!river_vibrate_sysctl(0,0,0,&write)&&ri_vib_request==((0x28<<16)|1000));
- for(unsigned fail=1;fail<=6;fail++){
+ for(unsigned fail=1;fail<=11;fail++){
   ri_haptics_ok=true;writes=0;fail_write=fail;river_haptic_play(30,0x20);
   assert(!ri_haptics_ok&&ri_vib_deadline==0&&last_reg==4&&last_value==1);
  }
- ri_haptics_ok=true;writes=fail_write=0;river_haptic_play(99999,99999);assert(gain_value==0x28&&ri_vib_deadline==1000001000);
- puts("PASS: actual native haptic endpoint/play: read-only readiness, disabled/unready, packet rejection, asynchronous mailbox/stop, legacy encoding, six write failures/standby and drive/duration caps");
+ for(unsigned fail=1;fail<=2;fail++){
+  ri_haptics_ok=true;writes=fail_write=reads=0;fail_read=fail;river_haptic_play(30,0x20);
+  assert(!ri_haptics_ok&&ri_vib_deadline==0&&last_reg==4&&last_value==1);
+ }
+ ri_haptics_ok=true;writes=fail_write=fail_read=0;river_haptic_play(99999,99999);assert(gain_value==0x28&&ri_vib_deadline==1000001000);
+ puts("PASS: actual native haptic endpoint/play: read-only readiness, disabled/unready, packet rejection, asynchronous mailbox/stop, legacy encoding, write/read failures and standby and drive/duration caps");
 }
 '''
 
@@ -286,6 +294,8 @@ snapshot_header = (source/'bsd/dev/river_battery.h').read_text()
 snapshot_code = battery_pre+snapshot_header+keys[lut_start:lut_end]+function(keys,'jg30_estimate_soc')+function(keys,'river_battery_observe')+battery_model+function(battery,'SweetBattery::pollRiver')+battery_main
 backlight_code = backlight_pre+''.join(function(fb,n) for n in ['AppleCLCD::setPanelLevel','AppleCLCD::setProperties','AppleCLCD::blWork'])+backlight_main
 hook_code = hook_pre+bridge[bridge.index('static void (*screen_original)'):bridge.index('#ifndef RIVER_HARDWARE_TEST')]+hook_main
+if 'ri_haptic_trace_budget' not in keys:
+    raise SystemExit('Apply the AW8691 output diagnostics patch before running the current hardware model')
 haptics_code=haptics_pre+function(keys,'river_haptic_play')+function(keys,'river_vibrate')+sysctl_function('river_vibrate_sysctl')+sysctl_function('river_haptic_sysctl')+haptics_main
 
 with tempfile.TemporaryDirectory(prefix='river-hardware-') as tmp:
