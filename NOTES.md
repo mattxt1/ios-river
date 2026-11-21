@@ -5,7 +5,33 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
-## 0364 Bluetooth endpoint isolation candidate (2026-11-21)
+## 0365 Mobile Bluetooth preflight isolation candidate (2026-11-21)
+
+0365 keeps the same kernel and command line. It adds one RunAtLoad
+job that starts as mobile, waits for the 0364 endpoint, performs the
+same two identity reads as the 0363 launcher, closes H4 and exits.
+The stock BlueTool configuration and every other baseline job are
+unchanged. There is no stock bluetoothd job. This single-job test
+adds the HCI preflight without the 0363 daemon handoff or BlueTool
+adapter. Its launchd trigger and context are distinct from 0363.
+
+The arm64 helper passed strict signature verification. Repack and H4
+host tests passed. Independent unpacking verified the one new job,
+the helper, and exact preservation of all other files and firmware.
+The candidate and 0358 rollback passed the dry-run boot guard.
+0365 SHA-256
+`2cdba1c4595da9be820f7d73e9ed5c37c0addedf7b80c44c1d2897af4e8f2cdb`
+(33,124,352 bytes, 607 command-line bytes). No 0365 boot attempted.
+
+The 0363 log shows that stock bluetoothd received the nonempty HCI
+address string. In that installed binary, the environment branch
+parses the string and then clears the six address bytes before the
+all-zero exit check. A separate path looks up `local-mac-address`
+on the named Bluetooth service in the IODeviceTree plane when the
+environment address is absent. That path is a lead for a later
+identity change. 0365 is an unlock isolation test.
+
+## 0364 Bluetooth endpoint isolation (2026-11-21)
 
 Host verification passed. This temporary image uses the exact 0363
 kernel, boot shim and command line with `rivbt=3`. All five River
@@ -17,15 +43,17 @@ absent. Image SHA-256
 the rollback guard. Both host regression suites passed. Packaging
 rejected RiverFiles edits and simultaneous selection of daemon startup.
 
-0364 awaits its own coordinator-approved boot slot. Check swipe-up and
-Home first. Read the launchd hash, Bluetooth publication, process
-state, Wi-Fi and audio without opening an HCI stream or invoking the
-native jobs. If the gesture works, publication alone did not reproduce
-the symptom in that boot. If it stalls with the 0358 jobs, record the
-pre-restart evidence and coordinate rollback. The 0363 captures show
-early stock daemon exits and an unlock stall in the same boot. The
-cause of each remains open. The most recent verified Bluetooth
-checkpoint left 0358 on the phone and released the reservation.
+Fastboot accepted the guarded temporary 0364 boot. The user confirmed
+swipe-up and Home. Kernel logs and the read-only registry observer
+confirmed the named Bluetooth IOService and H4 control. The 0358
+launchd hash matched, no H4 channel activity was logged, and process
+samples showed baseline bluetoothuserd with no running bluetoothd,
+BlueTool, or native launcher. A launcher file still existed on the
+phone despite its absence from 0364's embedded files. Wi-Fi associated
+and the audio worker was ready with no errors. Endpoint publication
+alone did not reproduce the 0363 stall in this boot. The phone was
+left on temporary 0364 at the last Bluetooth check and the reservation
+was released.
 
 ## 0363 Stock iOS Bluetooth service candidate (2026-11-21)
 

@@ -159,3 +159,16 @@ for original, job in [(base, native_args[1]), (native, native_args[1]),
     else:
         raise AssertionError('Unqualified or duplicate native Bluetooth jobs accepted')
 print('PASS native Bluetooth jobs, stock MachServices and UID preservation, and isolated file changes')
+
+preflight_files = unpack(edit(bluetooth_container, b'clock', bluetooth_native=(native_args[0], None)))
+assert preflight_files.pop(module.BLUETOOTH_HELPER_PATH) == (0o755, native_args[0], 0)
+preflight_launchd = preflight_files.pop(module.LAUNCHD_PATH)
+assert preflight_launchd[::2] == native_launchd[::2]
+assert preflight_files == before_files
+preflight_jobs = plistlib.loads(preflight_launchd[1])['LaunchDaemons']
+preflight_job = preflight_jobs.pop(module.BLUETOOTH_PREFLIGHT_JOB_KEY)
+assert preflight_jobs == plistlib.loads(bluetooth_base)['LaunchDaemons']
+assert preflight_job['ProgramArguments'] == [module.BLUETOOTH_HELPER_PATH.decode(), '--preflight']
+assert preflight_job['UserName'] == 'mobile' and preflight_job['RunAtLoad'] is True
+assert 'KeepAlive' not in preflight_job and 'MachServices' not in preflight_job
+print('PASS mobile Bluetooth preflight preserves stock BlueTool and excludes stock daemon activation')

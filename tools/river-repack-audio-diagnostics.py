@@ -35,6 +35,7 @@ BLUETOOTH_HELPER_PATH = b'/usr/local/bin/river-bluetooth-native'
 BLUETOOTH_STOCK_JOB_SHA256 = '50c41740a1b925dd5035787a4e95aea23de548bc464421f452f80ac8aa6192d7'
 BLUETOOTH_JOB_KEY = '/System/Library/LaunchDaemons/com.apple.bluetoothd.plist'
 BLUETOOL_JOB_KEY = '/System/Library/LaunchDaemons/com.apple.BlueTool.plist'
+BLUETOOTH_PREFLIGHT_JOB_KEY = '/System/Library/LaunchDaemons/org.river.bluetooth-preflight.plist'
 
 NAMES = ('RiverGPUFW', 'RiverWCNSSMeta', 'RiverWCNSSImage', 'RiverWCNSSNV', 'RiverFiles')
 
@@ -124,9 +125,22 @@ def with_audio_boot(launchd):
 def with_bluetooth_native(launchd, stock_job):
     config = plistlib.loads(launchd)
     jobs = config['LaunchDaemons']
-    daemon = plistlib.loads(stock_job)
-    require(BLUETOOTH_JOB_KEY not in jobs and BLUETOOL_JOB_KEY in jobs,
+    require(BLUETOOTH_JOB_KEY not in jobs and BLUETOOL_JOB_KEY in jobs and
+            BLUETOOTH_PREFLIGHT_JOB_KEY not in jobs,
             'Expected the River baseline with only the stock BlueTool job')
+    helper = BLUETOOTH_HELPER_PATH.decode('ascii')
+    if stock_job is None:
+        log = '/private/var/tmp/river-bluetooth-preflight.log'
+        jobs[BLUETOOTH_PREFLIGHT_JOB_KEY] = {
+            'Label': 'org.river.bluetooth-preflight',
+            'ProgramArguments': [helper, '--preflight'],
+            'UserName': 'mobile',
+            'RunAtLoad': True,
+            'StandardOutPath': log,
+            'StandardErrorPath': log,
+        }
+        return plistlib.dumps(config, fmt=plistlib.FMT_BINARY, sort_keys=False)
+    daemon = plistlib.loads(stock_job)
     bluetool = jobs[BLUETOOL_JOB_KEY]
     for job, label, arguments, service in (
             (daemon, 'com.apple.bluetoothd', ['/usr/sbin/bluetoothd'], 'com.apple.bluetooth.xpc'),
@@ -135,7 +149,6 @@ def with_bluetooth_native(launchd, stock_job):
                 job.get('UserName') == 'mobile' and 'Program' not in job and
                 job.get('MachServices', {}).get(service) is True,
                 'Unexpected stock Bluetooth job')
-    helper = BLUETOOTH_HELPER_PATH.decode('ascii')
     daemon.update(ProgramArguments=[helper, '--launch'], KeepAlive=False, ThrottleInterval=60,
                   StandardOutPath='/private/var/tmp/river-bluetoothd.log',
                   StandardErrorPath='/private/var/tmp/river-bluetoothd.log')
@@ -294,6 +307,8 @@ def main():
                            help='Enable the River H4 transport and stock iOS Bluetooth service')
     bluetooth.add_argument('--bluetooth-native-endpoint', action='store_true',
                            help='Publish the native Bluetooth endpoint with the exact base RiverFiles')
+    bluetooth.add_argument('--bluetooth-native-preflight', action='store_true',
+                           help='Run one mobile controller identity preflight with the baseline Bluetooth jobs')
     ap.add_argument('--bluetooth-native-helper', type=Path, help='Signed iOS launcher and BlueTool adapter')
     ap.add_argument('--bluetooth-native-stock-job', type=Path, help='Original matching iOS bluetoothd job')
     ap.add_argument('--msgbuf-bytes', type=int, choices=(131072, 262144, 1048576),
@@ -301,8 +316,9 @@ def main():
     ap.add_argument('--output', type=Path, required=True)
     args = ap.parse_args()
     require(not args.output.exists(), 'Refusing to overwrite output')
-    require(args.bluetooth_native == bool(args.bluetooth_native_helper) == bool(args.bluetooth_native_stock_job),
-            'Native Bluetooth requires both the signed helper and stock daemon job')
+    require((args.bluetooth_native or args.bluetooth_native_preflight) == bool(args.bluetooth_native_helper) and
+            args.bluetooth_native == bool(args.bluetooth_native_stock_job),
+            'Bluetooth launcher modes require the signed helper and full startup also requires the stock daemon job')
     base = args.base.read_bytes()
     require(digest(base) == args.base_sha256.lower(), 'Base image hash mismatch')
     require(base[:8] == b'ANDROID!', 'Expected Android boot image')
@@ -347,7 +363,7 @@ def main():
         else:
             cmdline += b' ' + token
         require(len(cmdline) < 608, 'Diagnostic command line exceeds fixed field')
-    native_endpoint = args.bluetooth_native or args.bluetooth_native_endpoint
+    native_endpoint = args.bluetooth_native or args.bluetooth_native_endpoint or args.bluetooth_native_preflight
     if args.bluetooth_version_probe or args.bluetooth_h4_stream or native_endpoint:
         require(not any(token.startswith(b'rivbt=') for token in cmdline.split()),
                 'Bluetooth boot argument already present')
@@ -419,12 +435,13 @@ def main():
         require(len(haptic_settings) >= 32 and haptic_settings[:8] == bytes.fromhex('cffaedfe0c000001') and
                 struct.unpack_from('<I', haptic_settings, 12)[0] == 6, 'Expected arm64 haptic Settings dylib')
     bluetooth_native = None
-    if args.bluetooth_native:
+    if args.bluetooth_native or args.bluetooth_native_preflight:
         helper = args.bluetooth_native_helper.read_bytes()
-        stock_job = args.bluetooth_native_stock_job.read_bytes()
+        stock_job = args.bluetooth_native_stock_job.read_bytes() if args.bluetooth_native else None
         require(len(helper) >= 32 and helper[:8] == bytes.fromhex('cffaedfe0c000001') and
                 struct.unpack_from('<I', helper, 12)[0] == 2, 'Expected arm64 Bluetooth executable')
-        require(digest(stock_job) == BLUETOOTH_STOCK_JOB_SHA256, 'Unexpected stock bluetoothd job fingerprint')
+        if stock_job is not None:
+            require(digest(stock_job) == BLUETOOTH_STOCK_JOB_SHA256, 'Unexpected stock bluetoothd job fingerprint')
         subprocess.run(['codesign', '--verify', '--strict', str(args.bluetooth_native_helper)], check=True)
         bluetooth_native = (helper, stock_job)
     blobs['RiverFiles'] = replace_helper(prior_files, replacement, adsp_helper, wifi_helper,
@@ -560,7 +577,8 @@ def main():
     if args.bluetooth_native_endpoint:
         manifest['bluetooth_native_endpoint_only'] = True
     if bluetooth_native is not None:
-        manifest['bluetooth_native'] = True
+        mode = 'bluetooth_native' if args.bluetooth_native else 'bluetooth_native_preflight_only'
+        manifest[mode] = True
         manifest['bluetooth_native_helper_sha256'] = digest(bluetooth_native[0])
         manifest['bluetooth_native_launchd_sha256'] = digest(after[LAUNCHD_PATH][2])
     print(json.dumps(manifest, indent=2))

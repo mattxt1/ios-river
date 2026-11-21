@@ -62,7 +62,7 @@ read_controller(int fd, char address[18])
 }
 
 static int
-launch_native(void)
+launch_native(bool preflight_only)
 {
     uint64_t deadline = river_hci_now_ms() + RIVER_BT_BOOT_WAIT_MS;
     while (!controller_registered()) {
@@ -83,6 +83,10 @@ launch_native(void)
     if (!valid) {
         fputs("River Bluetooth: controller identity check failed\n", stderr);
         return 1;
+    }
+    if (preflight_only) {
+        puts("River Bluetooth: verified controller identity and closed preflight transport");
+        return 0;
     }
     if (setenv("BT_DEVICE_ADDRESS", address, 1) || setenv("BT_HCI_TRANSPORT", RIVER_BT_TRANSPORT, 1)) {
         perror("River Bluetooth transport environment");
@@ -154,7 +158,8 @@ int
 main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
-    if (argc == 2 && !strcmp(argv[1], "--launch")) return launch_native();
+    if (argc == 2 && !strcmp(argv[1], "--launch")) return launch_native(false);
+    if (argc == 2 && !strcmp(argv[1], "--preflight")) return launch_native(true);
     if (argc == 2 && !strcmp(argv[1], "--bluetool")) return run_bluetool();
     return 2;
 }
