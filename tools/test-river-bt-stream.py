@@ -21,9 +21,12 @@ with tempfile.TemporaryDirectory(prefix="river-bt-stream-") as temporary:
                  "0362-river-bluetooth-stock-close-ack.patch"):
         patch_path = repo / "xnu/patches" / name
         subprocess.run(["patch", "-s", "-p1", "-i", str(patch_path)], cwd=directory, check=True)
+    native = repo / "xnu/patches/0363-river-native-bluetooth-service.patch"
+    stream_patch, _ = native.read_text().split("diff --git a/iokit/", 1)
+    subprocess.run(["patch", "-s", "-p1"], cwd=directory, text=True, input=stream_patch, check=True)
     # The fixture supplies the same kernel calls and types with in-memory substitutes.
     stream = headers / "river_bt_stream.h"
-    lines = [line for line in stream.read_text().splitlines() if not line.startswith("#include <sys/")]
+    lines = [line for line in stream.read_text().splitlines() if not line.startswith(("#include <sys/", "#include <os/"))]
     stream.write_text("\n".join(lines) + "\n")
     executable = directory / "river-bt-stream-host"
     subprocess.run([os.environ.get("CC", "clang"), "-std=gnu11", "-Wall", "-Wextra", "-Werror",

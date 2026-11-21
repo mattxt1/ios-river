@@ -36,6 +36,8 @@ struct kern_ctl_reg {
 #define CTL_FLAG_REG_SOCK_STREAM 4
 #define NULLVP NULL
 #define VNODE_LOOKUP_NOFOLLOW 0
+#define SYSCTL_INT(...) typedef int fixture_sysctl_declaration
+#define os_atomic_store(where, value, order) (*(where) = (value))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
 static uint8_t memory[0x10000];
@@ -70,13 +72,14 @@ static bool PE_parse_boot_argn(const char *name, void *value, unsigned size) {
 }
 static kauth_cred_t kauth_cred_get(void) { return NULL; }
 static uid_t kauth_cred_getuid(kauth_cred_t unused) { return simulated_uid; }
-static int stock_binary, other_binary;
+static int stock_binary, other_binary, native_binary;
 static vnode_t simulated_executable;
 static proc_t current_proc(void) { return NULL; }
 static vnode_t proc_getexecutablevnode(proc_t unused) { return simulated_executable; }
 static void *vfs_context_kernel(void) { return NULL; }
 static int vnode_lookup(const char *path, int flags, vnode_t *binary, void *context) {
-    *binary = !strcmp(path, "/usr/sbin/bluetoothd") ? &stock_binary : NULL;
+    *binary = !strcmp(path, "/usr/sbin/bluetoothd") ? &stock_binary :
+        !strcmp(path, "/usr/local/bin/river-bluetooth-native") ? &native_binary : NULL;
     return *binary ? 0 : ENOENT;
 }
 static void vnode_put(vnode_t unused) {}
@@ -164,6 +167,11 @@ static void ri_wait(unsigned ms) {
         if (stalled_channel != info || local < stall_min_local_state)
             ri_wr(smem, info + 20, local);
     }
+}
+static unsigned publications;
+bool RiverBluetoothPublish(void) {
+    publications++;
+    return true;
 }
 #include "river_bt_stream.h"
 
@@ -332,5 +340,41 @@ int main(void) {
         river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
         assert(!river_bt.unit);
     }
-    puts("PASS River H4 ownership, framing, wrapped SMD transfer, backpressure, timeout and reopen");
+    /* Native mode must report actual Pronto identity, never a mode flag. */
+    memset(memory, 0, sizeof(memory));
+    memset(&river_bt, 0, sizeof(river_bt));
+    mode = 3;
+    model_reopen = false;
+    stalled_channel = 0;
+    socket_error = 0;
+    river_bt_register_stream(smem, (vm_offset_t)&doorbell);
+    assert(registrations == 2 && publications == 1 && !river_bt_native_ready);
+    simulated_executable = &native_binary;
+    assert(river_bt_connect(river_bt.control, &owner, &owner_context) == 0);
+    const uint8_t identity[] = {0x0e, 12, 1, 0x01, 0x10, 0, 9, 0, 0, 9, 0x1d, 0, 0xd3, 7};
+    stage_rx(cmd, cmd_fifo, 0, identity, sizeof(identity));
+    assert(river_bt_transfer_rx(0) && !river_bt_native_ready);
+    uint8_t address[] = {0x0e, 10, 1, 0x09, 0x10, 0, 0, 0, 0, 0, 0, 0};
+    unsigned tail = ri_rd(smem, cmd + 32);
+    stage_rx(cmd, cmd_fifo, tail, address, sizeof(address));
+    assert(river_bt_transfer_rx(0) && !river_bt_native_ready);
+    address[6] = 0x10;
+    tail = ri_rd(smem, cmd + 32);
+    stage_rx(cmd, cmd_fifo, tail, address, sizeof(address));
+    assert(river_bt_transfer_rx(0) && river_bt_native_ready);
+
+    /* The unsupported vendor reply preserves backpressure and never
+     * writes the Qualcomm command FIFO. */
+    const uint8_t vendor[] = {1, 0x18, 0xfc, 0};
+    assert(send_bytes(owner.sc_unit, vendor, sizeof(vendor)) == 0);
+    socket_error = ENOBUFS;
+    assert(river_bt_transfer_tx() && river_bt.tx.count == sizeof(vendor));
+    assert(!ri_rd(smem, cmd + 16));
+    socket_error = 0;
+    assert(river_bt_transfer_tx() && !river_bt.tx.count && !ri_rd(smem, cmd + 16));
+    const uint8_t unsupported[] = {4, 0x0e, 4, 1, 0x18, 0xfc, 1};
+    assert(delivered_count == sizeof(unsupported) && !memcmp(delivered, unsupported, sizeof(unsupported)));
+    river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
+    assert(!river_bt.opened && river_bt_native_ready);
+    puts("PASS River H4 ownership, framing, wrapped SMD transfer, backpressure, timeout, reopen and native identity/vendor guards");
 }

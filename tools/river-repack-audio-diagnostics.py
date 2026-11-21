@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 import plistlib
 import struct
+import subprocess
 import tempfile
 
 import adt
@@ -30,6 +31,10 @@ AUDIO_IMAGE_SHA256 = 'f325942f83057364dcabe759d350b40439fa08c2e4ede90853050e15a5
 AUDIO_IMAGE_BYTES = 0x1100000
 LAUNCHD_PATH = b'/System/Library/xpc/launchd.plist'
 HAPTIC_SETTINGS_PATH = b'/usr/local/lib/libRiverHapticSettings.dylib'
+BLUETOOTH_HELPER_PATH = b'/usr/local/bin/river-bluetooth-native'
+BLUETOOTH_STOCK_JOB_SHA256 = '50c41740a1b925dd5035787a4e95aea23de548bc464421f452f80ac8aa6192d7'
+BLUETOOTH_JOB_KEY = '/System/Library/LaunchDaemons/com.apple.bluetoothd.plist'
+BLUETOOL_JOB_KEY = '/System/Library/LaunchDaemons/com.apple.BlueTool.plist'
 
 NAMES = ('RiverGPUFW', 'RiverWCNSSMeta', 'RiverWCNSSImage', 'RiverWCNSSNV', 'RiverFiles')
 
@@ -116,9 +121,34 @@ def with_audio_boot(launchd):
     return plistlib.dumps(config, fmt=plistlib.FMT_BINARY, sort_keys=False)
 
 
+def with_bluetooth_native(launchd, stock_job):
+    config = plistlib.loads(launchd)
+    jobs = config['LaunchDaemons']
+    daemon = plistlib.loads(stock_job)
+    require(BLUETOOTH_JOB_KEY not in jobs and BLUETOOL_JOB_KEY in jobs,
+            'Expected the River baseline with only the stock BlueTool job')
+    bluetool = jobs[BLUETOOL_JOB_KEY]
+    for job, label, arguments, service in (
+            (daemon, 'com.apple.bluetoothd', ['/usr/sbin/bluetoothd'], 'com.apple.bluetooth.xpc'),
+            (bluetool, 'com.apple.BlueTool', ['/usr/sbin/BlueTool', '-R'], 'com.apple.BlueTool')):
+        require(job.get('Label') == label and job.get('ProgramArguments') == arguments and
+                job.get('UserName') == 'mobile' and 'Program' not in job and
+                job.get('MachServices', {}).get(service) is True,
+                'Unexpected stock Bluetooth job')
+    helper = BLUETOOTH_HELPER_PATH.decode('ascii')
+    daemon.update(ProgramArguments=[helper, '--launch'], KeepAlive=False, ThrottleInterval=60,
+                  StandardOutPath='/private/var/tmp/river-bluetoothd.log',
+                  StandardErrorPath='/private/var/tmp/river-bluetoothd.log')
+    bluetool.update(ProgramArguments=[helper, '--bluetool'], EnablePressuredExit=False,
+                    StandardOutPath='/private/var/tmp/river-bluetool.log',
+                    StandardErrorPath='/private/var/tmp/river-bluetool.log')
+    jobs[BLUETOOTH_JOB_KEY] = daemon
+    return plistlib.dumps(config, fmt=plistlib.FMT_BINARY, sort_keys=False)
+
+
 def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, network_state=None,
                    ipconfig=None, wifi_check=None, launchd=None, ui_library=None, wifi_autojoin=None,
-                   haptic_settings=None, audio_boot=None):
+                   haptic_settings=None, audio_boot=None, bluetooth_native=None):
     require(blob[:8] == b'RIVFILES', 'Invalid RiverFiles magic')
     count, = struct.unpack_from('<I', blob, 8)
     require(count <= 64 and 12 + count * 128 <= len(blob), 'Invalid file table')
@@ -149,6 +179,8 @@ def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, ne
                 data = with_wifi_autojoin(data)
             if audio_boot is not None:
                 data = with_audio_boot(data)
+            if bluetooth_native is not None:
+                data = with_bluetooth_native(data, bluetooth_native[1])
         if name.split(b'\0')[0] == b'/usr/local/bin/river-codec-clock':
             found += 1
             data = replacement
@@ -181,7 +213,7 @@ def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, ne
     require(ui_found <= 1, 'Duplicate UI library')
     if ui_library is not None and not ui_found:
         entries.append((b'/usr/local/lib/libcgprobe.dylib', 0o755, ui_library, 0))
-    if launchd is not None or wifi_autojoin is not None or audio_boot is not None:
+    if launchd is not None or wifi_autojoin is not None or audio_boot is not None or bluetooth_native is not None:
         require(launchd_found == 1, 'Expected exactly one existing launchd configuration')
     if wifi_autojoin is not None:
         require(not any(name.split(b'\0')[0] == WIFI_AUTOJOIN_PATH for name, _, _, _ in entries),
@@ -214,6 +246,10 @@ def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, ne
         prior_paths = {name.split(b'\0')[0] for name, _, _, _ in entries}
         require(not prior_paths.intersection(audio_boot), 'Audio boot assets are already present')
         entries.extend((name, 0o644, data, 0) for name, data in audio_boot.items())
+    if bluetooth_native is not None:
+        require(not any(name.split(b'\0')[0] == BLUETOOTH_HELPER_PATH for name, _, _, _ in entries),
+                'Bluetooth launcher is already present')
+        entries.append((BLUETOOTH_HELPER_PATH, 0o755, bluetooth_native[0], 0))
     count = len(entries)
     require(count <= 64, 'Too many RiverFiles entries')
     offset = (12 + count * 128 + 15) & ~15
@@ -254,11 +290,17 @@ def main():
                            help='Enable the one-shot Pronto HCI version probe')
     bluetooth.add_argument('--bluetooth-h4-stream', action='store_true',
                            help='Enable the Pronto Apple-compatible POSIX H4 stream')
+    bluetooth.add_argument('--bluetooth-native', action='store_true',
+                           help='Enable the River H4 transport and stock iOS Bluetooth service')
+    ap.add_argument('--bluetooth-native-helper', type=Path, help='Signed iOS launcher and BlueTool adapter')
+    ap.add_argument('--bluetooth-native-stock-job', type=Path, help='Original matching iOS bluetoothd job')
     ap.add_argument('--msgbuf-bytes', type=int, choices=(131072, 262144, 1048576),
                     help='Optional bounded kernel log buffer for temporary diagnostics')
     ap.add_argument('--output', type=Path, required=True)
     args = ap.parse_args()
     require(not args.output.exists(), 'Refusing to overwrite output')
+    require(args.bluetooth_native == bool(args.bluetooth_native_helper) == bool(args.bluetooth_native_stock_job),
+            'Native Bluetooth requires both the signed helper and stock daemon job')
     base = args.base.read_bytes()
     require(digest(base) == args.base_sha256.lower(), 'Base image hash mismatch')
     require(base[:8] == b'ANDROID!', 'Expected Android boot image')
@@ -303,13 +345,16 @@ def main():
         else:
             cmdline += b' ' + token
         require(len(cmdline) < 608, 'Diagnostic command line exceeds fixed field')
-    if args.bluetooth_version_probe or args.bluetooth_h4_stream:
+    if args.bluetooth_version_probe or args.bluetooth_h4_stream or args.bluetooth_native:
         require(not any(token.startswith(b'rivbt=') for token in cmdline.split()),
                 'Bluetooth boot argument already present')
         marker = (b'RIVER BT: native POSIX H4 stream registered' if args.bluetooth_h4_stream
                   else b'RIVER BT: HCI local version')
+        if args.bluetooth_native:
+            marker = b'RIVER BT: iOS bluetooth controller service published'
         require(marker in args.kernel.read_bytes(), 'Kernel lacks selected Bluetooth mode')
-        cmdline += b' rivbt=2' if args.bluetooth_h4_stream else b' rivbt=1'
+        mode = 3 if args.bluetooth_native else 2 if args.bluetooth_h4_stream else 1
+        cmdline += f' rivbt={mode}'.encode('ascii')
         require(len(cmdline) < 608, 'Bluetooth command line exceeds fixed field')
     adt_off, adt_size = struct.unpack_from('<2Q', prior, 0x20)
     require(adt_off + adt_size <= len(prior), 'Invalid ADT range')
@@ -370,9 +415,18 @@ def main():
     if haptic_settings is not None:
         require(len(haptic_settings) >= 32 and haptic_settings[:8] == bytes.fromhex('cffaedfe0c000001') and
                 struct.unpack_from('<I', haptic_settings, 12)[0] == 6, 'Expected arm64 haptic Settings dylib')
+    bluetooth_native = None
+    if args.bluetooth_native:
+        helper = args.bluetooth_native_helper.read_bytes()
+        stock_job = args.bluetooth_native_stock_job.read_bytes()
+        require(len(helper) >= 32 and helper[:8] == bytes.fromhex('cffaedfe0c000001') and
+                struct.unpack_from('<I', helper, 12)[0] == 2, 'Expected arm64 Bluetooth executable')
+        require(digest(stock_job) == BLUETOOTH_STOCK_JOB_SHA256, 'Unexpected stock bluetoothd job fingerprint')
+        subprocess.run(['codesign', '--verify', '--strict', str(args.bluetooth_native_helper)], check=True)
+        bluetooth_native = (helper, stock_job)
     blobs['RiverFiles'] = replace_helper(prior_files, replacement, adsp_helper, wifi_helper,
                                        net_helper, network_state, ipconfig, wifi_check, launchd,
-                                       ui_library, wifi_autojoin, haptic_settings, audio_boot)
+                                       ui_library, wifi_autojoin, haptic_settings, audio_boot, bluetooth_native)
     # Compare the actual containers: every unrelated file and metadata survives.
     def files(blob):
         result = {}
@@ -384,7 +438,7 @@ def main():
         return result
     before, after = files(prior_files), files(blobs['RiverFiles'])
     changed = {b'/usr/local/bin/river-codec-clock': replacement}
-    if launchd is not None or wifi_autojoin is not None or audio_boot is not None:
+    if launchd is not None or wifi_autojoin is not None or audio_boot is not None or bluetooth_native is not None:
         updated_jobs = launchd if launchd is not None else before[LAUNCHD_PATH][2]
         if wifi_autojoin is not None:
             updated_jobs = with_wifi_autojoin(updated_jobs)
@@ -395,6 +449,10 @@ def main():
             changed.update(audio_boot)
             require(all(after[path][:2] == (0o644, 0) for path in audio_boot),
                     'Unexpected audio firmware permissions')
+        if bluetooth_native is not None:
+            updated_jobs = with_bluetooth_native(updated_jobs, bluetooth_native[1])
+            changed[BLUETOOTH_HELPER_PATH] = bluetooth_native[0]
+            require(after[BLUETOOTH_HELPER_PATH][:2] == (0o755, 0), 'Unexpected Bluetooth launcher metadata')
         changed[LAUNCHD_PATH] = updated_jobs
     if ui_library is not None:
         changed[b'/usr/local/lib/libcgprobe.dylib'] = ui_library
@@ -494,6 +552,10 @@ def main():
         manifest['bluetooth_version_probe'] = True
     if args.bluetooth_h4_stream:
         manifest['bluetooth_h4_stream'] = True
+    if bluetooth_native is not None:
+        manifest['bluetooth_native'] = True
+        manifest['bluetooth_native_helper_sha256'] = digest(bluetooth_native[0])
+        manifest['bluetooth_native_launchd_sha256'] = digest(after[LAUNCHD_PATH][2])
     print(json.dumps(manifest, indent=2))
 
 

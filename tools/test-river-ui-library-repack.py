@@ -111,3 +111,51 @@ for original, helper in [(base, b'boot helper'), (audio, b'boot helper'), (autoj
     else:
         raise AssertionError('Missing requirement or duplicate audio startup accepted')
 print('PASS one-shot audio boot integration and preservation of existing launchd jobs')
+
+# Check only the two stock Bluetooth jobs are selected for the native launch.
+stock_bluetooth = {
+    'Label': 'com.apple.bluetoothd', 'ProgramArguments': ['/usr/sbin/bluetoothd'],
+    'UserName': 'mobile', 'RunAtLoad': True, 'KeepAlive': {'SuccessfulExit': False},
+    'MachServices': {'com.apple.bluetooth.xpc': True, 'com.apple.server.bluetooth.classic.xpc': True},
+}
+stock_bluetool = {
+    'Label': 'com.apple.BlueTool', 'ProgramArguments': ['/usr/sbin/BlueTool', '-R'],
+    'UserName': 'mobile', 'EnablePressuredExit': True, 'MachServices': {'com.apple.BlueTool': True},
+}
+bluetooth_base = plistlib.dumps({
+    'LaunchDaemons': {
+        module.BLUETOOL_JOB_KEY: stock_bluetool,
+        '/System/Library/LaunchDaemons/org.river.existing.plist': {'Label': 'org.river.existing'},
+    },
+})
+bluetooth_container = pack([(clock, 0o755, b'clock', 0),
+                            (other, 0o700, b'untouched', 1),
+                            (module.LAUNCHD_PATH, 0o644, bluetooth_base, 0)])
+native_args = (b'signed native helper', plistlib.dumps(stock_bluetooth))
+native = edit(bluetooth_container, b'clock', bluetooth_native=native_args)
+native_files = unpack(native)
+active_jobs = plistlib.loads(native_files[module.LAUNCHD_PATH][1])['LaunchDaemons']
+before_jobs = plistlib.loads(bluetooth_base)['LaunchDaemons']
+daemon = active_jobs.pop(module.BLUETOOTH_JOB_KEY)
+bluetool = active_jobs.pop(module.BLUETOOL_JOB_KEY)
+before_jobs.pop(module.BLUETOOL_JOB_KEY)
+assert active_jobs == before_jobs
+assert daemon['MachServices'] == stock_bluetooth['MachServices']
+assert bluetool['MachServices'] == stock_bluetool['MachServices']
+assert daemon['UserName'] == bluetool['UserName'] == 'mobile'
+assert daemon['ProgramArguments'] == [module.BLUETOOTH_HELPER_PATH.decode(), '--launch']
+assert bluetool['ProgramArguments'] == [module.BLUETOOTH_HELPER_PATH.decode(), '--bluetool']
+assert native_files.pop(module.BLUETOOTH_HELPER_PATH) == (0o755, native_args[0], 0)
+before_files = unpack(bluetooth_container)
+native_launchd = native_files.pop(module.LAUNCHD_PATH)
+assert native_launchd[::2] == before_files.pop(module.LAUNCHD_PATH)[::2]
+assert native_files == before_files
+for original, job in [(base, native_args[1]), (native, native_args[1]),
+                      (bluetooth_container, plistlib.dumps({**stock_bluetooth, 'UserName': 'root'}))]:
+    try:
+        edit(original, b'clock', bluetooth_native=(native_args[0], job))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('Unqualified or duplicate native Bluetooth jobs accepted')
+print('PASS native Bluetooth jobs, stock MachServices and UID preservation, and isolated file changes')
