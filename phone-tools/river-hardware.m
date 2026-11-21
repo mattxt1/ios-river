@@ -37,9 +37,9 @@ static BOOL keyboard_haptics_allowed(void) {
  method_getReturnType(singleton, type, sizeof(type));
  if (strcmp(type, @encode(id))) return NO;
  method_getReturnType(getter, type, sizeof(type));
- if (strcmp(type, @encode(BOOL))) return NO;
+ if (strcmp(type, @encode(NSInteger))) return NO;
  id controller = ((id (*)(id, SEL))objc_msgSend)(preferences, shared);
- return ((BOOL (*)(id, SEL))objc_msgSend)(controller, visceral);
+ return ((NSInteger (*)(id, SEL))objc_msgSend)(controller, visceral) != 0;
 }
 
 static BOOL feedback_allowed(unsigned kind) {
