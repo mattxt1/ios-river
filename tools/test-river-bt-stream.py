@@ -17,8 +17,10 @@ with tempfile.TemporaryDirectory(prefix="river-bt-stream-") as temporary:
         if not hunk.startswith("@@ -0,0 ") or any(not line.startswith("+") for line in body.splitlines()):
             raise ValueError(f"Expected one complete new-file hunk for {name}")
         (headers / name).write_text("".join(line[1:] + "\n" for line in body.splitlines()))
-    lifecycle = repo / "xnu/patches/0361-river-bluetooth-stream-lifecycle.patch"
-    subprocess.run(["patch", "-s", "-p1", "-i", str(lifecycle)], cwd=directory, check=True)
+    for name in ("0361-river-bluetooth-stream-lifecycle.patch",
+                 "0362-river-bluetooth-stock-close-ack.patch"):
+        patch_path = repo / "xnu/patches" / name
+        subprocess.run(["patch", "-s", "-p1", "-i", str(patch_path)], cwd=directory, check=True)
     # The fixture supplies the same kernel calls and types with in-memory substitutes.
     stream = headers / "river_bt_stream.h"
     lines = [line for line in stream.read_text().splitlines() if not line.startswith("#include <sys/")]

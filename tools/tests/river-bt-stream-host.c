@@ -62,6 +62,7 @@ static void lck_mtx_unlock(int *lock) { assert(*lock); *lock = 0; }
 
 static unsigned mode = 2, simulated_uid, stalled_channel, wait_count;
 static unsigned peer_close_pause, stall_min_local_state;
+static bool model_reopen, keep_peer_cursors;
 static bool PE_parse_boot_argn(const char *name, void *value, unsigned size) {
     assert(!strcmp(name, "rivbt") && size == sizeof(mode));
     *(uint32_t *)value = mode;
@@ -137,10 +138,24 @@ static void ri_wait(unsigned ms) {
     if (peer_close_pause) {
         if (--peer_close_pause) return;
         for (unsigned info = cmd; info <= acl; info += acl - cmd) {
+            /* Match River 0361: the remote stops at CLOSING with the prior
+             * cursors until a new locally owned OPENING transition. */
             assert(ri_rd(smem, info) == 0);
-            ri_wr(smem, info + 20, 1);
-            ri_wr(smem, info + 12, 0);
-            ri_wr(smem, info + 36, 0);
+            ri_wr(smem, info + 20, 4);
+            ri_wr(smem, info + 28, 0x01010101);
+        }
+        return;
+    }
+    if (model_reopen) {
+        for (unsigned info = cmd; info <= acl; info += acl - cmd) {
+            if (ri_rd(smem, info) != 1 || stalled_channel == info) continue;
+            assert(!ri_rd(smem, info + 16) && !ri_rd(smem, info + 32));
+            assert(ri_rd(smem, info + 28) == 0x01000101);
+            if (!keep_peer_cursors) {
+                ri_wr(smem, info + 12, 0);
+                ri_wr(smem, info + 36, 0);
+            }
+            ri_wr(smem, info + 20, 2);
         }
         return;
     }
@@ -246,31 +261,32 @@ int main(void) {
     unsigned acl_tx_tail = ri_rd(smem, acl + 12);
     river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
     assert(!ri_rd(smem, cmd) && !ri_rd(smem, acl) && !river_bt.unit);
-    assert(!ri_rd(smem, cmd + 16) && !ri_rd(smem, cmd + 32));
-    assert(!ri_rd(smem, acl + 16) && !ri_rd(smem, acl + 32));
+    assert(ri_rd(smem, cmd + 16) == 21 && ri_rd(smem, cmd + 32) == 11);
+    assert(ri_rd(smem, acl + 16) == acl_tx_tail && ri_rd(smem, acl + 32) == acl_rx_head);
     assert(ri_rd(smem, cmd + 12) == 21 && ri_rd(smem, cmd + 36) == 11);
     assert(ri_rd(smem, acl + 12) == acl_tx_tail && ri_rd(smem, acl + 36) == acl_rx_head);
     assert(ri_rd(smem, cmd + 20) == 2 && ri_rd(smem, acl + 20) == 2);
     assert(send_bytes(owner.sc_unit, tx_acl, sizeof(tx_acl)) == ENOTCONN);
 
-    /* A fresh owner waits for the peer to realign to the host cursor reset. */
+    /* The peer leaves OPENED after four polls, acknowledges the old close
+     * with CLOSING, then opens only after the host publishes OPENING. */
+    model_reopen = true;
     peer_close_pause = 4;
-    ri_wr(smem, cmd + 20, 4); /* Peer CLOSING. */
     wait_count = 0;
     assert(river_bt_connect(river_bt.control, &competitor, &competitor_context) == 0);
     assert(river_bt.opened && wait_count == 5);
+    assert(ri_rd(smem, cmd) == 2 && ri_rd(smem, acl) == 2);
     river_bt_disconnect(river_bt.control, competitor.sc_unit, competitor_context);
 
     /* Stale peer OPENED cannot acknowledge a new open. */
-    stalled_channel = acl;
     wait_count = 0;
     doorbell = 0;
     assert(river_bt_connect(river_bt.control, &owner, &owner_context) == EIO);
     assert(wait_count == 80 && !doorbell && !river_bt.opened);
     river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
 
-    /* Corrupted cursor fails without touching either local endpoint. */
-    ri_wr(smem, acl + 20, 0);
+    /* Corrupted peer cursor fails without touching either local endpoint. */
+    ri_wr(smem, acl + 20, 4);
     ri_wr(smem, acl + 36, RIVER_BT_FIFO_HALF);
     wait_count = 0;
     assert(river_bt_connect(river_bt.control, &owner, &owner_context) == EIO);
@@ -278,8 +294,32 @@ int main(void) {
     river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
     ri_wr(smem, acl + 36, 0);
 
-    /* Failure in either handshake phase resets only host-owned state. */
+    /* Reopen waits for both matching peer generations and cursor resets.
+     * A peer that stalls or returns OPENED with stale cursors is rejected. */
+    for (unsigned scenario = 0; scenario < 2; scenario++) {
+        ri_wr(smem, cmd + 20, 4);
+        ri_wr(smem, acl + 20, 4);
+        ri_wr(smem, cmd + 28, 0x01010101);
+        ri_wr(smem, acl + 28, 0x01010101);
+        ri_wr(smem, cmd + 12, 69);
+        ri_wr(smem, cmd + 36, 99);
+        stalled_channel = scenario == 0 ? acl : 0;
+        keep_peer_cursors = scenario == 1;
+        wait_count = 0;
+        assert(river_bt_connect(river_bt.control, &owner, &owner_context) == EIO);
+        assert(wait_count == 80 && !river_bt.opened && !ri_rd(smem, cmd) && !ri_rd(smem, acl));
+        if (keep_peer_cursors) assert(ri_rd(smem, cmd + 12) == 69 && ri_rd(smem, cmd + 36) == 99);
+        river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
+        assert(!river_bt.unit);
+    }
+    model_reopen = false;
+    stalled_channel = acl;
+    ri_wr(smem, cmd + 12, 0);
+    ri_wr(smem, cmd + 36, 0);
+
+    /* The proven cold-open handshake still fails closed in either phase. */
     for (unsigned phase = 1; phase <= 2; phase++) {
+        river_bt.reopen = false;
         ri_wr(smem, cmd + 20, 0);
         ri_wr(smem, acl + 20, 0);
         stall_min_local_state = phase;
