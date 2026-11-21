@@ -5,6 +5,51 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0363 Stock iOS Bluetooth service candidate (2026-11-21)
+
+The River-installed iOS 16.7 bluetoothd checks for a Bluetooth UART
+node or an IOService named bluetooth before starting. Its POSIX H4BC
+path accepts the ordinary `com.apple.uart.bluetooth` control via the
+BT_HCI_TRANSPORT environment setting. The daemon's BlueTool request is
+a RunBuiltinScript dictionary with boot/init phases, and its reply
+parses result, manufacturer and firmware. The installed BlueTool is
+built around Apple/Broadcom firmware scripts. Build 0363 keeps Apple's
+bluetoothd binary and original mobile job service names. It provides a
+River BlueTool adapter under the original Mach service.
+
+The new boot mode `rivbt=3` publishes the I/O Registry service behind
+the proven 0362 H4 transport. The signed launcher runs as mobile. It
+reads the Qualcomm HCI version and controller address, closes its
+preflight socket and execs the stock daemon with the confirmed
+address and explicit H4 transport. The kernel marks readiness only
+after the actual expected version and a nonempty address have passed
+through the authorized launcher session. The BlueTool adapter checks
+the caller and readiness before acknowledging boot/init. Other
+requests fail. Apple vendor opcodes are refused at the transport with
+Unknown HCI Command and a bounded log. No Apple vendor opcode is
+forwarded to the overlapping Qualcomm vendor space and no vendor
+success is fabricated. Sleep behavior, daemon power-on, live ACL,
+Settings discovery, pairing and reconnect still require hardware
+evidence. Bluetooth audio profile playback is outside this candidate.
+
+The initial build hit the XNU I/O Registry setter's mutable pointer
+signature. The corrected native build passed from kernel source
+`8454bce148a8314b867d38d4753d758fde8c39b6`, kernel SHA-256
+`79f814fcebf4de7213aad15f117f88e39329b3e1e99927c195bdebedd319f038`.
+ASan/UBSan verified transport reopen, native identity gating, and
+vendor rejection without a write to the hardware ring. The launchd
+and boot asset regressions passed. The arm64 launcher passed ad-hoc
+signature verification. Temporary 0363 SHA-256
+`9c3b709bc4fab5ca4da8364903f989207c76b873ba85ff7d8690a94f53a09bbd`
+(33,126,400 bytes and 607 command-line bytes). The only RiverFiles
+changes are the signed launcher and the two related jobs in the
+launchd plist. Firmware and all other files and jobs match 0358.
+The 0358 rollback was hash-verified.
+
+0363 has not been booted. The first coordinated slot checks actual
+stock daemon launch and Bluetooth power-on before AirPods Max are
+brought into pairing mode. No phone access was used during this work.
+
 ## 0362 River stock SMD close acknowledgment (2026-11-20)
 
 Motorola's official XT1962-1 River release
