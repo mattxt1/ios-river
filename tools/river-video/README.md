@@ -50,3 +50,12 @@ those modes. Native Safari reproduction can restart the media daemon.
 The software path is scoped to this test fixture. Native Safari MP4 playback
 and system-wide VideoToolbox compatibility remain open. The test does not
 modify the boot image, firmware, audio coordinator or display code.
+
+The optional `libriver-video-cv-trace.dylib` traces at most 64 public
+CoreVideo allocation calls. Apply it only to the standalone decoder
+process by setting `DYLD_INSERT_LIBRARIES` for that invocation. It
+forwards all calls and reports status, dimensions, format, plane count
+and IOSurface presence on stderr. A host smoke test observed success
+and failure statuses without changing the returned values. Calls that
+bypass these public bindings will be absent from the trace. If no
+allocation lines appear, record that result as inconclusive.

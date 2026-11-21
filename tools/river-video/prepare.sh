@@ -38,3 +38,9 @@ for name in decode pixel; do
     codesign -s - -f "$output/river-video-$name"
     codesign --verify --strict "$output/river-video-$name"
 done
+
+xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=16.0 -O2 \
+    -Wall -Wextra -Werror -dynamiclib -framework CoreVideo -framework IOSurface \
+    "$here/../../phone-tools/river-video-cv-trace.c" -o "$output/libriver-video-cv-trace.dylib"
+codesign -s - -f "$output/libriver-video-cv-trace.dylib"
+codesign --verify --strict "$output/libriver-video-cv-trace.dylib"
