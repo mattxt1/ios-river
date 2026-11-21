@@ -246,3 +246,11 @@ from launch for a separate WebKit DOM beacon. Record frontmost status, close
 the diagnostic browser, stop the owned server, remove staged files, recheck
 baseline services and release. A failure or timeout is a diagnostic result,
 not a media decode failure. This diagnostic never starts video playback.
+
+The authorized0366 diagnostic subsequently passed exact native page fetch and
+recorded a late Safari page request/DOM beacon, about21.3/22.6seconds after the
+host launch-log creation. The20-second observation timed out, while final logs
+showed successful Safari execution during health/cleanup. Preserve both facts.
+For a future playback test, wait for a positive DOM gate within its separately
+authorized startup budget before counting a playback attempt or starting the
+short motion-capture interval. No video was served in the0366 diagnostic.

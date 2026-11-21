@@ -5,6 +5,38 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0366 exact HTTP and late Safari DOM execution verified (2026-11-21)
+
+The coordinator assigned a single SSH-only diagnostic slot after Bluetooth
+released0366. Exact image SHAe3251ebfc9a2dd4b82784294fcb74347c3a3da9b5b50ff6ca8ca72a2a419a39c,
+running607-byte boot arguments and installed launchd/native-helper fingerprints
+matched the0366 manifest. Unlocked Home and baseline health passed. No reboot,
+playback or human step occurred.
+
+The native HTTP helper fetched the nonce diagnostic page successfully: status200,
+555bytes, SHAe54e5297adf2f3a5c0fb0798096af4d19b66014a3cc31228f80b390f0c0cab0e,
+exact_page1. One Safari launch was accepted. Its20-second observation window
+expired without a beacon. Final logs captured a subsequent Safari WebKit page
+request and DOM-ready beacon during the bounded health/cleanup interval.
+Approximate host launch-log-relative timings were21.252seconds for page request
+and22.589seconds for DOM beacon. These derive from log birthtime and host server
+timestamps, not an instrumented Safari launch clock. Frontmost was unlocked
+com.apple.mobilesafari.
+
+Thus phone HTTP reachability and Safari HTML/JavaScript execution are independently
+verified on0366. The20-second criterion timed out and must remain recorded as
+such. The late positive must also be preserved; no second launch occurred.
+No video endpoint or video element was served, so this establishes no playback
+coverage. The earlier0367 black capture remains inconclusive, not a demonstrated
+HTTP failure. A future separately authorized0367 playback test should require a
+positive page/DOM gate before starting its short motion capture.
+
+Owned server stopped, all three staged tools removed and verified absent,
+no Safari/test processes remained, SpringBoard26/mediaserverd28 unchanged,
+audio enabled/worker1/blocked0/error0 and Wi-Fi associated. Reservation released.
+Private evidence: work/reachability-0366-20261121T071853867512Z. The coordinator
+received both the deadline result and corrected final-log interpretation.
+
 ## Offline HTTP and Safari first-launch discriminator prepared (2026-11-21)
 
 A signed arm64 POSIX HTTP helper now verifies exact served page length/SHA-256
