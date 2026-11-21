@@ -5,6 +5,46 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0361 River Bluetooth SMD close and reopen candidate (2026-11-20)
+
+On 0360 the kernel logged three HCI commands and three completion events
+before local close at 279.767 s. The single reopen 250 ms later returned
+EIO. The kernel logged open result 0 at 280.055 s. With no per-stage
+readback on 0360, those timestamps cannot distinguish an initial
+state/cursor mismatch from an immediate handshake rejection.
+
+Patch 0361 follows the SMD close/reset lifecycle used by Qualcomm's Linux
+driver. After stopping packet processing it closes both local endpoints,
+zeros the host-owned TX head and RX tail, and rings the doorbell. The
+other two cursors and peer state stay under firmware control. Before
+reopening it allows up to 400 ms for the peer's close/opening state and
+cursor alignment. Stale peer OPENED state cannot acknowledge the reopen.
+The opening and opened waits each retain a separate 400 ms budget. Logs
+record both channels' local/peer state and four ring cursors at preflight,
+opening, opened and local release. An unowned or invalid layout fails
+without writing either channel. The change is a protocol-based candidate.
+The precise cause of the 0360 reopen failure is still unverified.
+
+Host ASan/UBSan tests passed delayed peer reset, stale OPENED rejection,
+invalid cursor rejection, opening/opened timeouts and prior command/ACL
+data-path coverage. The 0359 probe and boot asset regressions also passed.
+The native kernel built from `4d621c77c9a4ad7cfb04ca10a77a1e71e0df606c`,
+SHA-256 `49ce1ec71ea71351c717156eeea0dfee806f6987bd4574f5e37a1ae20ca6a378`.
+Temporary 0361 image SHA-256
+`8bee95fa93a354177c4799c0f4f442ae9853bfa785682d751b08692f203d0802`
+(33,071,104 bytes and 607 command-line bytes). The firmware and
+RiverFiles match 0358 byte for byte. 0358 rollback was hash-verified.
+The separately ad-hoc signed 0361 iOS check is SHA-256
+`bc11c47caa5f7dd1d58daf01235c0518a30178a3513d8764515dee5491f15ae9`.
+The check emits results as they arrive and requires the controller
+version to match across its two sessions. The private runner retains
+partial stdout on errors and timeouts.
+
+0361 has not been booted. The video milestone had the device slot during
+this work. The next separately coordinated slot is for one transport
+check with the same 250 ms reopen delay. Native daemon startup,
+discovery, pairing and reconnect with AirPods Max remain pending.
+
 ## 0360 Apple-compatible Bluetooth H4 stream candidate (2026-11-20)
 
 Patch 0360 maps the verified Pronto CMD/ACL packet channels to the
