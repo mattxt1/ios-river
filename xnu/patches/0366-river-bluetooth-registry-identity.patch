@@ -1,0 +1,113 @@
+diff --git a/bsd/dev/river_bt_stream.h b/bsd/dev/river_bt_stream.h
+--- a/bsd/dev/river_bt_stream.h
++++ b/bsd/dev/river_bt_stream.h
+@@ -11,6 +11,7 @@
+ #include "river_bt_h4.h"
+ 
+ extern bool RiverBluetoothPublish(void);
++extern bool RiverBluetoothSetAddress(const uint8_t *address);
+ #define RIVER_BT_NATIVE_HELPER "/usr/local/bin/river-bluetooth-native"
+ 
+ static int river_bt_native_ready;
+@@ -42,6 +43,7 @@
+  unsigned sent[2];
+  unsigned rejected_vendor;
+  uint8_t identity_tests;
++ uint8_t address[6];
+  uint8_t command_credit;
+  unsigned received[2];
+ } river_bt;
+@@ -326,7 +328,16 @@
+ {
+  lck_mtx_lock(&river_bt_lock);
+  if (context == &river_bt && river_bt.unit == unit) {
++  bool publish_address = river_bt.opened && river_bt.bootstrap_owner && river_bt.identity_tests == 3;
+   river_bt_close_channels();
++  if (publish_address) {
++   if (RiverBluetoothSetAddress(river_bt.address)) {
++    os_atomic_store(&river_bt_native_ready, 1, release);
++    printf("RIVER BT: verified controller address published after channel release\n");
++   } else {
++    printf("RIVER BT: failed to publish verified controller address\n");
++   }
++  }
+   river_bt.unit = 0;
+   river_bt.tx.head = river_bt.tx.count = 0;
+  }
+@@ -419,10 +430,13 @@
+    bits_set |= packet[i];
+    bits_common &= packet[i];
+   }
+-  if (bits_set && bits_common != 255) river_bt.identity_tests |= 2;
+- }
+- if (river_bt.identity_tests == 3)
+-  os_atomic_store(&river_bt_native_ready, 1, release);
++  if (bits_set && bits_common != 255) {
++   /* HCI is little-endian. The I/O Registry property is in display order. */
++   for (unsigned i = 0; i < sizeof(river_bt.address); i++)
++    river_bt.address[i] = packet[12 - i];
++   river_bt.identity_tests |= 2;
++  }
++ }
+ }
+ 
+ static bool
+@@ -492,10 +506,10 @@
+  if (river_h4_length(packet, payload + 1, true) != (int)(payload + 1)) return false;
+  /* No data are consumed on a full socket. The peer retains its flow control.
+   * The control API releases the socket lock before calling our callbacks. */
+- if (!index) river_bt_observe_event(packet, payload);
+  int error = ctl_enqueuedata(river_bt.control, river_bt.unit, packet, payload + 1, 0);
+  if (error == ENOBUFS || error == ENOMEM) return true;
+  if (error) return false;
++ if (!index) river_bt_observe_event(packet, payload);
+  __asm__ volatile("dmb sy" ::: "memory");
+  ri_wr(smem, ch.info + 32, (tail + total) & RIVER_BT_FIFO_MASK);
+  ri_wr(smem, ch.info + 28, 1u << 8);
+@@ -569,8 +583,8 @@
+  thread_deallocate(worker);
+  lck_mtx_lock(&river_bt_lock);
+  river_bt.available = true;
+- lck_mtx_unlock(&river_bt_lock);
+  printf("RIVER BT: native POSIX H4 stream registered\n");
+  if (river_bt.native && !RiverBluetoothPublish())
+   printf("RIVER BT: failed to publish the iOS controller service\n");
+-}
++ lck_mtx_unlock(&river_bt_lock);
++}
+diff --git a/iokit/Kernel/arm/RiverWLAN.cpp b/iokit/Kernel/arm/RiverWLAN.cpp
+--- a/iokit/Kernel/arm/RiverWLAN.cpp
++++ b/iokit/Kernel/arm/RiverWLAN.cpp
+@@ -16,6 +16,9 @@
+ extern "C" void RiverWLANStart(const char * interface, const uint8_t * address);
+ extern "C" void MiniIONetworkStackStart(void);
+ extern "C" bool RiverBluetoothPublish(void);
++extern "C" bool RiverBluetoothSetAddress(const uint8_t *address);
++
++static IOService *riverBluetoothService;
+ 
+ class IO80211Controller : public IOService
+ {
+@@ -86,9 +89,21 @@
+   service->release();
+   return false;
+  }
+- if (!publish(service, platform, "bluetooth")) return false;
++ riverBluetoothService = publish(service, platform, "bluetooth");
++ if (!riverBluetoothService) return false;
+  IOLog("RIVER BT: iOS bluetooth controller service published\n");
+  return true;
++}
++
++bool
++RiverBluetoothSetAddress(const uint8_t *address)
++{
++ if (!riverBluetoothService) return false;
++ OSData *data = OSData::withBytes(address, 6);
++ if (!data) return false;
++ bool set = riverBluetoothService->setProperty("local-mac-address", data);
++ data->release();
++ return set;
+ }
+ 
+ void

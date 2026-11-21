@@ -175,6 +175,18 @@ bool RiverBluetoothPublish(void) {
 }
 #include "river_bt_stream.h"
 
+static uint8_t published_address[6];
+static unsigned address_publications;
+static bool fail_address_publication;
+bool RiverBluetoothSetAddress(const uint8_t *address) {
+    assert(!river_bt.opened && !river_bt_native_ready);
+    assert(!ri_rd(smem, cmd) && !ri_rd(smem, acl));
+    address_publications++;
+    if (fail_address_publication) return false;
+    memcpy(published_address, address, sizeof(published_address));
+    return true;
+}
+
 static int send_bytes(uint32_t unit, const uint8_t *data, size_t length) {
     __typeof__(*(mbuf_t)0) m = { .bytes = data, .length = length };
     int result = river_bt_send(river_bt.control, unit, &river_bt, &m, 0);
@@ -359,9 +371,15 @@ int main(void) {
     stage_rx(cmd, cmd_fifo, tail, address, sizeof(address));
     assert(river_bt_transfer_rx(0) && !river_bt_native_ready);
     address[6] = 0x10;
+    address[11] = 0x34;
     tail = ri_rd(smem, cmd + 32);
     stage_rx(cmd, cmd_fifo, tail, address, sizeof(address));
-    assert(river_bt_transfer_rx(0) && river_bt_native_ready);
+    socket_error = ENOBUFS;
+    assert(river_bt_transfer_rx(0) && river_bt.identity_tests == 1);
+    assert(ri_rd(smem, cmd + 32) == tail && !address_publications);
+    socket_error = 0;
+    assert(river_bt_transfer_rx(0) && river_bt.identity_tests == 3);
+    assert(!river_bt_native_ready && !address_publications);
 
     /* The unsupported vendor reply preserves backpressure and never
      * writes the Qualcomm command FIFO. */
@@ -375,6 +393,21 @@ int main(void) {
     const uint8_t unsupported[] = {4, 0x0e, 4, 1, 0x18, 0xfc, 1};
     assert(delivered_count == sizeof(unsupported) && !memcmp(delivered, unsupported, sizeof(unsupported)));
     river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
-    assert(!river_bt.opened && river_bt_native_ready);
+    const uint8_t registry_address[] = {0x34, 0, 0, 0, 0, 0x10};
+    assert(!river_bt.opened && river_bt_native_ready && address_publications == 1);
+    assert(!memcmp(registry_address, published_address, sizeof(registry_address)));
+
+    model_reopen = true;
+    keep_peer_cursors = false;
+    peer_close_pause = 1;
+    assert(river_bt_connect(river_bt.control, &owner, &owner_context) == 0);
+    assert(!river_bt_native_ready);
+    stage_rx(cmd, cmd_fifo, 0, identity, sizeof(identity));
+    assert(river_bt_transfer_rx(0));
+    stage_rx(cmd, cmd_fifo, ri_rd(smem, cmd + 32), address, sizeof(address));
+    assert(river_bt_transfer_rx(0) && river_bt.identity_tests == 3);
+    fail_address_publication = true;
+    river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
+    assert(!river_bt.opened && !river_bt_native_ready && address_publications == 2);
     puts("PASS River H4 ownership, framing, wrapped SMD transfer, backpressure, timeout, reopen and native identity/vendor guards");
 }

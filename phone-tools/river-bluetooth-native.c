@@ -19,12 +19,17 @@ extern pid_t river_xpc_pid(xpc_connection_t connection) __asm__("_xpc_connection
 extern xpc_connection_t river_create_mach_listener(const char *, dispatch_queue_t, uint64_t)
     __asm__("_xpc_connection_create_mach_service");
 
+static io_service_t
+controller_service(void)
+{
+    CFMutableDictionaryRef match = IOServiceNameMatching("bluetooth");
+    return match ? IOServiceGetMatchingService(kIOMainPortDefault, match) : IO_OBJECT_NULL;
+}
+
 static bool
 controller_registered(void)
 {
-    CFMutableDictionaryRef match = IOServiceNameMatching("bluetooth");
-    if (!match) return false;
-    io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, match);
+    io_service_t service = controller_service();
     if (!service) return false;
     CFTypeRef config = IORegistryEntryCreateCFProperty(service, CFSTR("transport-encoding"),
         kCFAllocatorDefault, 0);
@@ -47,18 +52,33 @@ controller_verified(void)
 }
 
 static bool
-read_controller(int fd, char address[18])
+read_controller(int fd, uint8_t address[6])
 {
     uint8_t version[8], bytes[6];
     if (!river_hci_command(fd, 0x1001, version, sizeof(version)) ||
         version[0] != 9 || river_hci_le16(version + 4) != 0x001d ||
         river_hci_le16(version + 6) != 0x07d3 ||
-        !river_hci_command(fd, 0x1009, bytes, sizeof(bytes)) || !controller_verified())
+        !river_hci_command(fd, 0x1009, bytes, sizeof(bytes)))
         return false;
-    /* HCI returns little-endian address bytes. bluetoothd parses normal
-     * colon-delimited order. Never print or persist the controller address. */
-    return snprintf(address, 18, "%02x:%02x:%02x:%02x:%02x:%02x",
-        bytes[5], bytes[4], bytes[3], bytes[2], bytes[1], bytes[0]) == 17;
+    for (size_t i = 0; i < sizeof(bytes); i++)
+        address[i] = bytes[sizeof(bytes) - 1 - i];
+    return true;
+}
+
+static bool
+registry_address_matches(const uint8_t address[6])
+{
+    io_service_t service = controller_service();
+    if (!service) return false;
+    /* Use the stock daemon's named service and IODeviceTree lookup. */
+    CFTypeRef property = IORegistryEntrySearchCFProperty(service, kIODeviceTreePlane,
+        CFSTR("local-mac-address"), kCFAllocatorDefault, kIORegistryIterateRecursively);
+    bool matches = property && CFGetTypeID(property) == CFDataGetTypeID() &&
+        CFDataGetLength((CFDataRef)property) == 6 &&
+        memcmp(CFDataGetBytePtr((CFDataRef)property), address, 6) == 0;
+    if (property) CFRelease(property);
+    IOObjectRelease(service);
+    return matches;
 }
 
 static int
@@ -77,10 +97,9 @@ launch_native(bool preflight_only)
         perror("River Bluetooth controller open");
         return 1;
     }
-    char address[18];
+    uint8_t address[6];
     bool valid = read_controller(fd, address);
-    close(fd);
-    if (!valid) {
+    if (close(fd) != 0 || !valid || !controller_verified()) {
         fputs("River Bluetooth: controller identity check failed\n", stderr);
         return 1;
     }
@@ -88,11 +107,17 @@ launch_native(bool preflight_only)
         puts("River Bluetooth: verified controller identity and closed preflight transport");
         return 0;
     }
-    if (setenv("BT_DEVICE_ADDRESS", address, 1) || setenv("BT_HCI_TRANSPORT", RIVER_BT_TRANSPORT, 1)) {
+    if (!registry_address_matches(address)) {
+        fputs("River Bluetooth: registry address does not match the verified controller\n", stderr);
+        return 1;
+    }
+    /* The installed daemon clears the parsed address in its environment
+     * branch. Let its registry branch initialize the address instead. */
+    if (unsetenv("BT_DEVICE_ADDRESS") || setenv("BT_HCI_TRANSPORT", RIVER_BT_TRANSPORT, 1)) {
         perror("River Bluetooth transport environment");
         return 1;
     }
-    puts("River Bluetooth: verified controller identity; starting stock bluetoothd");
+    puts("River Bluetooth: verified registry identity after channel release; starting stock bluetoothd");
     char *const args[] = {RIVER_BT_DAEMON, NULL};
     execv(RIVER_BT_DAEMON, args);
     perror("River Bluetooth stock daemon exec");

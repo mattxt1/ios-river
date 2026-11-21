@@ -24,6 +24,9 @@ with tempfile.TemporaryDirectory(prefix="river-bt-stream-") as temporary:
     native = repo / "xnu/patches/0363-river-native-bluetooth-service.patch"
     stream_patch, _ = native.read_text().split("diff --git a/iokit/", 1)
     subprocess.run(["patch", "-s", "-p1"], cwd=directory, text=True, input=stream_patch, check=True)
+    registry = repo / "xnu/patches/0366-river-bluetooth-registry-identity.patch"
+    stream_patch, _ = registry.read_text().split("diff --git a/iokit/", 1)
+    subprocess.run(["patch", "-s", "-p1"], cwd=directory, text=True, input=stream_patch, check=True)
     # The fixture supplies the same kernel calls and types with in-memory substitutes.
     stream = headers / "river_bt_stream.h"
     lines = [line for line in stream.read_text().splitlines() if not line.startswith(("#include <sys/", "#include <os/"))]
