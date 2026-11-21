@@ -47,7 +47,7 @@ static void
 report_control(void)
 {
     static const char *const names[] = {
-        "com.apple.uart.bluetooth", "com.apple.uart.bluetooth.sk",
+        "com.apple.uart.bluetooth", "com.apple.uart.sk.bluetooth",
     };
     int fd = socket(PF_SYSTEM, SOCK_DGRAM, RIVER_SYSPROTO_CONTROL);
     if (fd < 0) {
