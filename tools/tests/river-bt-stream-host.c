@@ -61,6 +61,7 @@ static void lck_mtx_lock(int *lock) { assert(!*lock); *lock = 1; }
 static void lck_mtx_unlock(int *lock) { assert(*lock); *lock = 0; }
 
 static unsigned mode = 2, simulated_uid, stalled_channel, wait_count;
+static unsigned peer_close_pause, stall_min_local_state;
 static bool PE_parse_boot_argn(const char *name, void *value, unsigned size) {
     assert(!strcmp(name, "rivbt") && size == sizeof(mode));
     *(uint32_t *)value = mode;
@@ -133,8 +134,21 @@ static void river_bt_state(vm_offset_t base, vm_offset_t bell, uint32_t info, ui
 static void ri_wait(unsigned ms) {
     assert(ms == 5);
     wait_count++;
-    if (stalled_channel != cmd) ri_wr(smem, cmd + 20, ri_rd(smem, cmd));
-    if (stalled_channel != acl) ri_wr(smem, acl + 20, ri_rd(smem, acl));
+    if (peer_close_pause) {
+        if (--peer_close_pause) return;
+        for (unsigned info = cmd; info <= acl; info += acl - cmd) {
+            assert(ri_rd(smem, info) == 0);
+            ri_wr(smem, info + 20, 1);
+            ri_wr(smem, info + 12, 0);
+            ri_wr(smem, info + 36, 0);
+        }
+        return;
+    }
+    for (unsigned info = cmd; info <= acl; info += acl - cmd) {
+        uint32_t local = ri_rd(smem, info);
+        if (stalled_channel != info || local < stall_min_local_state)
+            ri_wr(smem, info + 20, local);
+    }
 }
 #include "river_bt_stream.h"
 
@@ -228,20 +242,55 @@ int main(void) {
     const uint8_t bad_command[] = {3};
     assert(send_bytes(owner.sc_unit, bad_command, 1) == 0 && !river_bt_transfer_tx());
     assert(ri_rd(smem, cmd + 16) == 21);
+    unsigned acl_rx_head = ri_rd(smem, acl + 36);
+    unsigned acl_tx_tail = ri_rd(smem, acl + 12);
     river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
     assert(!ri_rd(smem, cmd) && !ri_rd(smem, acl) && !river_bt.unit);
+    assert(!ri_rd(smem, cmd + 16) && !ri_rd(smem, cmd + 32));
+    assert(!ri_rd(smem, acl + 16) && !ri_rd(smem, acl + 32));
+    assert(ri_rd(smem, cmd + 12) == 21 && ri_rd(smem, cmd + 36) == 11);
+    assert(ri_rd(smem, acl + 12) == acl_tx_tail && ri_rd(smem, acl + 36) == acl_rx_head);
+    assert(ri_rd(smem, cmd + 20) == 2 && ri_rd(smem, acl + 20) == 2);
     assert(send_bytes(owner.sc_unit, tx_acl, sizeof(tx_acl)) == ENOTCONN);
-    assert(river_bt_connect(river_bt.control, &competitor, &competitor_context) == 0 && river_bt.opened);
+
+    /* A fresh owner waits for the peer to realign to the host cursor reset. */
+    peer_close_pause = 4;
+    ri_wr(smem, cmd + 20, 4); /* Peer CLOSING. */
+    wait_count = 0;
+    assert(river_bt_connect(river_bt.control, &competitor, &competitor_context) == 0);
+    assert(river_bt.opened && wait_count == 5);
     river_bt_disconnect(river_bt.control, competitor.sc_unit, competitor_context);
 
-    /* A partial hardware handshake must release both local channel states. */
-    ri_wr(smem, cmd + 20, 0);
-    ri_wr(smem, acl + 20, 0);
+    /* Stale peer OPENED cannot acknowledge a new open. */
     stalled_channel = acl;
     wait_count = 0;
-    assert(river_bt_connect(river_bt.control, &owner, &owner_context) == EIO && wait_count == 80);
-    assert(!ri_rd(smem, cmd) && !ri_rd(smem, acl) && !river_bt.opened);
+    doorbell = 0;
+    assert(river_bt_connect(river_bt.control, &owner, &owner_context) == EIO);
+    assert(wait_count == 80 && !doorbell && !river_bt.opened);
     river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
-    assert(!river_bt.unit);
+
+    /* Corrupted cursor fails without touching either local endpoint. */
+    ri_wr(smem, acl + 20, 0);
+    ri_wr(smem, acl + 36, RIVER_BT_FIFO_HALF);
+    wait_count = 0;
+    assert(river_bt_connect(river_bt.control, &owner, &owner_context) == EIO);
+    assert(!wait_count && !doorbell && !ri_rd(smem, cmd) && !ri_rd(smem, acl));
+    river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
+    ri_wr(smem, acl + 36, 0);
+
+    /* Failure in either handshake phase resets only host-owned state. */
+    for (unsigned phase = 1; phase <= 2; phase++) {
+        ri_wr(smem, cmd + 20, 0);
+        ri_wr(smem, acl + 20, 0);
+        stall_min_local_state = phase;
+        wait_count = 0;
+        assert(river_bt_connect(river_bt.control, &owner, &owner_context) == EIO);
+        assert(wait_count == 79 + phase && !river_bt.opened);
+        assert(!ri_rd(smem, cmd) && !ri_rd(smem, acl));
+        assert(!ri_rd(smem, cmd + 16) && !ri_rd(smem, cmd + 32));
+        assert(!ri_rd(smem, acl + 16) && !ri_rd(smem, acl + 32));
+        river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
+        assert(!river_bt.unit);
+    }
     puts("PASS River H4 ownership, framing, wrapped SMD transfer, backpressure, timeout and reopen");
 }
