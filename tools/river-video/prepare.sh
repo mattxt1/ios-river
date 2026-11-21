@@ -25,10 +25,10 @@ ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 \
 ffmpeg -hide_banner -loglevel error -i "$output/clip.mp4" -map 0:v:0 -c copy \
     -bsf:v h264_mp4toannexb -an -f h264 "$output/clip.h264"
 
-for name in decode pixel; do
+for name in decode pixel elementary; do
     frameworks="-framework Foundation -framework CoreVideo"
     case "$name" in
-        decode) frameworks="$frameworks -framework AVFoundation -framework CoreMedia -framework VideoToolbox" ;;
+        decode|elementary) frameworks="$frameworks -framework AVFoundation -framework CoreMedia -framework VideoToolbox" ;;
         pixel) frameworks="$frameworks -framework IOSurface" ;;
     esac
     # The framework list above consists only of fixed arguments.
@@ -44,3 +44,5 @@ xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=16.0 -O2 \
     "$here/../../phone-tools/river-video-cv-trace.c" -o "$output/libriver-video-cv-trace.dylib"
 codesign -s - -f "$output/libriver-video-cv-trace.dylib"
 codesign --verify --strict "$output/libriver-video-cv-trace.dylib"
+
+python3 "$here/extract-fixture.py" "$output/clip.mp4" "$output/clip.h264pack"

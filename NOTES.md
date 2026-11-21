@@ -5,6 +5,31 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Elementary H.264 probe with separate phase budgets (2026-11-21)
+
+The changed probe uses a pre-extracted 9483-byte packet fixture containing
+original compact-clip SPS, PPS and 24 access units. Its local reader creates
+CoreMedia samples directly and does not invoke AVAssetReader. Explicit logs
+cover reader start/completion, session creation, first decode and completion.
+Setup has a 20-second window with a 22-second hard exit. Successful session
+creation starts a fresh 10-second decode window with a 12-second hard exit.
+The combined hard bound is 34 seconds; use a 40-second host cap.
+
+Host decoding produced all 24 distinct BGRA frames with zero errors. The
+first pixel hash matched the MP4 reader path, 2f282f3d8152fed0. Final compact setup took
+0.130 seconds; first/full decode took 0.019/0.066 seconds. The original
+96-frame fixture also decoded fully and matched its MP4-path sampled hashes. Invalid/truncated
+fixture headers and payloads, excessive sample counts and trailing bytes
+were rejected before decoding. Independent deadline tests exercise delayed
+setup, a fresh decode window and blocked output. iOS warnings-as-errors
+build and ad-hoc signature verification passed. Signed probe SHA-256
+af12393ff37ba8ee48f74de1f899a1b54f88624fb7175add2495188954ca462d.
+Packet fixture SHA-256
+edc97bc586d736383f98d62651660775af2552955f22e9190b68ecaf88f15be5.
+No phone operation during preparation. River test needs explicit coordinator
+slot authorization. This changed test can locate a setup failure or measure
+first-frame decoding with a full decode budget.
+
 ## Three-point native video sample on 0362 (2026-11-21)
 
 One authorized run independently captured the fresh 0362 local_fstate kernel

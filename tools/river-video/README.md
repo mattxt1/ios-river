@@ -85,3 +85,24 @@ run state supports a wait diagnosis. These observations alone cannot prove
 forward progress through the bitstream or an infinite loop. The hard process
 exit remains twelve seconds. The host test exercises both a busy loop and a
 waiting thread and checks that the reported CPU times distinguish them.
+
+The elementary probe reads a pre-extracted fixture directly, without creating
+an AVAssetReader. extract-fixture.py copies the compressed SPS, PPS and
+access units from the MP4 into a small local packet file. It preserves NAL
+bytes and writes the fixed 24 fps timing used by these fixtures. prepare.sh
+also builds the signed river-video-elementary tool and clip.h264pack.
+Run river-video-elementary FILE.h264pack. Reader completion, session-create
+start/return, first-decode start/return and final decode timing are logged.
+Setup has a 20-second diagnostic budget and 22-second hard exit. Session
+creation success starts a separate 10-second decode budget and 12-second
+hard exit. The maximum combined hard-exit budget is 34 seconds. Use a
+40-second host cap so the probe can emit its own evidence before cleanup.
+The own-task sampler remains bounded as described above.
+
+Host compact-fixture verification produced 24 distinct BGRA outputs. The
+first hash matched the AVAssetReader path, 2f282f3d8152fed0. The final compact run took about
+0.130 seconds for setup, 0.019 seconds for first decode and 0.066 seconds for
+full decoding. The original 96-frame clip also decoded fully with matching
+sampled pixel hashes on the Mac. These times describe that host run. test-phases.py
+checks independent setup/decode deadlines and blocked-output termination.
+River behavior awaits an explicitly coordinated test slot.
