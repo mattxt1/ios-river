@@ -287,6 +287,20 @@ Removed 52.2 MiB of compiler intermediates from the withdrawn first
 fit build. The kernel, symbols, inputs, manifests, logs and boot images
 were preserved. Newer build trees remain available as seeds.
 
+### 0367 early wallpaper diagnostic packaged offline
+
+Verified 0367 is the base and return image. The separate 33,126,400-byte
+diagnostic has SHA-256
+`7e6ac9b9554972f566a96c80e7cd7de2be582b72e9cda526a7106604dc011c77`.
+Only the arming flag, launchd job and signed reader changed. Independent
+comparison verified the unchanged shim, kernel, firmware, unrelated
+RiverFiles and device tree except the necessary RiverFiles size field.
+The original video guard and both launchd plist lint checks passed.
+Scratch peaked at 15,060,992 allocated file bytes. The retained image
+and extracted plists account for the larger 34,717,696-byte peak.
+No device access. The hardware launch and the return are separate
+coordinator decisions.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup

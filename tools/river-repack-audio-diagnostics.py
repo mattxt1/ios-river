@@ -20,6 +20,7 @@ import tempfile
 import adt
 import mkpayload
 from river_camera_service import validate_capture_removal
+from river_wallpaper_boot import BOOT_FLAG, HELPER as WALLPAPER_HELPER, with_wallpaper_boot
 
 WIFI_AUTOJOIN_PATH = b'/usr/local/bin/river-wifi-autojoin'
 ADSP_HELPER_PATH = b'/usr/local/bin/river-adsp-status'
@@ -118,7 +119,7 @@ def with_audio_boot(launchd):
 
 def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, network_state=None,
                    ipconfig=None, wifi_check=None, launchd=None, ui_library=None, wifi_autojoin=None,
-                   haptic_settings=None, audio_boot=None):
+                   haptic_settings=None, audio_boot=None, wallpaper_boot=None):
     require(blob[:8] == b'RIVFILES', 'Invalid RiverFiles magic')
     count, = struct.unpack_from('<I', blob, 8)
     require(count <= 64 and 12 + count * 128 <= len(blob), 'Invalid file table')
@@ -149,6 +150,8 @@ def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, ne
                 data = with_wifi_autojoin(data)
             if audio_boot is not None:
                 data = with_audio_boot(data)
+            if wallpaper_boot is not None:
+                data = with_wallpaper_boot(data)
         if name.split(b'\0')[0] == b'/usr/local/bin/river-codec-clock':
             found += 1
             data = replacement
@@ -181,8 +184,13 @@ def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, ne
     require(ui_found <= 1, 'Duplicate UI library')
     if ui_library is not None and not ui_found:
         entries.append((b'/usr/local/lib/libcgprobe.dylib', 0o755, ui_library, 0))
-    if launchd is not None or wifi_autojoin is not None or audio_boot is not None:
+    if any(value is not None for value in (launchd, wifi_autojoin, audio_boot, wallpaper_boot)):
         require(launchd_found == 1, 'Expected exactly one existing launchd configuration')
+    if wallpaper_boot is not None:
+        target = WALLPAPER_HELPER.encode()
+        require(not any(name.split(b'\0')[0] == target for name, _, _, _ in entries),
+                'Wallpaper boot helper is already present')
+        entries.append((target, 0o755, wallpaper_boot, 0))
     if wifi_autojoin is not None:
         require(not any(name.split(b'\0')[0] == WIFI_AUTOJOIN_PATH for name, _, _, _ in entries),
                 'Wi-Fi auto-join helper is already present')
@@ -248,6 +256,8 @@ def main():
     ap.add_argument('--haptic-settings-library', type=Path,
                     help='Add the arm64 Preferences-only haptics compatibility library')
     ap.add_argument('--wifi-autojoin-helper', type=Path, help='Install the opt-in saved-network startup service')
+    ap.add_argument('--wallpaper-boot-helper', type=Path, help='Arm a one-shot diagnostic wallpaper capture at launchd startup')
+    ap.add_argument('--wallpaper-boot-helper-sha256', help='Required exact fingerprint for the signed wallpaper boot helper')
     ap.add_argument('--wifi-monitor-helper', type=Path, help='Optional bounded read-only Wi-Fi monitor diagnostics')
     ap.add_argument('--msgbuf-bytes', type=int, choices=(131072, 262144, 1048576),
                     help='Optional bounded kernel log buffer for temporary diagnostics')
@@ -272,6 +282,19 @@ def main():
         require(size <= vs and off + size <= len(prior), 'Invalid payload segment')
     cmdline = prior[0x48:0x2a8].split(b'\0')[0]
     require(len(cmdline) < 608 and b'rd=emmc0s64' in cmdline, 'Unexpected command line')
+    require(bool(args.wallpaper_boot_helper) == bool(args.wallpaper_boot_helper_sha256),
+            'Provide both wallpaper helper and its expected hash')
+    wallpaper_boot = None
+    if args.wallpaper_boot_helper:
+        wallpaper_boot = args.wallpaper_boot_helper.read_bytes()
+        require(wallpaper_boot[:16] == bytes.fromhex('cffaedfe0c0000010000000002000000'),
+                'Expected arm64 Mach-O wallpaper executable')
+        require(digest(wallpaper_boot) == args.wallpaper_boot_helper_sha256.lower(), 'Wallpaper helper hash mismatch')
+        flags = cmdline.split()
+        require(flags.count(b'riverfilessys=1') == 1 and not any(token.startswith(b'rwt=') for token in flags),
+                'Wallpaper boot requires RiverFiles launchd support and an unused rwt argument')
+        cmdline += b' ' + BOOT_FLAG
+        require(len(cmdline) < 608, 'Wallpaper boot argument exceeds fixed field')
     if args.native_feedback:
         require(args.ui_library is not None, 'Native feedback requires the combined UI/bridge library')
         cmdline = select_native_feedback(cmdline)
@@ -359,7 +382,7 @@ def main():
                 struct.unpack_from('<I', haptic_settings, 12)[0] == 6, 'Expected arm64 haptic Settings dylib')
     blobs['RiverFiles'] = replace_helper(prior_files, replacement, adsp_helper, wifi_helper,
                                        net_helper, network_state, ipconfig, wifi_check, launchd,
-                                       ui_library, wifi_autojoin, haptic_settings, audio_boot)
+                                       ui_library, wifi_autojoin, haptic_settings, audio_boot, wallpaper_boot)
     # Compare the actual containers: every unrelated file and metadata survives.
     def files(blob):
         result = {}
@@ -371,7 +394,7 @@ def main():
         return result
     before, after = files(prior_files), files(blobs['RiverFiles'])
     changed = {b'/usr/local/bin/river-codec-clock': replacement}
-    if launchd is not None or wifi_autojoin is not None or audio_boot is not None:
+    if any(value is not None for value in (launchd, wifi_autojoin, audio_boot, wallpaper_boot)):
         updated_jobs = launchd if launchd is not None else before[LAUNCHD_PATH][2]
         if wifi_autojoin is not None:
             updated_jobs = with_wifi_autojoin(updated_jobs)
@@ -382,6 +405,11 @@ def main():
             changed.update(audio_boot)
             require(all(after[path][:2] == (0o644, 0) for path in audio_boot),
                     'Unexpected audio firmware permissions')
+        if wallpaper_boot is not None:
+            updated_jobs = with_wallpaper_boot(updated_jobs)
+            target = WALLPAPER_HELPER.encode()
+            changed[target] = wallpaper_boot
+            require(after[target][:2] == (0o755, 0), 'Unexpected wallpaper helper metadata')
         changed[LAUNCHD_PATH] = updated_jobs
     if ui_library is not None:
         changed[b'/usr/local/lib/libcgprobe.dylib'] = ui_library
@@ -455,7 +483,8 @@ def main():
         manifest['ui_library_path'] = '/usr/local/lib/libcgprobe.dylib'
     if launchd is not None:
         manifest['camera_launchd_sha256'] = digest(launchd)
-        manifest['only_capture_source_advertisement_changed'] = wifi_autojoin is None and audio_boot is None
+        manifest['only_capture_source_advertisement_changed'] = all(
+            value is None for value in (wifi_autojoin, audio_boot, wallpaper_boot))
     if wifi_autojoin is not None:
         manifest['wifi_autojoin_helper_sha256'] = digest(wifi_autojoin)
         manifest['wifi_autojoin_launchd_sha256'] = digest(after[LAUNCHD_PATH][2])
@@ -477,6 +506,10 @@ def main():
         manifest['net_helper_sha256'] = digest(net_helper)
     if args.msgbuf_bytes is not None:
         manifest['msgbuf_bytes'] = args.msgbuf_bytes
+    if wallpaper_boot is not None:
+        manifest['wallpaper_boot_helper_sha256'] = digest(wallpaper_boot)
+        manifest['wallpaper_boot_launchd_sha256'] = digest(after[LAUNCHD_PATH][2])
+        manifest['wallpaper_boot_restore_launchd_sha256'] = digest(before[LAUNCHD_PATH][2])
     print(json.dumps(manifest, indent=2))
 
 
