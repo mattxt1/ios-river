@@ -131,6 +131,30 @@ from settled Home to wallpaper was 229.862 s and 189.762 s,
 respectively. The measured wallpaper gain is after Home appears,
 with the original interaction and single-pair limits.
 
+### Wrapped memory audit and holder capture
+
+0358 surface wrapping uses a task-backed virtual memory descriptor and
+an I/O page list. A vnode-backed entry can carry VM object activity
+until the list drains. GPU BO_IMPORT adds a prepare reference and
+retains the surface across its fence lifetime. Surface destruction
+completes the original wrap. Import failure cleanup and successful BO
+release pair their prepare and complete. The fit loop uses already
+prepared pages and fixed buffers. Ordinary pager work can hold either
+counter, so the saved wait chain alone cannot select a renderer fix.
+The saved four PID stackshots have no second thread sharing the
+display thread's nonzero wait event.
+
+The next slot can run a single bounded three-cycle Spotlight capture
+on the current image using the new `--stall-system-stackshot` mode and
+the local signed `river-ui-replay-stall-system` helper. The system
+sample is attempted once, before the original PID capture, on a
+zero-attempt gesture. No new gesture is sent after failure. System
+capture output is capped at 4 MiB, with a 16-second host deadline.
+Six host regression tests passed and the helper was signed. This can
+expose an active pager, IOKit or storage actor. An idle wired reference
+may remain unattributed. There was no new kernel/image build, device
+operation, or device reservation.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup

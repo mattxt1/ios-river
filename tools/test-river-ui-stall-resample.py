@@ -62,6 +62,32 @@ class StallResample(unittest.TestCase):
                                    stable_pids={"SpringBoard": "169", "backboardd": "61"},
                                    captured={"SpringBoard": True, "backboardd": True})
 
+    def test_system_sample_is_first_and_runs_once(self):
+        river = self.river()
+        self.assertTrue(river.diagnose(system_stall=True))
+        self.assertEqual(river.read.call_args_list[0].args,
+                         ("stall-system.kcdata", [river.helper, "stackshot", "system"]))
+        self.assertEqual(sum(call.args[0] == "stall-system.kcdata"
+                             for call in river.read.call_args_list), 1)
+        self.assertFalse(any(call.args[0].startswith("resample-")
+                             for call in river.read.call_args_list))
+        river.mark.assert_any_call("stall-system-end", captured=True)
+
+    def test_rejected_system_sample_preserves_targeted_diagnostics(self):
+        river = self.river()
+        normal = river.read.side_effect
+
+        def read(name, argv, timeout):
+            if name == "stall-system.kcdata":
+                raise RuntimeError("capture denied")
+            return normal(name, argv, timeout)
+
+        river.read.side_effect = read
+        self.assertTrue(river.diagnose(system_stall=True))
+        river.mark.assert_any_call("stall-system-end", captured=False)
+        river.read.assert_any_call("failure-backboardd-61.kcdata",
+                                   [river.helper, "stackshot", "61"], timeout=16)
+
     def test_restarted_process_is_not_compared_to_the_original(self):
         river = self.river(latest=RESTARTED)
         self.assertTrue(river.diagnose(resample_stall=True))

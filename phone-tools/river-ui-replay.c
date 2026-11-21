@@ -163,7 +163,9 @@ static int stackshot(int pid)
 {
     int (*capture)(StackshotConfig *) = dlsym(RTLD_DEFAULT, "stackshot_capture_with_config");
     if (!capture) return 1;
-    StackshotConfig config = {.pid = pid, .flags = 0x1010002}; // KCData, wait and load info.
+    // System captures omit per-image load and I/O statistics.
+    uint64_t flags = pid == -1 ? 0x1810000 : 0x1010002;
+    StackshotConfig config = {.pid = pid, .flags = flags};
     int error = capture(&config);
     if (error || !config.buffer || !config.size || config.size > 4 * 1024 * 1024) {
         fprintf(stderr, "Stackshot PID %d failed (%d, %u bytes)\n", pid, error, config.size);
@@ -196,9 +198,11 @@ int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "viewport")) return viewport();
     double value[5];
-    if (argc == 3 && !strcmp(argv[1], "stackshot") &&
-        number(argv[2], 1, INT32_MAX, &value[0]) && trunc(value[0]) == value[0])
-        return stackshot((int)value[0]);
+    if (argc == 3 && !strcmp(argv[1], "stackshot")) {
+        if (!strcmp(argv[2], "system")) return stackshot(-1);
+        if (number(argv[2], 1, INT32_MAX, &value[0]) && trunc(value[0]) == value[0])
+            return stackshot((int)value[0]);
+    }
     if (argc == 3 && !strcmp(argv[1], "screen") &&
         number(argv[2], 1, UINT32_MAX, &value[0]) && trunc(value[0]) == value[0])
         return screen((uint32_t)value[0]);
@@ -209,6 +213,6 @@ int main(int argc, char **argv)
         if (number(argv[6], 32, 1200, &value[4]))
             return gesture(value[0], value[1], value[2], value[3], (unsigned)value[4], argc == 8);
     }
-    fprintf(stderr, "usage: river-ui-replay viewport | screen SURFACE_ID | stackshot PID | gesture X Y X2 Y2 MS [edge]\n");
+    fprintf(stderr, "usage: river-ui-replay viewport | screen SURFACE_ID | stackshot PID|system | gesture X Y X2 Y2 MS [edge]\n");
     return 2;
 }

@@ -198,7 +198,7 @@ class River:
         print(f"{name}: {state} (surface {layer['surface']}, {len(records)} present attempts)", flush=True)
         return state
 
-    def diagnose(self, *, resample_stall=False):
+    def diagnose(self, *, resample_stall=False, system_stall=False):
         self.mark("diagnostics-start")
 
         def capture(name, command, timeout):
@@ -207,6 +207,11 @@ class River:
             except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:
                 print(f"{name}: {e}", flush=True)
                 return b""
+
+        if system_stall and self.helper:
+            self.mark("stall-system-start")
+            saved = capture("stall-system.kcdata", [self.helper, "stackshot", "system"], 16)
+            self.mark("stall-system-end", captured=bool(saved))
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             kernel = pool.submit(capture, "failure-kernel.txt", [BIN + "river-kmsg"], 30)
@@ -320,8 +325,11 @@ def main():
     parser.add_argument("--home-reference", type=Path)
     parser.add_argument("--spotlight-reference", type=Path)
     parser.add_argument("--confirmed-home", action="store_true", help="Use a just-confirmed physical Home if idle produces no new frame")
-    parser.add_argument("--stall-resample", action="store_true",
-                        help="Collect a second compositor stackshot pair if a gesture produces no attempts")
+    stall = parser.add_mutually_exclusive_group()
+    stall.add_argument("--stall-resample", action="store_true",
+                       help="Collect a second compositor stackshot pair if a gesture produces no attempts")
+    stall.add_argument("--stall-system-stackshot", action="store_true",
+                       help="Collect one system stackshot before other diagnostics on a zero-attempt gesture")
     parser.add_argument("--edge-checks", action="store_true", help="Append left and right fit-mode Spotlight transitions")
     parser.add_argument("--start-spotlight", action="store_true", help="Dismiss a verified Spotlight baseline before replay")
     parser.add_argument("--output", type=Path, required=True)
@@ -342,8 +350,8 @@ def main():
         parser.error("supply both reference frames together")
     if args.mode in ("spotlight", "gesture") and not args.home_reference:
         parser.error("screen checks require both reference frames")
-    if args.stall_resample and args.mode not in ("spotlight", "gesture"):
-        parser.error("--stall-resample requires spotlight or gesture mode")
+    if (args.stall_resample or args.stall_system_stackshot) and args.mode not in ("spotlight", "gesture"):
+        parser.error("stall stackshot options require spotlight or gesture mode")
     if args.edge_checks and (args.mode != "spotlight" or args.viewport != "fit"):
         parser.error("--edge-checks requires spotlight mode with --viewport fit")
     if args.mode == "gesture" and (not args.points or not args.expect):
@@ -369,7 +377,9 @@ def main():
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
         river.mark("failure", error=str(e))
         print(f"Replay stopped: {e}", flush=True)
-        river.diagnose(resample_stall=args.stall_resample and isinstance(e, GestureNoPresentation))
+        stalled = isinstance(e, GestureNoPresentation)
+        river.diagnose(resample_stall=stalled and args.stall_resample,
+                       system_stall=stalled and args.stall_system_stackshot)
         raise SystemExit(1) from e
 
 

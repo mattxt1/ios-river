@@ -143,6 +143,19 @@ sleep in `vm_object_paging_wait`, whose condition combines in-progress
 paging and activity. A repeated capture can show whether the same wait
 chain is present later. It cannot identify the owner of either counter.
 
+For the next controlled holder capture on the currently running boot,
+use `--stall-system-stackshot` instead of `--stall-resample`. This takes
+one system-wide KCData sample on the same zero-attempt gesture trigger,
+before the usual targeted capture. Build and sign the updated helper;
+the original helper only supports PID-scoped stackshots. The new helper
+caps stackshot output at 4 MiB and the host allows 16 seconds for the
+system sample. If it fails, the original diagnostics still run. Check
+the display thread's wait event and owner links across all captured
+tasks and symbolize contemporaneous pager, memdesc and River storage
+paths. A shared wait event establishes a shared wait, not a reference
+holder. The capture may leave a dormant long-lived I/O wire
+unattributed. This experiment requires no new boot image.
+
 ## Matched measurements in fit mode
 
 Start with one measured 0358 baseline boot and one measured candidate boot.
