@@ -1,0 +1,168 @@
+diff --git a/iokit/Kernel/arm/SweetFramebuffer.cpp b/iokit/Kernel/arm/SweetFramebuffer.cpp
+index aaafd74..e13c84f 100644
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -73,10 +73,14 @@ static AppleCLCD *sweet_cons_fb;
+  * (and cleans) only rows that differ from the buffer's previous content.
+  */
+ #include "river_fb_composition_trace.h"
++#include "river_wallpaper_scanout.h"
+ static IOLock *river_trace_lock;
+ static bool river_trace_enabled;
+ static uint64_t river_trace_started_ns;
+ static struct river_fb_trace_ring river_trace;
++static bool river_wallpaper_trace_armed;
++static uint64_t river_wallpaper_next_ns;
++static struct river_wallpaper_scanout_trace river_wallpaper_trace;
+ #define RIVER_FB_ROWS 2270
+ static uint64_t river_flip_hash[2][RIVER_FB_ROWS];
+ static bool river_flip_valid[2];
+@@ -141,6 +145,7 @@ extern "C" vm_offset_t ml_io_map_wcomb(vm_offset_t phys_addr, vm_size_t size);
+ #include <kern/clock.h>
+ #include <sys/proc.h>
+ #if defined(RIVER)
++#include <mach/mach_time.h>
+ #include "river_frame_clock.h"
+ #include "river_display_fit.h"
+ #endif
+@@ -1246,11 +1251,24 @@ AppleCLCD::presentPanelFit(const uint8_t *rec, uint32_t mask)
+ 	auto *source = (const uint8_t *)fPanelStage->getBytesNoCopy();
+ 	flush_dcache64((addr64_t)(uintptr_t)source, (unsigned)fPanelStage->getLength(), FALSE);
+ 	/* The precomputed runs preserve the same pixels as the HID fit transform. */
+-	river_fit_frame(source, backBuffer(), fRowBytes, fPanelRuns, fPanelRunCount);
++	uint8_t *panel = backBuffer();
++	river_fit_frame(source, panel, fRowBytes, fPanelRuns, fPanelRunCount);
+ 	river_flip_valid[fFlipIdx ^ 1] = false;
+ 	fBackClean = false;
+ 	flipBack();
+ 	uint64_t now = mach_absolute_time(), ns;
++	if (__atomic_load_n(&river_wallpaper_trace_armed, __ATOMIC_ACQUIRE)) {
++		uint64_t submit_ns;
++		absolutetime_to_nanoseconds(mach_continuous_time(), &submit_ns);
++		if (submit_ns < RIVER_WALLPAPER_SCANOUT_LIMIT_NS &&
++		    submit_ns >= __atomic_load_n(&river_wallpaper_next_ns, __ATOMIC_RELAXED)) {
++			IOLockLock(river_trace_lock);
++			if (river_wallpaper_scanout_append(&river_wallpaper_trace, panel, fRowBytes, submit_ns))
++				__atomic_store_n(&river_wallpaper_next_ns,
++				    submit_ns + RIVER_WALLPAPER_SCANOUT_PERIOD_NS, __ATOMIC_RELAXED);
++			IOLockUnlock(river_trace_lock);
++		}
++	}
+ 	if (!fPanelFitReport) {
+ 		IOLog("RIVER FIT: RGB scanout 1125x2436 -> 1048x2270 at x=16\n");
+ 		fPanelFitReport = start_time;
+@@ -1812,6 +1830,10 @@ AppleCLCD::riverMdpSetup(void)
+ 			fPanelRunCount = river_fit_build_runs(fPanelRuns);
+ 			setProperty("RiverDisplayFit", true);
+ 			__atomic_store_n(&river_panel_fit_enabled, true, __ATOMIC_RELEASE);
++			int wallpaper_trace = 0;
++			if (river_trace_lock && PE_parse_boot_argn("rws", &wallpaper_trace, sizeof(wallpaper_trace)) &&
++			    wallpaper_trace == 1)
++				__atomic_store_n(&river_wallpaper_trace_armed, true, __ATOMIC_RELEASE);
+ 		} else {
+ 			IOLog("RIVER FIT: staging buffer unavailable; crop retained\n");
+ 		}
+@@ -2006,6 +2028,27 @@ IOMobileFramebufferUserClient::externalMethod(uint32_t selector, IOExternalMetho
+     __unused void *reference)
+ {
+ #if defined(RIVER)
++ if (selector == RIVER_WALLPAPER_SCANOUT_READ) {
++  IOReturn privilege = clientHasPrivilege(fTask, kIOClientPrivilegeAdministrator);
++  if (privilege != kIOReturnSuccess) return privilege;
++  if (!__atomic_load_n(&river_wallpaper_trace_armed, __ATOMIC_ACQUIRE)) return kIOReturnNotReady;
++  if (args->scalarInputCount != 1 || args->scalarInput[0] > RIVER_WALLPAPER_RECORDS ||
++      args->structureInputSize != 0 || args->structureInputDescriptor != NULL ||
++      args->structureOutputDescriptor != NULL || args->structureOutput == NULL ||
++      args->structureOutputSize < sizeof(struct river_wallpaper_scanout_packet)) return kIOReturnBadArgument;
++  uint64_t now_ns;
++  absolutetime_to_nanoseconds(mach_continuous_time(), &now_ns);
++  if (now_ns < RIVER_WALLPAPER_SCANOUT_LIMIT_NS) return kIOReturnBusy;
++  struct river_wallpaper_scanout_packet *packet =
++      (struct river_wallpaper_scanout_packet *)args->structureOutput;
++  bzero(packet, sizeof(*packet));
++  IOLockLock(river_trace_lock);
++  river_wallpaper_scanout_read(&river_wallpaper_trace, (uint32_t)args->scalarInput[0], packet);
++  IOLockUnlock(river_trace_lock);
++  args->scalarOutputCount = 0;
++  args->structureOutputSize = sizeof(*packet);
++  return kIOReturnSuccess;
++ }
+  if (selector == RIVER_FB_TRACE_CONTROL || selector == RIVER_FB_TRACE_READ) {
+   IOReturn privilege = clientHasPrivilege(fTask, kIOClientPrivilegeAdministrator);
+   if (privilege != kIOReturnSuccess) return privilege;
+diff --git a/iokit/Kernel/arm/river_wallpaper_scanout.h b/iokit/Kernel/arm/river_wallpaper_scanout.h
+new file mode 100644
+index 0000000..4e1b696
+--- /dev/null
++++ b/iokit/Kernel/arm/river_wallpaper_scanout.h
+@@ -0,0 +1,70 @@
++#ifndef RIVER_WALLPAPER_SCANOUT_H
++#define RIVER_WALLPAPER_SCANOUT_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#define RIVER_WALLPAPER_SCANOUT_READ 0x52575352u
++#define RIVER_WALLPAPER_SCANOUT_LIMIT_NS 480000000000ULL
++#define RIVER_WALLPAPER_SCANOUT_PERIOD_NS 1000000000ULL
++enum { RIVER_WALLPAPER_POINTS = 16, RIVER_WALLPAPER_RECORDS = 480, RIVER_WALLPAPER_CHUNK = 16 };
++
++/* Four interior points per row. The RGB444 values characterize sparse
++ * content in the submitted fitted buffer. There is no panel latch signal. */
++static const uint16_t river_wallpaper_x[] = {86, 337, 742, 995};
++static const uint16_t river_wallpaper_y[] = {320, 736, 1216, 1700};
++
++struct river_wallpaper_scanout_record {
++	uint64_t submit_continuous_ns;
++	uint16_t rgb444[RIVER_WALLPAPER_POINTS];
++};
++
++struct river_wallpaper_scanout_trace {
++	uint32_t count;
++	struct river_wallpaper_scanout_record samples[RIVER_WALLPAPER_RECORDS];
++};
++
++struct river_wallpaper_scanout_packet {
++	uint32_t version, total, first, count;
++	struct river_wallpaper_scanout_record samples[RIVER_WALLPAPER_CHUNK];
++};
++
++static inline bool
++river_wallpaper_scanout_append(struct river_wallpaper_scanout_trace *trace,
++    const uint8_t *panel, uint32_t stride, uint64_t ns)
++{
++	uint32_t slot = trace->count;
++	if (slot >= RIVER_WALLPAPER_RECORDS || ns >= RIVER_WALLPAPER_SCANOUT_LIMIT_NS ||
++	    (slot && (ns <= trace->samples[slot - 1].submit_continuous_ns ||
++	    ns - trace->samples[slot - 1].submit_continuous_ns < RIVER_WALLPAPER_SCANOUT_PERIOD_NS)))
++		return false;
++
++	struct river_wallpaper_scanout_record *out = &trace->samples[slot];
++	out->submit_continuous_ns = ns;
++	for (uint32_t y = 0; y < 4; y++) {
++		const uint32_t *row = (const uint32_t *)(panel + (uint64_t)river_wallpaper_y[y] * stride);
++		for (uint32_t x = 0; x < 4; x++) {
++			uint32_t pixel = row[river_wallpaper_x[x]];
++			out->rgb444[y * 4 + x] =
++			    ((pixel >> 12) & 0xf00) | ((pixel >> 8) & 0x0f0) | ((pixel >> 4) & 0x00f);
++		}
++	}
++	trace->count = slot + 1;
++	return true;
++}
++
++static inline void
++river_wallpaper_scanout_read(const struct river_wallpaper_scanout_trace *trace,
++    uint32_t first, struct river_wallpaper_scanout_packet *out)
++{
++	out->version = 1;
++	out->total = trace->count;
++	out->first = first;
++	out->count = 0;
++	while (out->count < RIVER_WALLPAPER_CHUNK && first + out->count < trace->count) {
++		out->samples[out->count] = trace->samples[first + out->count];
++		out->count++;
++	}
++}
++
++#endif
