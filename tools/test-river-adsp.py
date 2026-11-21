@@ -138,3 +138,53 @@ try:ns['replace_helper'](container(original+[(adsp,0o755,b'a',0),(adsp,0o755,b'b
 except ValueError:pass
 else:raise AssertionError('duplicate ADSP helper accepted')
 print('PASS: repacker adds/replaces ADSP helper, preserves unrelated entries and rejects duplicates')
+
+# A ready PAS does not imply that the DSP has published the APR audio route.
+helper = (r/'phone-tools/river-adsp-status.c').read_text()
+probe = 'static int wait_for_apr(' + helper.split('static int wait_for_apr(', 1)[1].split('static int audio_boot(', 1)[0]
+program = r'''
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+static unsigned mode, probes, sleeps;
+static int sysctlbyname(const char *name, void *out, void *outlen, void *in, size_t inlen) {
+    assert(!strcmp(name, "debug.river_adsp_probe") && !out && !outlen);
+    assert(inlen == sizeof(int) && *(int *)in == 1);
+    probes++;
+    return 0;
+}
+static unsigned sleep(unsigned seconds) {
+    assert(seconds == 1);
+    sleeps++;
+    return 0;
+}
+static int read_status(const char *name, char *note, size_t capacity) {
+    assert(!strcmp(name, "debug.river_adsp_status"));
+    const char *idle = "layout_valid=1 states=0,1 tx_head_tail=0,0 rx_head_tail=0,0 indices_in_range=1";
+    const char *owner = "private_channel table=13 slot=6 name=apr_audio_svc cid=6 flags=0x201 ";
+    if (mode == 0 && probes == 3) {
+        snprintf(note, capacity, "%s%s\nprivate_transport_snapshot_stable=1", owner, idle);
+    } else if (mode == 1) {
+        snprintf(note, capacity, "%s%s\nprivate_transport_snapshot_stable=0", owner, idle);
+    } else {
+        snprintf(note, capacity, "%sbusy\nprivate_channel other %s\nprivate_transport_snapshot_stable=1", owner, idle);
+    }
+    return 0;
+}
+''' + probe + r'''
+int main(void) {
+    assert(wait_for_apr() == 0 && probes == 3 && sleeps == 2);
+    for (mode = 1; mode <= 2; mode++) {
+        probes = sleeps = 0;
+        assert(wait_for_apr() == 1 && probes == 30 && sleeps == 30);
+    }
+    return 0;
+}
+'''
+with tempfile.TemporaryDirectory() as d:
+    root = Path(d)
+    (root/'wait.c').write_text(program)
+    binary = root/'wait'
+    subprocess.run(['cc', '-O2', '-Wall', '-Wextra', '-Werror', str(root/'wait.c'), '-o', str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)
+print('PASS: waits for late APR publication and rejects unstable snapshots or an idle unrelated channel')
