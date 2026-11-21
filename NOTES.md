@@ -5,6 +5,22 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Local native video probe on 0360 (2026-11-20)
+
+The coordinated SSH-only local BGRA run hash-verified its synthetic MP4,
+probe and allocation trace library. The 0360 native H4 registration marker
+and healthy baseline were retained before staging. The probe reached
+session create=0 and hardwareSupport=0, then produced no callbacks or
+allocation records before the 15-second deadline. Remote BGRA on 0359
+returned 96 parameter errors instead. This narrows the next investigation
+to local decoder startup/progress, but does not identify the cause.
+
+Pre/post kernel captures were saved. Staged files were removed, and a
+separate reserved cleanup check found no remaining rv0360 process. The
+SpringBoard and mediaserverd PIDs remained 26 and 28, audio reported
+enabled=1 worker=1 blocked=0 error=0, and Wi-Fi stayed associated. The
+reservation was released. Further on-device diagnostics need a new slot.
+
 ## Native decode isolation prepared (2026-11-20)
 
 Recovered matching iOS 16 libraries from the local HFS image using read-only
