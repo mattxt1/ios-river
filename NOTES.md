@@ -155,6 +155,18 @@ expose an active pager, IOKit or storage actor. An idle wired reference
 may remain unattributed. There was no new kernel/image build, device
 operation, or device reservation.
 
+### Bounded Spotlight run on existing 0362 (2026-11-21)
+
+With the coordinator's device slot, trusted USB verified the expected
+UI-library hash, fit mode and a fresh Home reference checkpoint. One
+three-cycle replay completed and returned to Home. It recorded 276
+presentation attempts across six transitions. The longest gap between
+attempts was 501.0 ms on the first return to Home. This boot supplied
+trace version 1. No gesture produced zero attempts, so the system
+stackshot was not triggered and the vnode reference holder remains
+unidentified. No retry or reboot was issued. The reservation was
+released. Private evidence is in `work/0362-spotlight-system-usb`.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
