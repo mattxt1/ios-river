@@ -1,0 +1,178 @@
+diff --git a/bsd/dev/river_bt_stream.h b/bsd/dev/river_bt_stream.h
+--- a/bsd/dev/river_bt_stream.h
++++ b/bsd/dev/river_bt_stream.h
+@@ -25,7 +25,7 @@
+  uint32_t unit;
+  bool available;
+  bool opened;
+- bool reopen; /* A prior owner published CLOSED and reset host cursors. */
++ bool reopen; /* A prior owner published CLOSED. */
+  struct termios terminal;
+  struct river_h4_queue tx;
+  uint8_t packet[RIVER_H4_MAX];
+@@ -58,6 +58,7 @@
+  RIVER_BT_CLOSED = 0,
+  RIVER_BT_OPENING = 1,
+  RIVER_BT_OPENED = 2,
++ RIVER_BT_CLOSING = 4,
+  RIVER_BT_RESET_OPENING = 6,
+ };
+ 
+@@ -66,6 +67,7 @@
+ 
+ struct river_bt_channel_status {
+  uint32_t local, remote;
++ uint32_t local_state_flag, remote_state_flag;
+  uint32_t tx_head, tx_tail;
+  uint32_t rx_head, rx_tail;
+ };
+@@ -78,6 +80,8 @@
+  return (struct river_bt_channel_status){
+   .local = ri_rd(smem, info),
+   .remote = ri_rd(smem, info + 20),
++  .local_state_flag = (ri_rd(smem, info + 8) >> 16) & 255,
++  .remote_state_flag = (ri_rd(smem, info + 28) >> 16) & 255,
+   .tx_head = ri_rd(smem, info + 16),
+   .tx_tail = ri_rd(smem, info + 12),
+   .rx_head = ri_rd(smem, info + 36),
+@@ -91,8 +95,9 @@
+  static const char *const names[] = { "CMD", "ACL" };
+  for (unsigned i = 0; i < 2; i++) {
+   struct river_bt_channel_status s = river_bt_channel_status(i);
+-  printf("RIVER BT: stage=%s channel=%s poll=%u local=%u remote=%u tx_head=%u tx_tail=%u rx_head=%u rx_tail=%u\n",
+-      stage, names[i], polls, s.local, s.remote, s.tx_head, s.tx_tail, s.rx_head, s.rx_tail);
++  printf("RIVER BT: stage=%s channel=%s poll=%u local=%u remote=%u local_fstate=%u remote_fstate=%u tx_head=%u tx_tail=%u rx_head=%u rx_tail=%u\n",
++      stage, names[i], polls, s.local, s.remote, s.local_state_flag, s.remote_state_flag,
++      s.tx_head, s.tx_tail, s.rx_head, s.rx_tail);
+  }
+ }
+ 
+@@ -105,12 +110,17 @@
+ }
+ 
+ static bool
++river_bt_peer_closed(uint32_t state)
++{
++ return state == RIVER_BT_CLOSED || state == RIVER_BT_OPENING || state == RIVER_BT_CLOSING;
++}
++
++static bool
+ river_bt_wait_closed(void)
+ {
+- /* A stale peer OPENED state cannot acknowledge a new open. After the
+-  * host cursor reset, give the peer time to reach CLOSED or OPENING and
+-  * align its own FIFO cursors. Never write the peer state or its cursors. */
+- uint32_t max_peer_state = river_bt.reopen ? RIVER_BT_OPENING : RIVER_BT_OPENED;
++ /* Motorola's downstream SMD closing list treats a peer CLOSING after
++  * our CLOSED as the close acknowledgement. The peer can hold its old
++  * cursors until we publish OPENING again. */
+  for (unsigned i = 0; i < RIVER_BT_STATE_POLLS; i++) {
+   struct river_bt_channel_status cmd = river_bt_channel_status(0);
+   struct river_bt_channel_status acl = river_bt_channel_status(1);
+@@ -122,7 +132,12 @@
+    river_bt_snapshot("preflight-invalid", i);
+    return false;
+   }
+-  if (cmd.remote <= max_peer_state && acl.remote <= max_peer_state &&
++  if (river_bt.reopen) {
++   if (river_bt_peer_closed(cmd.remote) && river_bt_peer_closed(acl.remote)) {
++    river_bt_snapshot("reopen-peer-close-ack", i);
++    return true;
++   }
++  } else if (cmd.remote <= RIVER_BT_OPENED && acl.remote <= RIVER_BT_OPENED &&
+       cmd.tx_head == cmd.tx_tail && cmd.rx_head == cmd.rx_tail &&
+       acl.tx_head == acl.tx_tail && acl.rx_head == acl.rx_tail) {
+    river_bt_snapshot("preflight-ready", i);
+@@ -134,24 +149,62 @@
+  return false;
+ }
+ 
+-/* The caller owns both local endpoints and has stopped packet processing.
+- * Like the Qualcomm SMD close path, reset only the TX producer head and
+- * RX consumer tail. The peer may reset its half after seeing CLOSED. */
++/* Match the downstream msm_smd close path. Stop the local endpoints
++ * without resetting ring pointers until the next owned OPENING. */
+ static void
+ river_bt_release_channels(const char *stage)
++{
++ for (unsigned i = 0; i < 2; i++) {
++  river_bt_state(river_bt.smem, river_bt.ipc, river_bt.channel[i].info,
++      RIVER_BT_CLOSED);
++ }
++ river_bt.reopen = true;
++ river_bt_snapshot(stage, 0);
++}
++
++static void
++river_bt_publish_reopen(void)
+ {
+  vm_offset_t smem = river_bt.smem;
+  for (unsigned i = 0; i < 2; i++) {
+   uint32_t info = river_bt.channel[i].info;
+-  ri_wr(smem, info, RIVER_BT_CLOSED);
+-  ri_wr(smem, info + 4, 0); /* Clear modem-control flags. */
+-  ri_wr(smem, info + 8, (1u << 16) | (1u << 24)); /* fSTATE, fBLOCKREADINTR. */
+-  ri_wr(smem, info + 16, 0); /* TX head, owned by host. */
+-  ri_wr(smem, info + 32, 0); /* RX tail, owned by host. */
+- }
+- ri_wr(river_bt.ipc, 0, 1u << 17);
+- river_bt.reopen = true;
+- river_bt_snapshot(stage, 0);
++  /* The downstream closing-list handler consumes the received state
++   * notification. A byte store preserves the other three peer flags. */
++  volatile uint8_t *received_fstate = (volatile uint8_t *)(smem + info + 30);
++  if (*received_fstate) *received_fstate = 0;
++  ri_wr(smem, info + 16, 0); /* Local TX producer head. */
++  ri_wr(smem, info + 32, 0); /* Local RX consumer tail. */
++  river_bt_state(smem, river_bt.ipc, info, RIVER_BT_OPENING);
++ }
++ river_bt_snapshot("reopen-opening-published", 0);
++}
++
++static bool
++river_bt_wait_reopen(void)
++{
++ for (unsigned i = 0; i < RIVER_BT_STATE_POLLS; i++) {
++  struct river_bt_channel_status cmd = river_bt_channel_status(0);
++  struct river_bt_channel_status acl = river_bt_channel_status(1);
++  if (!river_bt_valid_status(cmd) || !river_bt_valid_status(acl) ||
++      (cmd.remote != RIVER_BT_OPENED && !river_bt_peer_closed(cmd.remote)) ||
++      (acl.remote != RIVER_BT_OPENED && !river_bt_peer_closed(acl.remote))) {
++   river_bt_snapshot("reopen-peer-state", i);
++   return false;
++  }
++  /* Peer OPENED acknowledges the new generation. Require both peer
++   * cursors to have reached the reset boundary before delivering packets. */
++  if (cmd.remote == RIVER_BT_OPENED && acl.remote == RIVER_BT_OPENED &&
++      !cmd.tx_tail && !cmd.rx_head && !acl.tx_tail && !acl.rx_head) {
++   river_bt_snapshot("reopen-peer-opened", i);
++   return true;
++  }
++  ri_wait(RIVER_BT_STATE_POLL_MS);
++ }
++ struct river_bt_channel_status cmd = river_bt_channel_status(0);
++ struct river_bt_channel_status acl = river_bt_channel_status(1);
++ river_bt_snapshot(cmd.remote == RIVER_BT_OPENED && acl.remote == RIVER_BT_OPENED ?
++     "reopen-cursors-not-reset" : "reopen-peer-timeout", RIVER_BT_STATE_POLLS);
++ return false;
+ }
+ 
+ static bool
+@@ -184,6 +237,17 @@
+  uint32_t cmd = river_bt.channel[0].info, acl = river_bt.channel[1].info;
+  river_bt_snapshot(river_bt.reopen ? "reopen-enter" : "open-enter", 0);
+  if (!river_bt_wait_closed()) return false;
++ if (river_bt.reopen) {
++  river_bt_publish_reopen();
++  if (!river_bt_wait_reopen()) {
++   river_bt_release_channels("reopen-failure-local-release");
++   return false;
++  }
++  river_bt_state(smem, ipc, cmd, RIVER_BT_OPENED);
++  river_bt_state(smem, ipc, acl, RIVER_BT_OPENED);
++  river_bt_snapshot("reopen-opened", 0);
++  return true;
++ }
+  for (uint32_t state = RIVER_BT_OPENING; state <= RIVER_BT_OPENED; state++) {
+   river_bt_state(smem, ipc, cmd, state);
+   river_bt_state(smem, ipc, acl, state);
