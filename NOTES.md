@@ -5,7 +5,7 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
-## 0366 Native Bluetooth registry identity candidate (2026-11-21)
+## 0366 Native Bluetooth registry identity (2026-11-21)
 
 0366 starts stock bluetoothd only after the mobile launcher verifies
 Pronto, closes both H4 channels, and compares the resulting six-byte
@@ -17,7 +17,7 @@ publication fails. The launcher clears inherited `BT_DEVICE_ADDRESS`
 and retains the POSIX H4 transport setting. Its registry lookup uses
 the stock daemon's IODeviceTree search. The XNU implementation checks
 the named entry's own property first, so this uses the existing service
-attachment. Stock daemon startup and power state are still unverified.
+attachment.
 
 Native build source `aaaee0db723eaa7443272003c7084a379c4d26dd`,
 kernel SHA-256
@@ -32,13 +32,20 @@ files and firmware. Temporary 0366 SHA-256
 (33,126,400 bytes and 607 command-line bytes). Candidate and 0358
 rollback dry runs passed.
 
-No 0366 boot or reservation. Wait for a new coordinator-approved slot
-and separate bootloader confirmation. Swipe-up and Home are the first
-acceptance gate. If either fails, collect read-only evidence before any
-restart and coordinate rollback. If they work, verify the kernel close
-and property publication markers, launcher handoff, a surviving
-bluetoothd, BlueTool and native power state, Wi-Fi and audio. Pairing
-requires demonstrated discovery readiness and a separate cue.
+Fastboot accepted temporary 0366, and the user confirmed swipe-up and
+Home. The installed launchd and helper matched the manifest. The
+observer found the Bluetooth IOService and H4 control. The kernel
+logged both channel releases before publishing the verified address.
+The launcher handed off to stock bluetoothd, which logged the correct
+registry address. BlueTool boot and init were acknowledged. After
+preflight, the observed daemon sessions each reopened both channels,
+exchanged 17 commands and 17 events, then closed locally with no ACL
+traffic. A later snapshot showed neither bluetoothd nor BlueTool
+running. The reason the daemon sessions ended remains open. Stable
+power-on and discovery are unverified. Wi-Fi was associated, and the
+audio worker and DSP were ready with no errors. River remained on
+temporary 0366 and the Bluetooth reservation was released for video.
+No peripheral test or Bluetooth state change was requested.
 
 ## 0365 Mobile Bluetooth preflight isolation (2026-11-21)
 
