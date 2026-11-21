@@ -5,6 +5,40 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0368 Bounded stock Bluetooth startup trace candidate (2026-11-21)
+
+The retained 0366 readback shows three stock startup sessions. Each
+transmitted 17 commands, received 17 events, and closed both channels
+at identical command ring cursors. All three had zero ACL traffic and
+no logged transport fault. The capture contains no packet opcodes,
+status bytes, or stock daemon exit status. The close and later process
+absence establish the boundary between stock HCI startup and sustained
+service. They do not identify why the daemon stopped.
+
+0368 enables metadata tracing with `rivbt=4`. It records actual
+transmitted opcodes and controller event/reply metadata after delivery,
+distinguishes locally rejected vendor commands, and correlates socket
+open/close with exit code, signal, and exit reason from the same stock
+daemon process. The trace covers up to four authenticated stock daemon
+connections and 64 HCI records per connection. There are no packet
+payloads, addresses, or ACL records. The repack preserves all five
+0366 payload blobs byte for byte, including the signed helper, launchd
+configuration and firmware. The only command-line change is the
+Bluetooth diagnostic mode.
+
+The native build from `451ca515ae6a0384cbd40f0d0acba7dab1c30e91` and
+host H4/repack regressions passed. The fixture verified opcode and
+status positions, delivery backpressure, limit enforcement, and the
+exit record after close. Kernel SHA-256
+`5bdcc3ba1c9d0e95192b7768d0f4cbe7edd92225ca345daf910a1a9351a54221`.
+Temporary 0368 SHA-256
+`b73ff3c887289d252d5f7faf194094d8c8e1c419d4f8facf572ea69dbad7d2f5`
+(33,126,400 bytes and 607 command-line bytes). The 0368 and 0358
+rollback guards passed offline. No device use or reservation taken.
+Swipe-up and Home are the first gate for any later approved boot.
+Capture the kernel trace promptly after confirmation. Pairing remains
+outside this trace experiment.
+
 ## 0366 Native Bluetooth registry identity (2026-11-21)
 
 0366 starts stock bluetoothd only after the mobile launcher verifies
