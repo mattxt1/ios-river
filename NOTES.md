@@ -5,6 +5,28 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0365 raw supported-command capture (2026-11-21)
+
+The fresh exact 0365 boot accepted and the user confirmed responsive
+unlock and Home. Trusted USB SSH timed out before staging. Trusted
+Wi-Fi SSH matched the installed 0365 launchd and preflight helper,
+and returned a complete 71-byte H4 Command Complete for `0x1002`
+with status 0. Zero-based supported-command octet 18 is `0x83`;
+the stock daemon's `0x08` mask therefore yields zero. This confirms
+that the real controller did not advertise `0x0c5b` in the sampled
+0365 session using the same WCNSS firmware as 0368. The result
+supports the 0368 pre-submit rejection hypothesis. It does not
+establish the exact daemon exit reason in the separate 0368 run.
+
+The probe's kernel session sent one command and received one event,
+with zero ACL traffic and both local channels released. The staged
+probe was removed and its absence verified. No stock bluetoothd or
+BlueTool was running. Wi-Fi was associated and the audio worker and
+DSP reported ready without errors. No capability change, pairing,
+or additional boot was performed. River was left on temporary 0365
+and the reservation released. Private raw capture SHA-256
+`509f32ebc0bb2f6170102d8ecbd954d7c68040d01b2d6e8cc11212745c6251c9`.
+
 ## Read Local Supported Commands capture prepared (2026-11-21)
 
 The next capability check can use the existing verified temporary
