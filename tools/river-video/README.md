@@ -67,3 +67,12 @@ probe's CoreVideo interposer observe allocations inside its decoder process.
 On the Mac host, local BGRA and NV12 runs each decoded 96 changing frames,
 and the local NV12 trace recorded a successful IOSurface-backed allocation.
 River validation of this mode remains pending.
+
+The decoder probe now starts a fixed ten-second diagnostic deadline before
+opening the asset. If it stalls, a worker enumerates only mach_task_self(),
+records registers for at most 16 threads, and follows at most 12 frame links
+per thread within a 1 MiB stack window. It reads frame links and return PCs.
+A process-local SIGALRM forces exit 124 at twelve seconds even if writing
+stderr blocks. Ordinary completion exits with the existing decode result.
+No other process is inspected or suspended. Run test-deadline.py on the Mac
+to verify own-process capture and the blocked-output hard deadline.

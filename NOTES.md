@@ -5,6 +5,20 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Self-timed native video diagnostic prepared (2026-11-20)
+
+The standalone probe now records its phase and starts a ten-second deadline
+before asset access. At the deadline it captures only its own task's thread
+registers and bounded frame links, then exits 124. A twelve-second SIGALRM
+also exits 124 if diagnostic collection or output blocks. Host tests verified
+normal 96-frame local BGRA decoding, ten-second own-process stack capture,
+and the hard exit with a deliberately full stderr pipe. iOS arm64 compilation
+with warnings as errors and signature verification passed. Candidate SHA-256
+81457cc1f0f1dbcf28e1844218120655aa7cf61cb7ab5ef295c498400054b062.
+River validation awaits a new explicit coordinator slot. This diagnostic
+addresses the prior host timeout leaving decoder progress unknown. Native
+playback and the underlying -12902 cause remain unresolved.
+
 ## Local native video probe on 0360 (2026-11-20)
 
 The coordinated SSH-only local BGRA run hash-verified its synthetic MP4,

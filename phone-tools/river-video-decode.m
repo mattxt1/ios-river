@@ -1,6 +1,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <CoreVideo/CoreVideo.h>
 #import <VideoToolbox/VideoToolbox.h>
+#include "river-video-deadline.h"
 #include <dlfcn.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -73,6 +74,11 @@ int main(int argc, const char *argv[])
             fprintf(stderr, "usage: river-video-decode FILE default|software|local auto|nv12|bgra\n");
             return 2;
         }
+        if (river_video_start_deadline()) {
+            fprintf(stderr, "could not start self deadline\n");
+            return 1;
+        }
+        fprintf(stderr, "phase=asset-open deadline=10s hard_exit=12s\n");
         AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:@(argv[1])] options:nil];
         AVAssetTrack *track = [asset tracksWithMediaType:AVMediaTypeVideo].firstObject;
         NSError *error = nil;
@@ -145,11 +151,13 @@ int main(int argc, const char *argv[])
         unsigned inputs = 0;
         do {
             ++inputs;
+            if (inputs == 1) fprintf(stderr, "phase=first-decode\n");
             status = VTDecompressionSessionDecodeFrame(session, sample, 0, NULL, NULL);
             CFRelease(sample);
             if (status) break;
         } while ((sample = nextCompressedSample(samples)));
 
+        fprintf(stderr, "phase=drain inputs=%u\n", inputs);
         OSStatus finish = VTDecompressionSessionFinishDelayedFrames(session);
         OSStatus wait = VTDecompressionSessionWaitForAsynchronousFrames(session);
         CFTypeRef property = NULL;
