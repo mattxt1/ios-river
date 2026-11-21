@@ -1,0 +1,96 @@
+diff --git a/osfmk/vm/vm_object.c b/osfmk/vm/vm_object.c
+--- a/osfmk/vm/vm_object.c
++++ b/osfmk/vm/vm_object.c
+@@ -85,6 +85,11 @@
+ #include <kern/policy_internal.h>
+ 
+ #include <sys/kdebug_triage.h>
++
++#if defined(RIVER)
++#include <kern/clock.h>
++#include <sys/proc.h>
++#endif
+ 
+ #include <vm/memory_object.h>
+ #include <vm/vm_compressor_pager.h>
+@@ -1909,6 +1914,59 @@
+ extern uint32_t system_inshutdown;
+ int fbdp_no_panic = 0;
+ #endif /* MACH_ASSERT */
++#if defined(RIVER)
++/* Each ticket permits one entry and one completion message per boot. */
++enum { RIVER_RECLAIM_WAIT_LIMIT = 8, RIVER_RECLAIM_UPL_LIMIT = 16 };
++static unsigned int river_reclaim_wait_count;
++extern const struct memory_object_pager_ops vnode_pager_ops;
++
++static unsigned int
++river_reclaim_wait_begin(vm_object_t object, memory_object_t pager)
++{
++	unsigned int count = __atomic_load_n(&river_reclaim_wait_count, __ATOMIC_RELAXED);
++	if (count >= RIVER_RECLAIM_WAIT_LIMIT || pager == MEMORY_OBJECT_NULL ||
++	    pager->mo_pager_ops != &vnode_pager_ops ||
++	    (object->paging_in_progress == 0 && object->activity_in_progress == 0)) {
++		return 0;
++	}
++	char name[sizeof("backboardd") + 1] = {};
++	proc_selfname(name, sizeof(name));
++	if (strcmp(name, "backboardd") != 0) {
++		return 0;
++	}
++	do {
++		if (count >= RIVER_RECLAIM_WAIT_LIMIT) {
++			return 0;
++		}
++	} while (!__atomic_compare_exchange_n(&river_reclaim_wait_count, &count,
++	    count + 1, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED));
++
++	unsigned int tracked = 0, wired = 0, truncated = 0, tracking_supported = 0;
++#if CONFIG_IOSCHED || UPL_DEBUG
++	/* The caller holds the object lock, which protects list membership.
++	 * Keep the scan bounded and avoid following the creator's thread pointer. */
++	tracking_supported = 1;
++	upl_t upl;
++	queue_iterate(&object->uplq, upl, upl_t, uplq) {
++		if (tracked == RIVER_RECLAIM_UPL_LIMIT) {
++			truncated = 1;
++			break;
++		}
++		tracked++;
++		if (__atomic_load_n(&upl->flags, __ATOMIC_RELAXED) & UPL_IO_WIRE) {
++			wired++;
++		}
++	}
++#endif
++	printf("RIVER VM RECLAIM: begin sample=%u tid=%llu paging=%u activity=%u "
++	    "tracking_supported=%u tracked_upl=%u wired_upl=%u truncated=%u\n",
++	    count + 1, (unsigned long long)thread_tid(current_thread()),
++	    (unsigned int)object->paging_in_progress, object->activity_in_progress,
++	    tracking_supported, tracked, wired, truncated);
++	return count + 1;
++}
++#endif
++
+ kern_return_t
+ vm_object_destroy(
+ 	vm_object_t             object,
+@@ -1969,8 +2027,20 @@
+ 	 * through before we nulled out the pager) to subside.
+ 	 */
+ 
++#if defined(RIVER)
++	unsigned int river_wait_sample = river_reclaim_wait_begin(object, old_pager);
++	uint64_t river_wait_start = river_wait_sample ? mach_absolute_time() : 0;
++#endif
+ 	vm_object_paging_wait(object, THREAD_UNINT);
+ 	vm_object_unlock(object);
++#if defined(RIVER)
++	if (river_wait_sample) {
++		uint64_t elapsed_ns;
++		absolutetime_to_nanoseconds(mach_absolute_time() - river_wait_start, &elapsed_ns);
++		printf("RIVER VM RECLAIM: end sample=%u wait_ns=%llu\n", river_wait_sample,
++		    (unsigned long long)elapsed_ns);
++	}
++#endif
+ 
+ 	/*
+ 	 *	Terminate the object now.
