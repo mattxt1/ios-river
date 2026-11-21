@@ -5,6 +5,36 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Shared performance0367 boot compatibility checked offline (2026-11-21)
+
+Coordinator requested review while Bluetooth owns River. Independent payload/
+RiverFiles inspection and performance's read-only packager verification passed
+for wallpaper diagnostic imageSHA
+7e6ac9b9554972f566a96c80e7cd7de2be582b72e9cda526a7106604dc011c77.
+All kernel segments match exact0367 (including the NV12 fix), firmware and all
+other RiverFiles are identical. The only differences are appended rwt=1
+(605-byte command line), one signed logger helperSHAe1601fc1..., and the root
+RunAtLoad job [-b,-w,-t,420], with no KeepAlive. LaunchdSHA34de8ee22e10371f325ef9908ab497eb42e3c620a9564243282003fe5c1330b7.
+Helper source uses a bounded filtered log stream and exits; no settings or
+media service changes were found. Read-only audit saved privately as
+work/shared-player-profile-verification.json, verifier check-shared-player-profile.py.
+
+A shared boot can answer the functional local-versus-HTTP player question after
+performance's completed capture/cleanup/release and confirmed logger exit.
+It requires a separately allowlisted exact diagnostic-image profile, its own
+fresh fastboot record and matching runtime boot time/605-byte args, installed
+launchd/helper hashes and healthy baseline. The existing original0367 runner
+remains unchanged and rejects this overlay. No command-line normalization or
+image-hash substitution is acceptable. The same signed player/input and mode
+sequence can then run, explicitly attributed to the wallpaper diagnostic after
+logger exit. No startup/cadence comparison to original0367 is warranted, and
+an overlay-only failure needs standalone confirmation before root-cause claims.
+
+No device access, reservation or guard relaxation during review. Coordinator
+received recommendation and strict handoff prerequisites. A separate adapter
+is pending an agreed fresh boot-record and capture-completion handoff format;
+the existing standalone plan remains available unchanged.
+
 ## Offline AVPlayerItem local/HTTP discriminator prepared (2026-11-21)
 
 Preserved exact0367 asset metrics and original Safari abort evidence. New
