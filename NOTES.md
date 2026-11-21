@@ -301,6 +301,27 @@ and extracted plists account for the larger 34,717,696-byte peak.
 No device access. The hardware launch and the return are separate
 coordinator decisions.
 
+### 0367 early wallpaper diagnostic hardware result
+
+The authorized image activated its reader at 99.509 s of continuous
+uptime and emitted a deadline at 544.634 s. The 420 s configuration
+therefore spanned 445.125 continuous seconds on the device. Trusted
+USB timed out before the unlock cue and later retrieved the complete
+trace and confirmed natural process exit. All 84 events had receipt
+ticks and wall stamps, with no event continuous ticks. The active Home
+configuration notice was received 184.617 s after activation, the
+associated Home notice 184.618 s after activation, and the variant
+snapshot update 194.011 s after activation. The snapshot log did not
+identify a Home variant. The reader reported 152.14 CPU seconds at the
+interim check. This slot did not measure physical wallpaper visibility.
+
+The user replied ready after the Home, fit and edge cue. Trusted USB
+read back both UI services and the baseline display/touch library hash.
+The full capture was preserved in
+`work/0367-early-wallpaper-20261121T082109214972Z`. No return boot ran.
+The phone stayed on the diagnostic with its reader stopped and the
+reservation was released for Bluetooth at 03:29:31.471 EST.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
