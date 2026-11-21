@@ -249,6 +249,8 @@ def main():
                     help='Add the arm64 Preferences-only haptics compatibility library')
     ap.add_argument('--wifi-autojoin-helper', type=Path, help='Install the opt-in saved-network startup service')
     ap.add_argument('--wifi-monitor-helper', type=Path, help='Optional bounded read-only Wi-Fi monitor diagnostics')
+    ap.add_argument('--bluetooth-version-probe', action='store_true',
+                    help='Enable the one-shot Pronto HCI version probe on a probe-capable kernel')
     ap.add_argument('--msgbuf-bytes', type=int, choices=(131072, 262144, 1048576),
                     help='Optional bounded kernel log buffer for temporary diagnostics')
     ap.add_argument('--output', type=Path, required=True)
@@ -298,6 +300,13 @@ def main():
         else:
             cmdline += b' ' + token
         require(len(cmdline) < 608, 'Diagnostic command line exceeds fixed field')
+    if args.bluetooth_version_probe:
+        require(not any(token.startswith(b'rivbt=') for token in cmdline.split()),
+                'Bluetooth probe argument already present')
+        require(b'RIVER BT: HCI local version' in args.kernel.read_bytes(),
+                'Expected a Bluetooth probe-capable kernel')
+        cmdline += b' rivbt=1'
+        require(len(cmdline) < 608, 'Bluetooth probe command line exceeds fixed field')
     adt_off, adt_size = struct.unpack_from('<2Q', prior, 0x20)
     require(adt_off + adt_size <= len(prior), 'Invalid ADT range')
     root, _ = adt.parse(prior[adt_off:adt_off + adt_size])
@@ -477,6 +486,8 @@ def main():
         manifest['net_helper_sha256'] = digest(net_helper)
     if args.msgbuf_bytes is not None:
         manifest['msgbuf_bytes'] = args.msgbuf_bytes
+    if args.bluetooth_version_probe:
+        manifest['bluetooth_version_probe'] = True
     print(json.dumps(manifest, indent=2))
 
 
