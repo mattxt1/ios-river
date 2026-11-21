@@ -5,6 +5,46 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Direct recorder and all asset modes passed on River0367 (2026-11-21)
+
+Coordinator authorized one fresh exact0367 temporary boot and relayed unlocked
+Home/full-fit readiness. Guard accepted River identity/candidate hash, and the
+runtime boot arguments/time matched work/boot-0367-20261121T081111415961Z/boot-record.json.
+All staged tool/input hashes passed. The directly linked exception recorder
+reported mechanism=runtime-preprocessor, captured the originating synthetic
+throw and its frames, and the diagnostic caught it normally. This verifies
+the revised recorder on River without a library-insertion environment.
+
+The elementary public-default control passed96/96 changing BGRA outputs with
+bad0/decode0/drain0/wait0. All four asset modes exited0:
+
+- compressed:96 inputs,96 exact packet matches, zero PTS errors, SPS/PPS match,
+  reader completed. Format equality is0, also observed in the passing host run.
+- vt-bgra:96 matching compressed packets,96 outputs/96 changing, bad0 and
+  decode/drain/wait0, reader completed.
+- reader-bgra:96 outputs/95 changing, bad0, zero PTS errors, reader completed.
+  One consecutive full-frame hash repeated; this does not mean a missing image.
+- reader-nv12:96 outputs/96 changing, bad0, zero PTS errors, reader completed.
+
+Sampled BGRA hashes at frames0/24/48/72 matched between elementary default,
+reader-sample VT and decoded reader BGRA. No originating exception or NSError
+was logged in real asset modes. Hardware acceleration remains unverified;
+elementary per-session hardware property is unsupported. The asset helper
+reports hardware support0 on River.
+
+This narrows the remaining stock Safari failure beyond the tested local-file
+AVAssetReader and default decode boundaries. It does not prove AVPlayer,
+WebKit playback, remote presentation or network-backed media equivalence.
+Do not infer that the prior Safari crash is resolved or rerun it blindly.
+A next targeted discriminator could use a standalone normal AVPlayerItem
+path while retaining own-process exception evidence and bounded lifecycle.
+
+All five staged files removed and verified absent, no diagnostic process
+remained, SpringBoard26/mediaserverd28 unchanged, enabled audio healthy,
+Wi-Fi associated. Reservation released. No Safari or extra reboot. Private
+evidence: work/asset-runtime-0367-20261121T081647137510Z, with result-summary.json.
+The main chat received results and release. Source and output status updated.
+
 ## River trace self-check stopped safely; direct recorder revision prepared (2026-11-21)
 
 The coordinator assigned the post-performance slot on the same0367 boot.

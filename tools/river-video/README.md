@@ -363,3 +363,12 @@ failure, and checks health after every process. It never launches Safari or
 injects a service. Cleanup removes only uniquely staged tools/fixtures and
 releases ownership only after baseline checks; a service restart retains the
 reservation for recovery. No device execution has occurred for the direct-recorder revision.
+
+The directly linked revision subsequently passed on fresh0367. Its synthetic
+own-process throw/catch check proved runtime recording. The elementary default
+control and all four real asset modes completed96 samples with no errors.
+Compressed packets/SPS/PPS/PTS matched; sampled BGRA hashes matched the control.
+Decoded reader BGRA reported95 consecutive hash changes across96 images; NV12
+reported96. No real-mode exception was observed and media-service PID stayed28.
+Stock Safari's separately observed MediaError3 is still unresolved beyond these
+tested local-file reader/decode paths. No Safari rerun occurred in the asset slot.
