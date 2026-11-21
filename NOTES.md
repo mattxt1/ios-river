@@ -263,6 +263,30 @@ The current private helper SHA-256 is
 Evidence is in `work/0367-wallpaper-20261121T074614856396Z` and
 `work/0367-wallpaper-20261121T074821752678Z` in the performance workspace.
 
+### Offline wallpaper clock and early capture follow-up
+
+The live XPC decoder reads its event Mach tick from the `timestamp`
+field. All 5,079 parsed events on 0367 returned zero while the reader's
+own Mach clock worked. The revised reader prints an unavailable event
+clock as `CT=-` and separately records monotonic receipt `RX` and event
+epoch `UTC`. Six host checks passed, including missing ticks, a
+backward wall-clock step and an exact boot opt-in. The local 16-series
+PosterBoardServices code populates the active Home configuration key
+when it has a Home value. The reader uses that key to label an active
+Home notice separately from gallery operations and generic snapshots.
+
+The private `work/wallpaper-early` directory contains the signed reader,
+the one-job launchd overlay and the exact original fit launchd plist.
+A future authorized diagnostic repack can start recording on device
+with `rwt=1`, then export the private file later. The baseline command
+line grows from 599 to 605 bytes. No image was generated or device
+accessed. The launchd configuration is persistent when installed by
+RiverFiles, so the original plist is needed on return.
+
+Removed 52.2 MiB of compiler intermediates from the withdrawn first
+fit build. The kernel, symbols, inputs, manifests, logs and boot images
+were preserved. Newer build trees remain available as seeds.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup

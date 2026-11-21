@@ -2,8 +2,10 @@
 """Check the wallpaper reader with the compiled host fixture."""
 
 import os
+import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -21,16 +23,20 @@ class WallpaperLogTest(unittest.TestCase):
     def test_clock_step_and_filter(self):
         result = self.run_fixture("-w", "-t", "1")
         self.assertEqual(result.returncode, 0, result.stderr)
-        start, push, notification, observer, wallpaper, missing_ticks, active, end = result.stdout.splitlines()
+        start, push, notification, generic, observer, wallpaper, missing_ticks, gallery, active, end = result.stdout.splitlines()
         self.assertRegex(start, r"^# oslog activating CT=\d+ timebase=[1-9]\d*/[1-9]\d*$")
-        self.assertTrue(push.startswith("CT=100 01:01:00.000 "))
+        self.assertRegex(push, r"^CT=100 RX=[1-9]\d* UTC=3660\.000000 stage=proactive-gallery 01:01:00\.000 ")
         self.assertIn("Push To Proactive", push)
-        self.assertTrue(notification.startswith("CT=200 00:00:01.000 "))
-        self.assertIn("PRSServiceDidUpdateActivePosterConfigurationNotification", notification)
-        self.assertIn("CT=250 00:00:01.000 Df SpringBoard[26] (RunningBoardServices)", observer)
+        self.assertRegex(notification, r"^CT=200 RX=[1-9]\d* UTC=1\.000000 stage=active-home-notice 00:00:01\.000 ")
+        self.assertIn("stage=active-config-notice", generic)
+        self.assertIn("(RunningBoardServices)", observer)
         self.assertIn("initializing PRSWallpaperObserver", observer)
-        self.assertIn("CT=300 00:00:01.000 Df SpringBoard[26] (SpringBoard) SETTING WALLPAPER", wallpaper)
-        self.assertTrue(missing_ticks.startswith("CT=0 "))
+        self.assertRegex(wallpaper, r"^CT=300 RX=[1-9]\d* UTC=1\.000000 stage=wallpaper-set ")
+        self.assertRegex(missing_ticks, r"^CT=- RX=[1-9]\d* UTC=1\.000000 stage=wallpaper-snapshot ")
+        self.assertRegex(gallery, r"^CT=- RX=[1-9]\d* UTC=1\.000000 stage=gallery-update ")
+        receipt_ticks = [int(re.search(r" RX=(\d+)", line)[1])
+                         for line in (push, notification, observer, wallpaper, missing_ticks, gallery)]
+        self.assertEqual(receipt_ticks, sorted(receipt_ticks))
         self.assertRegex(active, r"^# oslog active CT=\d+$")
         self.assertRegex(end, r"^# oslog deadline CT=\d+$")
 
@@ -55,10 +61,29 @@ class WallpaperLogTest(unittest.TestCase):
     def test_legacy_output_and_process_substrings(self):
         result = self.run_fixture("-t", "1", "PosterBoard", OSLOG_TEST_INVALIDATE="1")
         self.assertEqual(result.returncode, 0)
-        push, extra, end = result.stdout.splitlines()
+        push, extra, gallery, end = result.stdout.splitlines()
         self.assertTrue(push.startswith("01:01:00.000 Df PosterBoard[26] (PosterBoard) "))
         self.assertIn("PosterBoardExtra", extra)
+        self.assertIn("gallery update received", gallery)
         self.assertEqual(end, "oslog: stream ended (42)")
+
+    def test_boot_logging_requires_exact_flag(self):
+        with tempfile.TemporaryDirectory(dir=FIXTURE.parent) as work:
+            output = Path(work) / "boot.log"
+            result = self.run_fixture("-b", "-w", "-t", "1", OSLOG_TEST_BOOT_FILE=str(output),
+                                      OSLOG_TEST_BOOT_ARGS="other=rwt=1 rwt=10")
+            self.assertEqual(result.returncode, 0)
+            self.assertFalse(output.exists())
+            result = self.run_fixture("-b", "-w", "-t", "1", OSLOG_TEST_BOOT_FILE=str(output),
+                                      OSLOG_TEST_BOOT_ARGS="test=1 rwt=1 another=2")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            trace = output.read_text()
+            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            self.assertIn("stage=active-home-notice", trace)
+            self.assertIn("stage=gallery-update", trace)
+            self.assertIn("stage=wallpaper-snapshot", trace)
+            self.assertNotIn("stage=context", trace)
+            self.assertIn("# oslog deadline", trace)
 
 
 if __name__ == "__main__":

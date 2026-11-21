@@ -169,15 +169,39 @@ Spotlight replay when comparing transition timing.
 The focused mode retains wallpaper framework and RunningBoard client
 messages from PosterBoard and SpringBoard, plus wallpaper-related
 SpringBoard log formats. It filters before composing unrelated messages.
-It emits raw event `CT` ticks and the device Mach timebase at activation.
-Use two nonzero event ticks from the same boot. The elapsed milliseconds
-are `(last - first) * numer / denom / 1_000_000`. A zero tick is unavailable.
+It emits event `CT` ticks when available, reader receipt `RX` ticks and the
+event's full `UTC` epoch time. The 0367 live stream provided wall stamps
+and left all event continuous ticks unset. The reader prints `CT=-` in
+that case. For either continuous clock, use two ticks from the same
+field and boot and the activation timebase. Elapsed milliseconds are
+`(last - first) * numer / denom / 1_000_000`. Receipt intervals include
+delivery and batching delay. Wall intervals require a stable clock
+segment.
 The `active` line appears after stream activation returns. Use it for the
 unlock cue when River is still locked. The activation and deadline lines
 describe capture coverage. A missing
 deadline, a failed SSH command or an invalidated stream leaves a partial
 window. Device wall times remain for reading the log and can jump.
 Keep host times, kernel uptime and continuous ticks in their own clocks.
+
+The offline launchd overlay supports starting without an SSH upload.
+Use the existing RiverFiles repack workflow to carry the signed helper
+as `/usr/local/bin/river-wallpaper-log` and the generated configuration
+as `/System/Library/xpc/launchd.plist`. Both files are available with
+the original plist in the private `work/wallpaper-early` directory for
+the fit baseline. Arm this one-shot job with the exact `rwt=1` boot
+argument. It fits the known 599-byte arguments at 605 bytes. The reader
+exits before opening a file when the flag is absent.
+
+The launch job runs `-b -w -t 420` and saves a mode-0600
+`/private/var/tmp/river-wallpaper-boot.*` file. It retains classified
+markers, skips repeated queue status rows, and caps the file at 1,024
+event records with bounded message lengths. Pull the completed file
+later over trusted USB. Validate the activation and deadline markers
+on hardware. Startup timing depends on when diagnosticd supplies
+the stream. RiverFiles writes the launchd plist persistently. Verify
+that any authorized return image carries the original plist and
+check restoration after that return.
 
 The local iOS 16 binaries show two different callers of
 `acquirePrewarmRuntimeAssertionForReason:target:invalidationHandler:`.
@@ -198,8 +222,12 @@ calls into PaperBoardUI to apply the configuration. That code can update
 the remote view or the provider image and signal that the variant changed.
 
 Record the snapshot assertion separately from the Proactive assertion.
-Use active-configuration notifications, Home path changes or PaperBoardUI
-apply messages as evidence of configuration delivery or application.
+The `active-home-notice` marker requires SpringBoard's active
+configuration notification with the Home configuration key present.
+`active-config-notice` preserves the same notification when the Home
+key is absent or redacted. A separate `associated-home-notice` identifies
+the associated-configuration notification. Gallery markers and generic
+PaperBoardUI snapshot updates have distinct labels.
 Compare those markers with visible Home wallpaper when a panel observation
 is available. A gallery update alone supplies no active-config timestamp.
 Without an active-config marker, record the capture gap or missing marker

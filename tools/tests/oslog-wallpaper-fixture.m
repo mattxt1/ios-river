@@ -1,6 +1,8 @@
 // Host fixture for the reader's command-line and log formatting regression checks.
 #import <Foundation/Foundation.h>
 #include <dlfcn.h>
+#include <fcntl.h>
+#include <sys/sysctl.h>
 
 static Class fixture_class(NSString *name)
 {
@@ -9,8 +11,26 @@ static Class fixture_class(NSString *name)
 
 static void *fixture_dlopen(__unused const char *path, __unused int flags) { return NULL; }
 
+static int fixture_sysctl(__unused const char *name, void *out, size_t *length,
+                          __unused void *value, __unused size_t size)
+{
+	const char *args = getenv("OSLOG_TEST_BOOT_ARGS") ?: "";
+	if (strlen(args) >= *length)
+		return -1;
+	memcpy(out, args, strlen(args) + 1);
+	return 0;
+}
+
+static int fixture_mkstemp(__unused char *path)
+{
+	const char *target = getenv("OSLOG_TEST_BOOT_FILE");
+	return target ? open(target, O_WRONLY | O_CREAT | O_EXCL, 0600) : -1;
+}
+
 #define NSClassFromString fixture_class
 #define dlopen fixture_dlopen
+#define sysctlbyname fixture_sysctl
+#define mkstemp fixture_mkstemp
 #define OSLogEventLiveStore TestOSLogEventLiveStore
 #define OSLogEventLiveStream TestOSLogEventLiveStream
 #define main oslog_main
@@ -66,7 +86,10 @@ static void *fixture_dlopen(__unused const char *path, __unused int flags) { ret
 	event.sender = @"PosterBoardServices";
 	event.wallSeconds = 1; // The wall clock stepped backwards.
 	event.machContinuousTimestamp = 200;
-	event.composedMessage = @"posting PRSServiceDidUpdateActivePosterConfigurationNotification";
+	event.composedMessage = @"posting PRSServiceDidUpdateActivePosterConfigurationNotification with userInfo={PRSServiceHomeScreenAssociatedPosterConfigurationUserInfoKey = Home;}";
+	_eventHandler(event);
+
+	event.composedMessage = @"posting PRSServiceDidUpdateActivePosterConfigurationNotification with userInfo={Lock = lock;}";
 	_eventHandler(event);
 
 	event.sender = @"RunningBoardServices";
@@ -82,7 +105,7 @@ static void *fixture_dlopen(__unused const char *path, __unused int flags) { ret
 
 	event.sender = @"PaperBoardUI";
 	event.machContinuousTimestamp = 0;
-	event.composedMessage = @"Wallpaper is no longer required";
+	event.composedMessage = @"wasSnapshotUpdated=YES";
 	_eventHandler(event);
 
 	event.sender = @"SpringBoard";
@@ -93,6 +116,11 @@ static void *fixture_dlopen(__unused const char *path, __unused int flags) { ret
 	event.process = @"PosterBoardExtra";
 	event.sender = @"PosterBoard";
 	event.composedMessage = @"unrelated process";
+	_eventHandler(event);
+
+	event.process = @"PosterBoard";
+	event.sender = @"PosterBoard";
+	event.composedMessage = @"gallery update received; taking snapshots";
 	_eventHandler(event);
 
 	if (getenv("OSLOG_TEST_INVALIDATE"))
