@@ -183,8 +183,6 @@ The private diagnostic image and manifest are under the performance
 workspace. The 33,052,672-byte image SHA-256 is
 `4f6670d41a920910764a0e7d319b7364293eb6a835a6beb7836b27a9b21a690a`.
 Verified 0358 provides rollback. The prior fit image is preserved.
-No device operations ran. The next authorized slot can use one
-three-cycle Spotlight replay and the existing pre-restart captures.
 
 In the 0358 boot ring PosterBoard executed at 146.667550 s, with its
 first retained key-store open and lock-state query at 391.414661 and
@@ -193,6 +191,31 @@ from the filmed moment of first visible wallpaper. A bounded
 PosterBoard/SpringBoard unified-log capture on the diagnostic boot
 can test when the wallpaper request and publication occur, without
 another unchanged filmed boot.
+
+### Vnode reclaim diagnostic run (2026-11-21)
+
+The authorized temporary boot reached responsive Home with full-panel
+fit. Three Spotlight cycles completed and returned to Home. Six
+transition windows recorded 473 presentation attempts and 472 scanout
+submissions, with one unfinished attempt. The maximum gap between
+attempts was 649.490 ms on the first open, which overlapped unified-log
+capture. The zero-attempt stall did not recur. The system stackshot
+trigger did not fire, and the retained kernel ring had no vnode reclaim
+markers. Trusted USB confirmed Wi-Fi association and the running
+automatic-audio worker. The device stayed on the diagnostic boot and
+the reservation was released for the next slot.
+
+The five-minute unified-log capture started about 60 seconds after
+boot acceptance. After the device clock changed, PosterBoard reached
+86 queued operations while waiting for prewarm at 22:57:38.691. It
+acquired the RunningBoard assertion for `Push To Proactive` at
+22:57:38.700, then completed the descriptor push and queued a gallery
+update at 22:57:44.614. The kernel ring separately records PosterBoard
+exec at 105.326787 s and first retained key-store calls at 243.613403 s
+and 243.613536 s of uptime. The unfilmed run did not establish when Home
+wallpaper was published or first visible. Private evidence is in
+`work/vnode-reclaim-slot-boot` and `work/vnode-reclaim-slot-replay` in
+the performance workspace.
 
 ## 0357–0358 automatic audio startup (2026-11-20)
 
