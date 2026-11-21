@@ -43,14 +43,20 @@ int main(int argc,char **argv) {
    kr=IOConnectCallMethod(connection,RIVER_FB_TRACE_READ,&first,1,NULL,0,NULL,NULL,&packet,&size);
    if(kr)break;
    int version=trace_version(&packet,size);
-   struct river_fb_trace_packet p=packet.attempts;
-   if(!version||p.available>256||p.count>16||p.first!=first||
-       first+p.count>p.available||(first<p.available&&!p.count)||(format&&(expected!=p.total||version!=format))) {
+   const struct river_fb_trace_packet *p=&packet.attempts;
+   if(!version||p->available>256||p->count>16||p->first!=first||
+       first+p->count>p->available||(first<p->available&&!p->count)||(format&&(expected!=p->total||version!=format))) {
     fprintf(stderr,"invalid or changed trace snapshot\n");kr=kIOReturnError;break;
    }
-   if(!format){expected=p.total;printf("{\"kind\":\"present_attempts\",\"version\":%d,\"total\":%llu,\"retained\":%u,\"records\":[",version,(unsigned long long)p.total,p.available);format=version;}
-   for(unsigned j=0;j<p.count;j++) {
-    struct river_fb_trace_record *r=&p.records[j];if(first+j)putchar(',');
+   if(!format) {
+    expected=p->total;
+    format=version;
+    printf("{\"kind\":\"present_attempts\",\"version\":%d,\"total\":%llu,\"retained\":%u,\"records\":[",
+       version,(unsigned long long)p->total,p->available);
+   }
+   for(unsigned j=0;j<p->count;j++) {
+    const struct river_fb_trace_record *r=&p->records[j];
+    if(first+j)putchar(',');
     printf("{\"ordinal\":%llu,\"time_ns\":%llu,\"swap\":%u,\"mask\":%u",(unsigned long long)r->ordinal,(unsigned long long)r->time_ns,r->swap_id,r->mask);
     if(version==2)printf(",\"fit_finished_ns\":%llu,\"scanout_submit_ns\":%llu",
        (unsigned long long)packet.fit[j].finished_ns,(unsigned long long)packet.fit[j].scanout_submit_ns);
@@ -58,7 +64,7 @@ int main(int argc,char **argv) {
     for(unsigned i=0;i<4;i++){if(i)putchar(',');printf("{\"surface\":%u,\"source\":",r->surface[i]);rect(r->source_rect[i]);printf(",\"destination\":");rect(r->destination_rect[i]);putchar('}');}
     printf("]}");
    }
-   first+=p.count;if(first>=p.available)break;
+   first+=p->count;if(first>=p->available)break;
   }while(first<256);
   if(format)puts("]}");
  }

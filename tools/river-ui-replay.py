@@ -122,7 +122,7 @@ class River:
         self.helper = self.stage("river-ui-replay", args.helper)
         if args.trace_helper and args.mode != "capture":
             self.trace = self.stage("river-fb-trace", args.trace_helper)
-        if args.mode in ("spotlight", "gesture") or args.trace_helper and args.mode == "observe":
+        if args.mode in ("spotlight", "gesture") or (args.trace_helper and args.mode == "observe"):
             self.viewport = self.read("viewport", [self.helper, "viewport"]).decode().strip()
             if args.mode != "observe" and self.viewport != args.viewport:
                 raise RuntimeError(f"installed viewport is {self.viewport}; replay requested {args.viewport}")
@@ -157,8 +157,10 @@ class River:
                   "retained_all_attempts": len(records) == trace["total"]}
         if trace.get("version") == 2 and self.viewport == "fit":
             selected = [r for r in records if r["scanout_submit_ns"]]
+            finished = sum(bool(r["fit_finished_ns"]) for r in records)
             timing.update(scanout_submissions=timing_ns([r["scanout_submit_ns"] for r in selected]),
-                          finished_without_scanout=sum(bool(r["fit_finished_ns"]) for r in records) - len(selected))
+                          finished_without_scanout=finished - len(selected),
+                          unfinished_attempts=len(records) - finished)
         self.mark("presentation-timing", step=name, **timing)
         if not records:
             raise NoPresentation(f"{name}: no new presentation attempt")
