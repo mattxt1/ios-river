@@ -53,10 +53,12 @@ and [River board description](https://github.com/LineageOS/android_kernel_motoro
 
 ## Native actuator path review
 
-The 0356 temporary candidate carries the native Settings compatibility
-library and a targeted SpringBoardHome icon menu route. The keyboard
-bridge reads the original integer preference and still needs a live key
-action test. These paths use the existing bounded AW8691 requests.
+On temporary boot 0356, the user felt the SpringBoardHome icon menu tap.
+AW8691 reported the bounded pulse and DONE. The native Settings
+compatibility library and original Sounds framework were both mapped in the
+active Preferences process. The Sounds page still hid both controls, and
+the keyboard preference read off. Keyboard and switch validation remain
+open.
 
 The reviewed HakiOS Redwood implementation selects the native closed-loop
 haptics path through the product device tree. Its audio HAL registers a
@@ -64,9 +66,12 @@ mono output named `Actuator` and passes mixed signed 16-bit samples to the
 actuator driver. The driver approximates the signal with board-specific
 firmware waveforms and a gain envelope. Its published tests cover system
 feedback, Home menus, ringtone vibration and Core Haptics. The 0356 River
-device tree contains `/product` and lacks `/product/haptics`. River needs
-both a verified native route and an output implementation before activating
-that capability. Keep River's tested AW8691 gain cap and pulse bounds, keep
+device tree contains `/product` and lacks `/product/haptics`. The existing
+installed HakiosAudio plug-in contains the Actuator UID and
+`/dev/hakios-haptic` path. Live enumeration returned two devices and zero
+Actuator devices, and the device node was missing. River needs both a
+verified native route and an output implementation before activating that
+capability. Keep River's tested AW8691 gain cap and pulse bounds, keep
 I2C out of the audio callback, and use one owning route to prevent duplicate
 pulses. Start with read-only enumeration and a silent actuator stream to
 prove the iOS 16.7 route before connecting it to physical output.

@@ -25,9 +25,13 @@ display configuration and firmware. The physical motor test was on 0353.
 Trusted USB and Wi-Fi returned. On-device hashes matched both libraries,
 SpringBoard and backboardd ran, the AW8691 driver verified all 344 waveform
 bytes, and Wi-Fi reached state 4/result 1. The native preference observer
-read System Haptics enabled by default and keyboard haptics off. On-screen
-switch visibility and its effect on Home and keyboard feedback still need
-an unlocked-device test. The host driver, bridge and packaging models pass.
+read System Haptics enabled by default and keyboard haptics off. The user
+confirmed Home works and felt the tap when an icon menu opened. Kernel
+samples showed 30 ms requests at gain 0x28 and AW8691 DONE. Settings still
+shows Sounds and the page hides both controls. The live Settings process
+loaded both the compatibility library and original Sounds framework.
+Keyboard feedback and switches still require device validation. The host
+driver, bridge and packaging models pass.
 
 To make space during the build, the superseded 0351 generated XNU object
 tree was removed after checking its retained kernel hash, build log and
