@@ -425,6 +425,31 @@ and holdout controls must separate Home from lock and placeholders.
 The sample timestamp establishes submission only. Pair with panel
 video to establish first visible wallpaper. River was not accessed.
 
+### Filmed 0369 scanout diagnostic
+
+Fastboot accepted the exact temporary 0369 sampler at 18:46:03.275 EST
+on November 21. The untrimmed panel recording places the last recognizable
+Motorola bootloader at clip PTS 17.381667 s, the first lock UI at
+172.255000 s, the successful upward swipe at about 186.635000 s and
+settled Home over the dark placeholder at 188.136667 s. The first
+recognizable Home wallpaper appears at 294.580000 s, 277.198 s after
+the bootloader and 106.443 s after Home settled. The lit lock screen
+and settled placeholder Home provide same-boot negative controls.
+
+The frozen readback returned 261 valid records. The first wallpaper
+submission is bracketed by 329.049793229–330.659570260 s on the device
+continuous clock. It persists for the final 143 samples. The two stable
+Home signatures start 105.709 s apart, within 0.734 s of their visible
+interval. The camera and sampler clocks are independent. The video
+establishes panel visibility and the trace identifies submitted content.
+
+After the sampler window, trusted USB verified the expected UI processes
+and library, associated Wi-Fi and automatic audio startup status. The
+temporary reader was removed. River was released on 0369 at 18:54:50.296
+EST. The local milestone report is `outputs/river-0369-wallpaper-result.md`.
+The original MOV, frame marks, trace and USB evidence are private in
+`work/0369-sampler-run-20261121T234602059146Z`.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
