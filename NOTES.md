@@ -46,9 +46,25 @@ changes are the signed launcher and the two related jobs in the
 launchd plist. Firmware and all other files and jobs match 0358.
 The 0358 rollback was hash-verified.
 
-0363 has not been booted. The first coordinated slot checks actual
-stock daemon launch and Bluetooth power-on before AirPods Max are
-brought into pairing mode. No phone access was used during this work.
+River accepted the guarded temporary 0363 boot. The installed launcher
+and launchd hashes matched the manifest, and the signed registry observer
+found the named Bluetooth service and POSIX H4 control. The launcher
+opened H4, completed both identity queries, released both local channels,
+and exec'd Apple's bluetoothd. The daemon logged all-zero address and
+no Bluetooth device, then exited. There was no BlueTool boot/init or
+powered-on proof. The first system samples showed multiple on-demand
+daemon launches but no surviving stock bluetoothd.
+
+The user reported swipe-up did not open Home on 0363. Bluetooth actions
+stopped. Trusted USB and Wi-Fi retained pre-restart diagnostics and
+read-only SpringBoard and backboardd stacks. SpringBoard 26, backboardd 61
+and mediaserverd 28 were alive. Wi-Fi was associated and audio reported
+enabled=1 worker=1 blocked=0 error=0. Kernel evidence showed HID attach
+and button events. The display trace readback had zero retained frames,
+and the captures do not identify the cause of the unlock symptom.
+The Bluetooth milestone retained the reservation while awaiting a
+coordinated 0358 rollback. The rollback fingerprint was verified.
+No AirPods Max test started.
 
 ## 0362 River stock SMD close acknowledgment (2026-11-20)
 
