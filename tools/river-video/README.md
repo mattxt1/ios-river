@@ -106,3 +106,32 @@ full decoding. The original 96-frame clip also decoded fully with matching
 sampled pixel hashes on the Mac. These times describe that host run. test-phases.py
 checks independent setup/decode deadlines and blocked-output termination.
 River behavior awaits an explicitly coordinated test slot.
+
+## Native UIKit playback app
+
+Build the normal app with build-app.sh PACKET_FIXTURE NEW_BUILD_DIRECTORY.
+It creates an ad-hoc signed RiverVideo.app and a top-level RiverVideo.tar
+compatible with the existing appinstall helper. Bundle identifier is
+org.codex.river.video. Installation and launch require a coordinated phone
+slot. An existing app at that path must be inspected before replacement.
+
+The app shares the packet reader with the verified elementary probe and
+uses the same local VideoToolbox option. Decoded BGRA bytes are copied into
+owned frame objects and converted to CGImages for a UIImageView. Playback
+runs on CADisplayLink and supports Pause and Replay. A foreground launch
+autoplays four passes and holds the final frame. Backgrounding pauses it.
+The clip is silent. Logs contain decode counts, first-frame hash, hardware
+query results and display submissions in the app's temporary RiverVideo.log.
+Display-submission logs need compositor readback or physical observation
+for visible-output verification.
+
+The UI reports a decode timeout after 35 seconds and stops accepting late
+results. One worker owns that decode attempt. If a native call remains
+blocked, a coordinated test must terminate the app and preserve its logs.
+The CLI probe's process-kill deadline is not applied to the UIKit app.
+
+The exact shared Frames.m implementation passed a real Mac decode test with
+all 24 changing frames, valid 320×180 CGImages, and matching reference pixel
+hashes. test-app-frames.m exports first and last images for visual review.
+The signed iOS bundle build and signature verification passed. UIKit layout,
+LaunchServices registration and visible playback on River are pending.

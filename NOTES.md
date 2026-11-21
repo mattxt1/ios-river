@@ -5,6 +5,31 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Native UIKit playback app prepared offline (2026-11-21)
+
+RiverVideo.app uses the successful local VideoToolbox path, the shared
+pre-extracted packet reader and an owned BGRA-to-CGImage presentation path.
+The simple UIKit view autoplays four passes of the compact24-frame fixture,
+pauses when inactive and offers Pause/Replay. The display is UIImageView
+with aspect-fit sizing and CADisplayLink timing. App logs record first-frame
+hash, counts, hardware query and display submissions. It makes no audio calls.
+
+The exact shared decoder/presentation implementation passed host real decode
+with24 unique frames and matching dimensions/hashes. First/last exported
+CGImages were visually inspected. iOS warnings-as-errors compilation, bundle
+plist and ad-hoc signature validation passed. App executable SHA-256
+c09b9439216f0ba7d5d88b4d1dc1788ac3e3bb8ad82b5e5d10280c5c0191fa61.
+Installation archive SHA-256
+55b0e4119d5da702831804b94f07c167ff688e8e148d68bb0f89721b7144d1e5.
+The private built bundle/archive remain in work/native-app-final in this
+milestone workspace. Source and build instructions are tracked.
+
+The UI has35-second timeout feedback and rejects late results. A blocked
+native worker needs app termination during coordinated cleanup. No phone
+operation occurred during preparation. App registration, UIKit layout,
+visible native playback and the stock Safari pipeline remain unverified.
+The prior0362 CLI success and Safari WASM screenshots remain preserved.
+
 ## Native elementary H.264 decode passed on 0362 (2026-11-21)
 
 One authorized SSH-only run independently verified the fresh 0362 lifecycle
