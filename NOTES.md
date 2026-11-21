@@ -5,6 +5,34 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Native UIKit moving clip verified on restored 0358 (2026-11-21)
+
+The authorized concurrent run matched fresh kern.bootargs against the
+command line extracted from the hash-verified0358 image, matched the0358
+startup-helper fingerprint, recorded kern.boottime and verified unlocked
+Home. The expected0362 marker was not used. The same signed app/fixture
+archive was installed and verified, and launched exactly once.
+
+The sampler recorded pixels before the launch request. The launch helper
+returned11.93s later. Captures52/56/60 show the UIKit app Playing with three
+different clip images. Both the clip-region hashes and the narrow moving
+color-band hashes differ. Device monotonic timestamps are474372867000,
+475423543000 and476254547000ns. The app's new PID559 log records24/24
+successful BGRA outputs and96 display submissions across four passes.
+The first hash,d9bfdc689c5b4fd3, matches the earlier River CLI/native app.
+H.264 hardware support reported0 and per-session hardware-use query was
+unsupported. Prior same-route H264SW stacks provide software-path evidence;
+current hardware acceleration is unverified. Physical panel observation and
+measured cadence remain unverified. Stock Safari native MP4 remains open.
+
+The app was terminated, unregistered and its bundle removed. The staged-file
+cleanup SSH command timed out. A reserved cleanup recovery verified all four
+staged files absent, no app/sampler process, retained PIDs26/28, enabled and
+healthy audio and associated Wi-Fi. Reservation released. No reboot or flash.
+Private raw evidence is work/app-slot-20261121T061500871249Z. Sanitized motion
+captures, signed app archive and a self-contained result report are in the
+milestone outputs. Existing Safari software evidence is preserved.
+
 ## Small fresh baseline helper prepared (2026-11-21)
 
 The signed read-only helper reads kern.boottime and locally scans the kernel

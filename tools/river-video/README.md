@@ -66,7 +66,8 @@ Symbol availability is checked before the call. This lets the standalone
 probe's CoreVideo interposer observe allocations inside its decoder process.
 On the Mac host, local BGRA and NV12 runs each decoded 96 changing frames,
 and the local NV12 trace recorded a successful IOSurface-backed allocation.
-River validation of this mode remains pending.
+The direct local-session path subsequently passed on River, and the UIKit
+app displayed changing native clip pixels on restored0358.
 
 The decoder probe now starts a fixed ten-second diagnostic deadline before
 opening the asset. If it stalls, a worker enumerates only mach_task_self(),
@@ -105,7 +106,8 @@ first hash matched the AVAssetReader path, 2f282f3d8152fed0. The final compact r
 full decoding. The original 96-frame clip also decoded fully with matching
 sampled pixel hashes on the Mac. These times describe that host run. test-phases.py
 checks independent setup/decode deadlines and blocked-output termination.
-River behavior awaits an explicitly coordinated test slot.
+The elementary probe subsequently decoded all24 frames on0362. The UIKit
+integration subsequently displayed moving clip frames on restored0358.
 
 ## Native UIKit playback app
 
@@ -133,8 +135,8 @@ The CLI probe's process-kill deadline is not applied to the UIKit app.
 The exact shared Frames.m implementation passed a real Mac decode test with
 all 24 changing frames, valid 320×180 CGImages, and matching reference pixel
 hashes. test-app-frames.m exports first and last images for visual review.
-The signed iOS bundle build and signature verification passed. UIKit layout,
-LaunchServices registration and visible playback on River are pending.
+The signed iOS bundle build and signature verification passed. UIKit registration, layout and changing clip pixels were subsequently
+verified on restored0358 using the same signed app and compact fixture.
 
 The concurrent capture runner starts river-video-sampler first, waits for a
 valid compositor sample, then issues exactly one LaunchServices request in
@@ -149,8 +151,8 @@ The host dry run uses first/last images from the exact shared app decoder.
 It starts sampling before a simulated launch, waits six seconds for the
 launch reply, and checks that both distinct decoded frames were captured
 during that wait. Run test-concurrent-capture.py FIRST_IMAGE LAST_IMAGE.
-This verifies orchestration and discrimination. River sampling and motion
-verification still require a new explicit slot.
+This verifies orchestration and discrimination. River sampling subsequently captured three distinct clip images while the
+app displayed Playing, correlated with its decode and display logs.
 
 The read-only river-video-boot-check helper queries kern.boottime and reads
 the retained kernel buffer locally. It emits the boot timeval and the last
