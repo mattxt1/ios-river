@@ -156,6 +156,53 @@ paths. A shared wait event establishes a shared wait, not a reference
 holder. The capture may leave a dormant long-lived I/O wire
 unattributed. This experiment requires no new boot image.
 
+## Wallpaper lifecycle capture
+
+For an authorized diagnostic slot, stage the signed `oslog` helper at a
+separate path over trusted USB and run `oslog -w -t 420` as soon as SSH
+responds. Keep the original helper available. Save the boot acceptance and
+SSH capture times on the host, the bounded stream and stderr, and the
+kernel ring. Allow for setup and use a host timeout. Record the period
+before SSH as uncovered. Let the wallpaper window finish before the
+Spotlight replay when comparing transition timing.
+
+The focused mode retains wallpaper framework and RunningBoard client
+messages from PosterBoard and SpringBoard, plus wallpaper-related
+SpringBoard log formats. It filters before composing unrelated messages.
+It emits raw event `CT` ticks and the device Mach timebase at activation.
+Use two nonzero event ticks from the same boot. The elapsed milliseconds
+are `(last - first) * numer / denom / 1_000_000`. A zero tick is unavailable.
+The activation and deadline lines describe capture coverage. A missing
+deadline, a failed SSH command or an invalidated stream leaves a partial
+window. Device wall times remain for reading the log and can jump.
+Keep host times, kernel uptime and continuous ticks in their own clocks.
+
+The local iOS 16 binaries show two different callers of
+`acquirePrewarmRuntimeAssertionForReason:target:invalidationHandler:`.
+The snapshot manager checks queue suspension before requesting its
+`Snapshotter is snapshotting` assertion. After a successful acquisition
+it kicks off the next snapshot operation. Separately, the changed
+descriptor reload completion can request a `Push To Proactive` assertion
+and enqueue a new gallery update when the push completes. The gallery
+configuration has its own observer callback.
+
+The active configuration observer goes through PosterBoard's XPC service
+glue and publishes selected and active Lock and Home paths through the
+wallpaper publisher. In SpringBoard, `SBWallpaperController` registers
+for `PRSServiceDidUpdateActivePosterConfigurationNotification`. Its
+`_activePostersDidChange:` handler extracts the Lock and Home configurations,
+and `_updateForLockScreenPosterConfiguration:homeScreenPosterConfiguration:`
+calls into PaperBoardUI to apply the configuration. That code can update
+the remote view or the provider image and signal that the variant changed.
+
+Record the snapshot assertion separately from the Proactive assertion.
+Use active-configuration notifications, Home path changes or PaperBoardUI
+apply messages as evidence of configuration delivery or application.
+Compare those markers with visible Home wallpaper when a panel observation
+is available. A gallery update alone supplies no active-config timestamp.
+Without an active-config marker, record the capture gap or missing marker
+before assigning a delay to SpringBoard.
+
 ## Matched measurements in fit mode
 
 Start with one measured 0358 baseline boot and one measured candidate boot.

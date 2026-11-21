@@ -3,6 +3,7 @@
 # when there is one), into ../../userland/tools/out (not in git).
 #   rput     PATH MODE < data: install a file over SSH (iOS has no cat/chmod)
 #   oslog    [-t SECS] [-l] [PROC...]: stream the unified log      (from NWylynko/ios-flame)
+#            -w -t SECS: capture wallpaper lifecycle with continuous timestamps
 #   exq      extension records per point (EXQ_POINTS=1)            (from NWylynko/ios-flame)
 #   psx      processes without /proc; psx -k NAME kills            (from NWylynko/ios-flame)
 #   pstack   PID: thread backtraces                                (from NWylynko/ios-flame)

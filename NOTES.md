@@ -217,6 +217,26 @@ wallpaper was published or first visible. Private evidence is in
 `work/vnode-reclaim-slot-boot` and `work/vnode-reclaim-slot-replay` in
 the performance workspace.
 
+### PosterBoard path traced offline (2026-11-21)
+
+The saved `Push To Proactive` assertion took 7 ms from request to
+success within one device clock segment. Local iOS 16 disassembly
+links it to the weather descriptor refresh and subsequent gallery
+update. The snapshot manager requests a distinct `Snapshotter is
+snapshotting` assertion only after its suspension check. The active
+Home configuration takes a separate observer and publisher path into
+`SBWallpaperController` and PaperBoardUI. Neither the snapshot queue's
+release nor the Home publication was established by the saved run.
+
+The signed private `work/river-wallpaper-log` helper adds focused
+capture with continuous timestamps and an elapsed-time deadline.
+SHA-256 `3b8d29e3d535b8883eed301f6fa8cf76a8f6ea6028e17f3d017248151e1b4e45`.
+Five host checks passed, including a backwards wall-clock step and
+the legacy reader mode. Deployment and hardware validation are pending
+an authorized slot. See `PERFORMANCE.md` for the capture and timing
+procedure. The fit and vnode boot images and the stall-triggered
+system-stackshot helper retain their verified hashes.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
