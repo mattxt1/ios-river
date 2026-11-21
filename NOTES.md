@@ -5,6 +5,39 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0359 River Bluetooth command-channel diagnostic (2026-11-20)
+
+The phone's retained Pronto PAS 6 boot trace published APPS_RIVA_BT_CMD
+and APPS_RIVA_BT_ACL on the APPS/WCNSS edge, IDs 7 and 8. The command
+control block and FIFO are SMEM items 21 and 345. The ACL equivalents
+are 22 and 346. Both control blocks were 40 bytes and both bidirectional
+FIFO allocations were 16 KiB. The same authenticated Motorola WCNSS
+firmware already used by Wi-Fi supplies this transport.
+
+Patch 0359, kernel source commit `8e45fa0d7161af187cdc840a06c9bdcc834d5522`,
+adds an opt-in one-shot Read Local Version Information command. It
+validates both channel layouts, opens the command channel, sends HCI
+opcode 0x1001, waits for the matching event and releases the local channel.
+The host fixture passed ring wrap, malformed layout and event, both
+timeout paths, and release. The native kernel build and repack passed.
+The candidate preserves all five firmware/file blobs byte for byte and
+only appends `rivbt=1` to the 0358 command line. Image SHA-256
+`4569d5835f3a661b40e412defe33426510f48a53c06410a7da45632c6a0e7772`
+(33,052,672 bytes, 607-byte command line). Verified rollback is 0358,
+`4bd785d92e2e73a51dfba59119058a089f49e486a4f79d9f2eb314d86bc66010`.
+
+Trusted USB confirmed the two Apple executables and individual launchd
+plists are installed. The embedded launchd config includes BlueTool and
+omits bluetoothd. Only bluetoothuserd was observed running. The installed
+binaries advertise H4/POSIX, Bluetooth presence and wake/power mechanisms,
+and BlueTool XPC. The Bluetooth audio HAL plugin is still disabled. The
+read-only endpoint observer built and passed ad-hoc signature verification.
+
+The private image, manifest, boot guard and signed observer are under the
+Bluetooth milestone's local `work` directory. The phone was reserved by
+the video milestone at this checkpoint. The candidate is unbooted and the
+live HCI reply, native bridge, discovery, pairing and reconnect remain open.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
