@@ -1,0 +1,209 @@
+diff --git a/bsd/dev/sweet_keys.c b/bsd/dev/sweet_keys.c
+--- a/bsd/dev/sweet_keys.c
++++ b/bsd/dev/sweet_keys.c
+@@ -3147,6 +3147,8 @@
+  }
+ }
+ 
++#include "river_bt_probe.h"
++
+ static void
+ river_wcnss_thread(void *arg, wait_result_t result)
+ {
+@@ -3157,6 +3159,7 @@
+   ri_wait(45000);
+  }
+  river_wcnss_probe();
++ river_bt_probe(river_smd_smem, river_smd_ipc);
+  if (river_dxe_ready) {
+   printf("RIVER DXE: persistent 10ms RX polling started\n");
+   for (unsigned ticks = 0; river_dxe_ready; ticks++) {
+diff --git a/bsd/dev/river_bt_probe.h b/bsd/dev/river_bt_probe.h
+new file mode 100644
+--- /dev/null
++++ b/bsd/dev/river_bt_probe.h
+@@ -0,0 +1,184 @@
++/* Included by sweet_keys.c after the River WCNSS helpers.
++ * Pronto PAS 6 supplies packet-mode channels on the APPS/WCNSS SMEM edge.
++ * This one-shot diagnostic owns only BT_CMD, and issues Read Local Version
++ * Information. It never resets the controller, starts RF, or opens BT_ACL.
++ */
++#define RIVER_BT_FIFO_HALF 8192u
++#define RIVER_BT_FIFO_MASK (RIVER_BT_FIFO_HALF - 1)
++#define RIVER_BT_SMD_HEADER 20u
++
++struct river_bt_smd_item {
++ uint32_t offset;
++ uint32_t size;
++};
++
++static bool
++river_bt_lookup(vm_offset_t smem, struct river_bt_smd_item *items)
++{
++ static const uint16_t ids[] = { 13, 21, 345, 22, 346 };
++ const uint32_t table = 0x100000 - 0x1000; /* River SMEM aperture */
++ if (ri_rd(smem, table) != 0x434f5424 || ri_rd(smem, table + 4) != 1) return false;
++ uint32_t partitions = ri_rd(smem, table + 8);
++ if (partitions > (0x1000 - 32) / 24) return false;
++ for (unsigned i = 0; i < partitions; i++) {
++  uint32_t entry = table + 32 + i * 24;
++  uint32_t hosts = ri_rd(smem, entry + 12);
++  if (hosts != (4u << 16) && hosts != 4) continue;
++  uint32_t off = ri_rd(smem, entry), size = ri_rd(smem, entry + 4);
++  if (!off || (off & 3) || off >= table || size < 32 || size > table - off)
++   return false;
++  if (ri_rd(smem, off) != 0x54525024 || ri_rd(smem, off + 4) != hosts ||
++      ri_rd(smem, off + 8) != size)
++   return false;
++  uint32_t used = ri_rd(smem, off + 12);
++  if (used < 32 || used > size) return false;
++  for (uint32_t pos = off + 32, end = off + used; end - pos >= 16;) {
++   uint32_t tag = ri_rd(smem, pos);
++   uint32_t len = ri_rd(smem, pos + 4);
++   uint32_t pads = ri_rd(smem, pos + 8);
++   uint32_t header_pad = pads >> 16, data_pad = pads & 65535;
++   if ((tag & 65535) != 0xa5a5 || header_pad > end - pos - 16 ||
++       !len || len > end - pos - 16 - header_pad || data_pad > len ||
++       ((header_pad | len) & 3))
++    return false;
++   uint32_t data = pos + 16 + header_pad;
++   for (unsigned n = 0; n < sizeof(ids) / sizeof(ids[0]); n++) {
++    if (ids[n] != tag >> 16) continue;
++    if (items[n].offset) return false;
++    items[n] = (struct river_bt_smd_item){ data, len - data_pad };
++   }
++   pos = data + len;
++  }
++  return items[0].size == 64 * 32 &&
++      items[1].size == 40 && items[2].size == 2 * RIVER_BT_FIFO_HALF &&
++      items[3].size == 40 && items[4].size == 2 * RIVER_BT_FIFO_HALF;
++ }
++ return false;
++}
++
++static bool
++river_bt_named_channel(vm_offset_t smem, uint32_t table, unsigned cid, const char *name)
++{
++ unsigned matches = 0;
++ for (unsigned slot = 0; slot < 64; slot++) {
++  uint32_t entry = table + slot * 32;
++  uint32_t refs = ri_rd(smem, entry + 28);
++  if (!refs || ri_rd(smem, entry + 20) != cid) continue;
++  if (ri_rd(smem, entry + 24) != 0x206) return false;
++  for (unsigned i = 0; i < 20; i++) {
++   if (*(volatile uint8_t *)(smem + entry + i) != (uint8_t)name[i])
++    return false;
++   if (name[i] == '\0') break;
++  }
++  matches++;
++ }
++ return matches == 1;
++}
++
++static void
++river_bt_state(vm_offset_t smem, vm_offset_t doorbell, uint32_t info, uint32_t state)
++{
++ ri_wr(smem, info + 4, state == 2 ? 0x10101 : 0);
++ ri_wr(smem, info, state);
++ ri_wr(smem, info + 8, 1u << 16);
++ ri_wr(doorbell, 0, 1u << 17);
++}
++
++static bool
++river_bt_wait_state(vm_offset_t smem, uint32_t info, bool opening)
++{
++ for (unsigned i = 0; i < 40; i++) {
++  uint32_t state = ri_rd(smem, info + 20);
++  if (state == 2 || (opening && state == 1)) return true;
++  if (state > 2) return false;
++  river_dxe_poll();
++  ri_wait(10);
++ }
++ return false;
++}
++
++static bool
++river_bt_read_version(vm_offset_t smem, vm_offset_t doorbell, uint32_t info, uint32_t fifo)
++{
++ static const uint8_t request[] = { 0x01, 0x10, 0x00 };
++ uint32_t head = ri_rd(smem, info + 16), tail = ri_rd(smem, info + 12);
++ uint32_t read_tail = ri_rd(smem, info + 32), read_head = ri_rd(smem, info + 36);
++ if (head >= RIVER_BT_FIFO_HALF || head != tail ||
++     read_tail >= RIVER_BT_FIFO_HALF || read_tail != read_head) return false;
++
++ for (unsigned i = 0; i < RIVER_BT_SMD_HEADER + sizeof(request); i++) {
++  uint8_t byte = i == 0 ? sizeof(request) :
++      (i < RIVER_BT_SMD_HEADER ? 0 : request[i - RIVER_BT_SMD_HEADER]);
++  *(volatile uint8_t *)(smem + fifo + ((head + i) & RIVER_BT_FIFO_MASK)) = byte;
++ }
++ __asm__ volatile("dmb sy" ::: "memory");
++ ri_wr(smem, info + 16, (head + RIVER_BT_SMD_HEADER + sizeof(request)) & RIVER_BT_FIFO_MASK);
++ ri_wr(smem, info + 8, (1u << 16) | 1u);
++ ri_wr(doorbell, 0, 1u << 17);
++
++ for (unsigned i = 0; i < 100; i++) {
++  if (ri_rd(smem, info + 20) != 2) return false;
++  read_head = ri_rd(smem, info + 36);
++  if (read_head >= RIVER_BT_FIFO_HALF) return false;
++  unsigned ready = (read_head - read_tail) & RIVER_BT_FIFO_MASK;
++  uint32_t rx = fifo + RIVER_BT_FIFO_HALF;
++  if (ready >= RIVER_BT_SMD_HEADER) {
++   unsigned size = river_smd_word(smem, rx, read_tail);
++   if (size < 2 || size > 257) return false;
++   if (ready >= RIVER_BT_SMD_HEADER + size) {
++    uint8_t event[257];
++    for (unsigned n = 0; n < size; n++)
++     event[n] = *(volatile uint8_t *)(smem + rx +
++         ((read_tail + RIVER_BT_SMD_HEADER + n) & RIVER_BT_FIFO_MASK));
++    read_tail = (read_tail + RIVER_BT_SMD_HEADER + size) & RIVER_BT_FIFO_MASK;
++    __asm__ volatile("dmb sy" ::: "memory");
++    ri_wr(smem, info + 32, read_tail);
++    ri_wr(smem, info + 28, 1u << 8);
++    ri_wr(doorbell, 0, 1u << 17);
++    if (event[1] + 2u != size) return false;
++    if (event[0] == 0x0e && size >= 6 && event[3] == 0x01 && event[4] == 0x10) {
++     if (size != 14 || event[5]) {
++      printf("RIVER BT: HCI local version size=%u status=%#x\n", size, event[5]);
++      return false;
++     }
++     printf("RIVER BT: HCI local version hci=%#x rev=%#x lmp=%#x manufacturer=%#x subversion=%#x\n",
++         event[6], (unsigned)event[7] | (unsigned)event[8] << 8, event[9],
++         (unsigned)event[10] | (unsigned)event[11] << 8,
++         (unsigned)event[12] | (unsigned)event[13] << 8);
++     return true;
++    }
++   }
++  }
++  river_dxe_poll();
++  ri_wait(10);
++ }
++ return false;
++}
++
++static void
++river_bt_probe(vm_offset_t smem, vm_offset_t doorbell)
++{
++ uint32_t mode = 0;
++ if (!PE_parse_boot_argn("rivbt", &mode, sizeof(mode)) || mode != 1) return;
++ struct river_bt_smd_item items[5] = {};
++ if (!smem || !doorbell || !river_bt_lookup(smem, items) ||
++     !river_bt_named_channel(smem, items[0].offset, 7, "APPS_RIVA_BT_CMD") ||
++     !river_bt_named_channel(smem, items[0].offset, 8, "APPS_RIVA_BT_ACL")) {
++  printf("RIVER BT: command/data SMEM layout unavailable\n");
++  return;
++ }
++ uint32_t info = items[1].offset;
++ uint32_t local = ri_rd(smem, info), remote = ri_rd(smem, info + 20);
++ printf("RIVER BT: CMD cid=7 local=%u remote=%u ACL cid=8 local=%u remote=%u\n",
++     local, remote, ri_rd(smem, items[3].offset), ri_rd(smem, items[3].offset + 20));
++ if (local || remote > 2) return;
++ river_bt_state(smem, doorbell, info, 1);
++ bool answered = false;
++ if (river_bt_wait_state(smem, info, true)) {
++  river_bt_state(smem, doorbell, info, 2);
++  if (river_bt_wait_state(smem, info, false))
++   answered = river_bt_read_version(smem, doorbell, info, items[2].offset);
++ }
++ river_bt_state(smem, doorbell, info, 0);
++ printf("RIVER BT: local version %s, CMD released\n", answered ? "verified" : "unverified");
++}
