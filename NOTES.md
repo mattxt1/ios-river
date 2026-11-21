@@ -5,6 +5,31 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Native elementary H.264 decode passed on 0362 (2026-11-21)
+
+One authorized SSH-only run independently verified the fresh 0362 lifecycle
+marker, startup-helper fingerprint and healthy baseline. The signed elementary
+probe and compact packet hashes matched the prepared candidate. It returned
+exit0 after 24 compressed inputs produced 24 changing BGRA frames at320×180.
+There were zero callback errors and decode/drain/wait all returned0. Local
+fixture reading took0.010473s, session creation0.188348s, total setup0.198983s.
+First output arrived0.054705s after decode start and total decode took0.135876s.
+The first pixel hash was d9bfdc689c5b4fd3. Host and River pixel hashes can differ
+across native decoder/color conversion implementations.
+
+VTIsHardwareDecodeSupported reported0. The session's hardware-use property
+returned unsupported(-12900), so it does not independently identify the engine.
+The same local route previously sampled inside H264SW is consistent with a
+software path. The missing AppleM2ScalerCSCDriver warning was also emitted
+but did not prevent successful BGRA output. The older remote BGRA failure
+remains unresolved; it cannot be attributed solely to that missing scaler.
+This run verifies native frame decoding, not native on-screen app playback.
+
+Cleanup removed both staged files and no residual rvcompact process was
+listed. SpringBoard/media PIDs26/28 stayed, audio enabled=1 worker=1 blocked=0
+error=0, and Wi-Fi associated. Reservation released. Private raw evidence is
+work/elementary-20261121T051020652661Z in the video milestone workspace.
+
 ## Elementary H.264 probe with separate phase budgets (2026-11-21)
 
 The changed probe uses a pre-extracted 9483-byte packet fixture containing
