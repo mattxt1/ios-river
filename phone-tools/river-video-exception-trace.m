@@ -1,4 +1,4 @@
-/* Insert only into the standalone diagnostic, never a system service. */
+/* Linked only into the standalone diagnostic. No loader or service changes. */
 #import <Foundation/Foundation.h>
 #import <objc/objc-exception.h>
 #include <dlfcn.h>
@@ -8,10 +8,10 @@
 #include <unistd.h>
 static atomic_uint throws;
 static _Thread_local int recording;
-__attribute__((constructor)) static void armed(void) {
-    fprintf(stderr,"own_process_exception_trace=armed pid=%d max_throws=4 max_frames=16\n",getpid());
-}
-__attribute__((noreturn)) static void trace_throw(id object) {
+static objc_exception_preprocessor previous;
+static id trace_exception(id object) {
+    // Preserve an existing runtime preprocessor's result and normal throw flow.
+    if(previous)object=previous(object);
     if(!recording && atomic_fetch_add_explicit(&throws,1,memory_order_relaxed)<4) {
         recording=1;
         @try {
@@ -25,9 +25,13 @@ __attribute__((noreturn)) static void trace_throw(id object) {
         }@catch(id ignored){(void)ignored;fprintf(stderr,"exception_description_unavailable\n");}
         recording=0;
     }
-    // dyld excludes this interposing image from its own replacement pairs.
-    objc_exception_throw(object);__builtin_unreachable();
+    return object;
 }
-__attribute__((used,section("__DATA,__interpose")))
-static const struct {const void *replacement;const void *original;} pair={
-    (const void *)trace_throw,(const void *)objc_exception_throw};
+int river_video_install_exception_trace(void) {
+    typedef objc_exception_preprocessor (*Install)(objc_exception_preprocessor);
+    Install install=dlsym(RTLD_DEFAULT,"objc_setExceptionPreprocessor");
+    if(!install){fprintf(stderr,"own_process_exception_trace=unavailable\n");return 1;}
+    previous=install(trace_exception);
+    fprintf(stderr,"own_process_exception_trace=armed mechanism=runtime-preprocessor pid=%d max_throws=4 max_frames=16\n",getpid());
+    return 0;
+}

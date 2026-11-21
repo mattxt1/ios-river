@@ -57,6 +57,7 @@ static void output(void *context, void *source, OSStatus status, VTDecodeInfoFla
     CVPixelBufferUnlockBaseAddress(image, kCVPixelBufferLock_ReadOnly);
 }
 
+extern int river_video_install_exception_trace(void);
 static const char *phase="startup";
 static void mark(const char *name) { phase=name;fprintf(stderr,"asset_phase=%s\n",name); }
 static void exception(NSException *e,const char *kind) {
@@ -212,6 +213,7 @@ static int diagnose(NSString *path,NSString *packetPath,const char *mode) {
 int main(int argc,const char *argv[]) { @autoreleasepool {
     setvbuf(stdout,NULL,_IOLBF,0);NSSetUncaughtExceptionHandler(uncaught);
     if(river_video_start_phased_deadline())return 1;
+    if(river_video_install_exception_trace())return 66;
     if(argc==2 && !strcmp(argv[1],"--selftest-caught")) {
         @try {mark("selftest-caught");[NSException raise:@"RiverDiagnosticSelfTest" format:@"synthetic caught exception"];}
         @catch(NSException *e){exception(e,"caught-own-process");return 65;}

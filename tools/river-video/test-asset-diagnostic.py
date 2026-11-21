@@ -5,7 +5,7 @@ import argparse,json,os,re,signal,subprocess,time
 p=argparse.ArgumentParser();p.add_argument('build',type=Path);p.add_argument('mp4',type=Path);p.add_argument('fixture',type=Path);p.add_argument('output',type=Path);args=p.parse_args()
 build=args.build.resolve();args.output.mkdir()
 base=dict(os.environ);base.pop('DYLD_INSERT_LIBRARIES',None)
-traced=dict(base);traced['DYLD_INSERT_LIBRARIES']=str(build/'libriver-video-exception-trace.dylib')
+traced=dict(base) # Recorder is linked and explicitly installed in this process.
 def run(name,command,env):
  with (args.output/(name+'.txt')).open('xb') as f:
   result=subprocess.run(command,env=env,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT,timeout=40)
@@ -14,7 +14,7 @@ results={};logs={}
 for mode in ['compressed','vt-bgra','reader-bgra','reader-nv12']:
  rc,text=run(mode,[str(build/'river-video-asset-diagnostic'),str(args.mp4.resolve()),str(args.fixture.resolve()),mode],traced)
  assert rc==0,(mode,rc,text)
- assert 'own_process_exception_trace=armed' in text and 'originating_objc_throw' not in text
+ assert 'own_process_exception_trace=armed mechanism=runtime-preprocessor' in text and 'originating_objc_throw' not in text
  assert f'summary mode={mode} inputs=96' in text and 'bad_timing=0' in text and 'reader_status=2' in text
  if mode in ['compressed','vt-bgra']:assert 'matches=96' in text and 'parameter_sets_match=1' in text
  if mode!='compressed':assert 'outputs=96 changing=96 bad=0' in text
