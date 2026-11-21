@@ -1,0 +1,103 @@
+diff --git a/bsd/dev/sweet_keys.c b/bsd/dev/sweet_keys.c
+--- a/bsd/dev/sweet_keys.c
++++ b/bsd/dev/sweet_keys.c
+@@ -4165,7 +4165,7 @@
+  (void)PE_parse_boot_argn("riverhaptics", &enabled, sizeof(enabled));
+  int native = 0;
+  (void)PE_parse_boot_argn("riverfeedback", &native, sizeof(native));
+- ri_native_feedback = native == 1;
++ ri_native_feedback = native == 1 || native == 2;
+  if (!enabled) return;
+ 
+  if (!ri_gcc_vote || !ri_gcc_ahb) return;
+diff --git a/bsd/kern/kern_exec.c b/bsd/kern/kern_exec.c
+--- a/bsd/kern/kern_exec.c
++++ b/bsd/kern/kern_exec.c
+@@ -5713,6 +5713,13 @@
+ 	imgp->ip_endargv = imgp->ip_strendp;
+ 	imgp->ip_envc = 0;
+ 
++#if defined(RIVER)
++	const char *exec_path = imgp->ip_strings + strlen(EXECUTABLE_KEY);
++	int river_feedback = 0;
++	bool river_haptic_settings = PE_parse_boot_argn("riverfeedback", &river_feedback, sizeof(river_feedback)) &&
++	    river_feedback == 2 && strcmp(exec_path, "/Applications/Preferences.app/Preferences") == 0;
++#endif
++
+ 	/* Now, get the environment */
+ 	while (envv != 0LL) {
+ 		user_addr_t     env;
+@@ -5729,10 +5736,23 @@
+ 		/*
+ 		 * av[n...] = env[n]
+ 		 */
++#if defined(RIVER)
++		char *start = imgp->ip_strendp;
++		size_t saved_strings = imgp->ip_strspace, saved_args = imgp->ip_argspace;
++#endif
+ 		error = exec_add_user_string(imgp, env, imgp->ip_seg, TRUE);
+ 		if (error) {
+ 			goto bad;
+ 		}
++#if defined(RIVER)
++		/* Preferences may load only the kernel-supplied River library. */
++		if (river_haptic_settings && strncmp(start, "DYLD_", 5) == 0) {
++			imgp->ip_strendp = start;
++			imgp->ip_strspace = saved_strings;
++			imgp->ip_argspace = saved_args;
++			continue;
++		}
++#endif
+ 		if (imgp->ip_argspace < new_ptr_size) {
+ 			error = E2BIG;
+ 			goto bad;
+@@ -5748,6 +5768,17 @@
+ 	 * DYLD_INSERT_LIBRARIES for a GL library under development). dyld only
+ 	 * honours DYLD_* because sweet_amfi.c answers its policy query for NAME.
+ 	 */
++	if (river_haptic_settings) {
++		static const char settings_env[] =
++		    "DYLD_INSERT_LIBRARIES=/usr/local/lib/libRiverHapticSettings.dylib";
++		error = exec_add_user_string(imgp, CAST_USER_ADDR_T(settings_env), UIO_SYSSPACE, TRUE);
++		if (error || imgp->ip_argspace < new_ptr_size) {
++			error = error ? error : E2BIG;
++			goto bad;
++		}
++		imgp->ip_argspace -= new_ptr_size;
++		imgp->ip_envc++;
++	}
+ 	const char *river_env_args[] = { "riverenv", "riverenv2" };
+ 	for (unsigned int i = 0; i < sizeof(river_env_args) / sizeof(river_env_args[0]); i++) {
+ 		char river_env[160];
+diff --git a/bsd/kern/sweet_amfi.c b/bsd/kern/sweet_amfi.c
+--- a/bsd/kern/sweet_amfi.c
++++ b/bsd/kern/sweet_amfi.c
+@@ -403,6 +403,7 @@
+ #define RIVER_AMFI_DYLD_POLICY  0x5a
+ #define RIVER_AMFI_DYLD_AT_PATH 0x1ull
+ #define RIVER_AMFI_DYLD_ALLOW   0x7bull
++#define RIVER_AMFI_DYLD_SETTINGS 0x63ull /* @-paths, path vars, optional insert, interposing */
+ 
+ static int
+ river_amfi_syscall(struct proc *p, int call, user_addr_t arg)
+@@ -416,6 +417,20 @@
+ 		return ENOPOLICY;
+ 	}
+ 	proc_name(proc_pid(p), name, sizeof(name));
++	int river_feedback = 0;
++	if (strcmp(name, "Preferences") == 0 &&
++	    PE_parse_boot_argn("riverfeedback", &river_feedback, sizeof(river_feedback)) &&
++	    river_feedback == 2) {
++		vnode_t executable = proc_getexecutablevnode(p);
++		vnode_t settings = NULLVP;
++		int error = vnode_lookup("/Applications/Preferences.app/Preferences",
++		    VNODE_LOOKUP_NOFOLLOW, &settings, vfs_context_kernel());
++		if (executable && !error && executable == settings) {
++			flags = RIVER_AMFI_DYLD_SETTINGS;
++		}
++		if (settings) vnode_put(settings);
++		if (executable) vnode_put(executable);
++	}
+ 	for (unsigned int i = 0; i < sizeof(env_args) / sizeof(env_args[0]); i++) {
+ 		if (!PE_parse_boot_argn(env_args[i], env, sizeof(env)) ||
+ 		    (sep = strchr(env, ':')) == NULL) {
