@@ -5,6 +5,17 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Restored 0358 self-timed diagnostic staging (2026-11-20)
+
+The coordinated slot verified the restored startup-helper hash, responsive
+SpringBoard/mediaserverd, enabled audio and associated Wi-Fi. USB staging of
+the synthetic clip timed out before launching the decoder. Cleanup removed
+the staged path and found no residual diagnostic process. A single trusted
+Wi-Fi recovery read the same healthy baseline, then timed out retrieving
+kernel diagnostics before staging. The self-timed decoder did not execute.
+Both attempts retained transport evidence and released the reservation.
+Future verification needs a new explicit coordinator slot.
+
 ## Self-timed native video diagnostic prepared (2026-11-20)
 
 The standalone probe now records its phase and starts a ten-second deadline
