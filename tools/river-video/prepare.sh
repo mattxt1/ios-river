@@ -25,11 +25,11 @@ ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24 \
 ffmpeg -hide_banner -loglevel error -i "$output/clip.mp4" -map 0:v:0 -c copy \
     -bsf:v h264_mp4toannexb -an -f h264 "$output/clip.h264"
 
-for name in decode pixel elementary; do
+for name in decode pixel elementary surface-roundtrip; do
     frameworks="-framework Foundation -framework CoreVideo"
     case "$name" in
         decode|elementary) frameworks="$frameworks -framework AVFoundation -framework CoreMedia -framework VideoToolbox" ;;
-        pixel) frameworks="$frameworks -framework IOSurface" ;;
+        pixel|surface-roundtrip) frameworks="$frameworks -framework IOSurface" ;;
     esac
     # The framework list above consists only of fixed arguments.
     xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=16.0 -O2 \

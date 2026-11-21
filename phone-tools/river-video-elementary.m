@@ -63,10 +63,12 @@ int main(int argc, const char *argv[])
 {
     @autoreleasepool {
         setvbuf(stdout, NULL, _IOLBF, 0);
-        if (argc != 2) {
-            fprintf(stderr, "usage: river-video-elementary FILE.h264pack\n");
+        if ((argc != 2 && argc != 3) || (argc == 3 && strcmp(argv[2], "local") && strcmp(argv[2], "default"))) {
+            fprintf(stderr, "usage: river-video-elementary FILE.h264pack [local|default]\n");
             return 2;
         }
+        BOOL local = argc == 2 || !strcmp(argv[2], "local");
+        printf("decoder_api=%s caller_uid=%u\n", local ? "local-option" : "public-default", getuid());
         struct timespec started;
         clock_gettime(CLOCK_MONOTONIC, &started);
         if (river_video_start_phased_deadline()) return 1;
@@ -98,7 +100,7 @@ int main(int argc, const char *argv[])
         OSStatus status;
         uint64_t sessionStarted = river_video_now();
         fprintf(stderr, "phase=session-create-start\n");
-        {
+        if (local) {
             // Verified against the iOS 16.7 export and call site. The option
             // makes the standalone process own decoding and its diagnostics.
             typedef OSStatus (*CreateWithOptions)(CFAllocatorRef, CMVideoFormatDescriptionRef,
@@ -116,6 +118,9 @@ int main(int argc, const char *argv[])
             status = create(NULL, format, (__bridge CFDictionaryRef)spec,
                 (__bridge CFDictionaryRef)attributes, &callback,
                 (__bridge CFDictionaryRef)options, &session);
+        } else {
+            status = VTDecompressionSessionCreate(NULL, format, (__bridge CFDictionaryRef)spec,
+                (__bridge CFDictionaryRef)attributes, &callback, &session);
         }
         struct timespec ready;
         clock_gettime(CLOCK_MONOTONIC, &ready);

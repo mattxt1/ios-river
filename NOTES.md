@@ -5,6 +5,33 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Stock playback route discriminator prepared offline (2026-11-21)
+
+Stock Safari's original MP4 failure loaded320×180 metadata, then returned
+media error3 with zero frames. The root CLI AVAssetReader/default-VT path
+returned96 callback errors -12902. The successful registered UIKit app uses
+pre-extracted packets and AllowClientProcessDecode, avoiding both the asset
+reader and default decoder route. Its success does not establish stock
+Safari coverage or hardware acceleration.
+
+The changed elementary probe compares public-default VT creation against
+its preserved local option using the identical original96-frame compressed
+fixture and BGRA output request. Both real host routes produced96 changing
+frames and identical sampled pixel hashes. Caller UID and phase/deadline
+logs are retained. Signed route probe SHA-256
+dd248f392d5dcc469b589d63e4cc5d26d934f180cd992309c3f4691275741a59.
+Original packet fixture SHA-256
+9ec9713ef263d794bfe51a7ad13dbe90560a82917efb1ac0a06277ea8dbd77b7.
+
+A bounded IOSurface port roundtrip/reconstruction check is also prepared.
+It releases the producer, imports its exported port and checks reconstructed
+BGRA/NV12 geometry and visible pixel bytes. Both passed on the host. This
+checks same-process port lifetime/reconstruction, not cross-process transport.
+It can expose a concrete surface defect if the default route fails on River.
+No missing-scaler or surface-lifetime fix is claimed from the current evidence.
+The successful app/archive and visible-motion outputs remain preserved.
+No phone action during this work. A new explicit slot is required.
+
 ## Native UIKit moving clip verified on restored 0358 (2026-11-21)
 
 The authorized concurrent run matched fresh kern.bootargs against the

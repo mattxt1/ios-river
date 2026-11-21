@@ -166,3 +166,30 @@ synthetic timeval and checks current, older and truncated markers. Supplying
 a retained kernel file also tests the exact parser against real 0362 data.
 The retained logs did not contain a kern.boottime value, so its historical
 value cannot be validated offline. The live helper must obtain it freshly.
+
+## Stock playback boundary comparison
+
+The elementary probe accepts an optional local or default route. The
+omitted argument preserves its verified local behavior. The default route
+calls public VTDecompressionSessionCreate with the same pre-extracted NALs,
+format description, BGRA request, callbacks and deadlines. It logs caller
+UID to retain app-versus-shell context. The public API may select a remote
+service on River; the prior native failure trace did so. The Mac chooses
+its own available decoder and is a host-validity check for the comparison.
+
+Run test-route-compare.py MAC_BINARY FIXTURE to verify both real decode
+paths and their sampled output hashes. Both passed the original96-frame
+fixture on the Mac. River comparison remains pending. Default failing
+while local passes would narrow the failure to route-specific setup,
+decode or output transport, without implicating the MP4 demuxer. Both
+passing would move the next test toward AVFoundation/stock-player format
+and rendering behavior. A timeout must be interpreted using its phase.
+
+The separate river-video-surface-roundtrip probe creates IOSurface-backed
+BGRA and NV12 buffers, writes a known pattern, exports a Mach port, releases
+the producer, imports the surface and reconstructs a CoreVideo buffer.
+It checks dimensions and visible pixels with a10-second diagnostic deadline
+and12-second hard exit. Both formats passed on the Mac. This is a
+same-process port lifetime/reconstruction check. It does not validate
+cross-process messaging. A River failure would identify an independent
+surface boundary to repair before changing stock app behavior.
