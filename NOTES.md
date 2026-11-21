@@ -5,6 +5,28 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0367 single stock Safari attempt inconclusive before page load (2026-11-21)
+
+The coordinator authorized one bounded native HTMLVideoElement test on the
+same0367 boot, without user interaction, fallback or reboot. Read-only preflight
+confirmed unlocked Home, unchanged SpringBoard26/mediaserverd28, healthy audio
+and associated Wi-Fi. The originalMP4 hash matched the earlier failing fixture.
+A scoped host server exposed only the native test page and synthetic MP4 at
+the host LAN address. openurl returned yes/exit0. Concurrent sampler returned0.
+
+The HTTP server received no requests during the capture interval. Readbacks
+at indices24 and48 show a black app area with the status bar. No test page,
+media status or video motion was observed. This attempt is inconclusive for
+stock playback because page loading did not reach the server. The earlier
+public-default96-frame decode result remains verified independently.
+
+Safari was closed, the owned server stopped, both staged test tools removed
+and verified absent, no Safari/sampler process remained, and the baseline
+service PIDs/audio/Wi-Fi were unchanged. Reservation released. No retry.
+Private evidence is work/safari-0367-20261121T071001577287Z in the milestone
+workspace. The coordinator received the result. A future separate slot should
+isolate browser startup and HTTP reachability before another playback attempt.
+
 ## 0367 NV12 and public-default native decode verified (2026-11-21)
 
 The coordinator authorized temporary0367 boot after user bootloader confirmation.
