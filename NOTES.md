@@ -44,7 +44,9 @@ completed about 23 ms after endpoint validation with HCI/LMP version
 blocked=0, error=0. The signed endpoint observer ran over trusted USB after
 a byte-for-byte readback. The expected UART/power device nodes, Bluetooth
 I/O Registry services and both Apple UART controls were absent. The native
-HCI bridge, discovery, pairing and reconnect remain open.
+HCI bridge, discovery, pairing and reconnect remain open. The user
+confirmed Home worked after unlock through the coordinating chat. River
+was left on temporary 0359 and the Bluetooth reservation was released.
 
 ## 0357–0358 automatic audio startup (2026-11-20)
 
