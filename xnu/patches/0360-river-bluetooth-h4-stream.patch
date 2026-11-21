@@ -1,0 +1,401 @@
+diff --git a/bsd/dev/sweet_keys.c b/bsd/dev/sweet_keys.c
+--- a/bsd/dev/sweet_keys.c
++++ b/bsd/dev/sweet_keys.c
+@@ -3148,6 +3148,7 @@
+ }
+ 
+ #include "river_bt_probe.h"
++#include "river_bt_stream.h"
+ 
+ static void
+ river_wcnss_thread(void *arg, wait_result_t result)
+@@ -3160,6 +3161,7 @@
+  }
+  river_wcnss_probe();
+  river_bt_probe(river_smd_smem, river_smd_ipc);
++ river_bt_register_stream(river_smd_smem, river_smd_ipc);
+  if (river_dxe_ready) {
+   printf("RIVER DXE: persistent 10ms RX polling started\n");
+   for (unsigned ticks = 0; river_dxe_ready; ticks++) {
+diff --git a/bsd/dev/river_bt_h4.h b/bsd/dev/river_bt_h4.h
+new file mode 100644
+--- /dev/null
++++ b/bsd/dev/river_bt_h4.h
+@@ -0,0 +1,41 @@
++/* H4 framing for the command/event and ACL channels provided by Pronto. */
++#define RIVER_H4_COMMAND 0x01u
++#define RIVER_H4_ACL     0x02u
++#define RIVER_H4_EVENT   0x04u
++#define RIVER_H4_ACL_MAX 4096u
++#define RIVER_H4_MAX     (5u + RIVER_H4_ACL_MAX)
++#define RIVER_H4_QUEUE   16384u
++
++struct river_h4_queue {
++ uint8_t bytes[RIVER_H4_QUEUE];
++ unsigned head;
++ unsigned count;
++};
++
++/* Return a full H4 frame length, 0 for an incomplete header, or -1 for an
++ * unsupported type or oversized ACL frame. The caller checks payload length. */
++static int
++river_h4_length(const uint8_t *header, unsigned available, bool receive)
++{
++ if (!available) return 0;
++ switch (header[0]) {
++ case RIVER_H4_COMMAND:
++  return receive ? -1 : available < 4 ? 0 : 4 + header[3];
++ case RIVER_H4_EVENT:
++  return !receive ? -1 : available < 3 ? 0 : 3 + header[2];
++ case RIVER_H4_ACL: {
++  if (available < 5) return 0;
++  unsigned payload = header[3] | (unsigned)header[4] << 8;
++  return payload <= RIVER_H4_ACL_MAX ? (int)(5 + payload) : -1;
++ }
++ default:
++  return -1;
++ }
++}
++
++static void
++river_h4_copy(const struct river_h4_queue *queue, uint8_t *out, unsigned count)
++{
++ for (unsigned i = 0; i < count; i++)
++  out[i] = queue->bytes[(queue->head + i) & (RIVER_H4_QUEUE - 1)];
++}
+diff --git a/bsd/dev/river_bt_stream.h b/bsd/dev/river_bt_stream.h
+new file mode 100644
+--- /dev/null
++++ b/bsd/dev/river_bt_stream.h
+@@ -0,0 +1,331 @@
++/* Apple H4BC/POSIX stream over River's WCNSS SMD command/event and ACL rings.
++ * Socket identity, queues and channel ownership are serialized by the mutex.
++ * The WCNSS polling thread never waits on this stream or services its socket. */
++#include <sys/kern_control.h>
++#include <sys/kauth.h>
++#include <sys/proc.h>
++#include <sys/termios.h>
++#include <sys/ttycom.h>
++#include <sys/vnode.h>
++#include "river_bt_h4.h"
++
++struct river_bt_channel {
++ uint32_t info;
++ uint32_t fifo;
++};
++
++static LCK_GRP_DECLARE(river_bt_grp, "river-bt-stream");
++static LCK_MTX_DECLARE(river_bt_lock, &river_bt_grp);
++
++static struct {
++ vm_offset_t smem;
++ vm_offset_t ipc;
++ struct river_bt_channel channel[2]; /* command/event, ACL */
++ kern_ctl_ref control;
++ uint32_t unit;
++ bool available;
++ bool opened;
++ struct termios terminal;
++ struct river_h4_queue tx;
++ uint8_t packet[RIVER_H4_MAX];
++ unsigned sent[2];
++ unsigned received[2];
++} river_bt;
++
++static bool
++river_bt_caller(void)
++{
++ uid_t uid = kauth_cred_getuid(kauth_cred_get());
++ if (uid == 0) return true; /* Signed root maintenance probe. */
++ if (uid != 501) return false;
++ vnode_t caller = proc_getexecutablevnode(current_proc());
++ if (!caller) return false;
++ const char *const paths[] = { "/usr/sbin/bluetoothd", "/usr/sbin/BlueTool" };
++ bool allowed = false;
++ for (unsigned i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
++  vnode_t binary = NULLVP;
++  int error = vnode_lookup(paths[i], VNODE_LOOKUP_NOFOLLOW, &binary, vfs_context_kernel());
++  allowed = !error && caller == binary;
++  if (binary) vnode_put(binary);
++  if (allowed) break;
++ }
++ vnode_put(caller);
++ return allowed;
++}
++
++static bool
++river_bt_clean_channel(uint32_t info)
++{
++ vm_offset_t smem = river_bt.smem;
++ uint32_t tx = ri_rd(smem, info + 16), rx = ri_rd(smem, info + 32);
++ return ri_rd(smem, info) == 0 && ri_rd(smem, info + 20) <= 2 &&
++     tx < RIVER_BT_FIFO_HALF && rx < RIVER_BT_FIFO_HALF &&
++     tx == ri_rd(smem, info + 12) && rx == ri_rd(smem, info + 36);
++}
++
++/* Match the two-stage handshake used by the verified one-shot probe.
++ * Both local endpoints stay owned until close, including on partial failure. */
++static bool
++river_bt_open_channels(void)
++{
++ vm_offset_t smem = river_bt.smem, ipc = river_bt.ipc;
++ uint32_t cmd = river_bt.channel[0].info, acl = river_bt.channel[1].info;
++ if (!river_bt_clean_channel(cmd) || !river_bt_clean_channel(acl)) return false;
++ for (uint32_t state = 1; state <= 2; state++) {
++  river_bt_state(smem, ipc, cmd, state);
++  river_bt_state(smem, ipc, acl, state);
++  bool ready = false;
++  for (unsigned i = 0; i < 80; i++) {
++   uint32_t remote_cmd = ri_rd(smem, cmd + 20), remote_acl = ri_rd(smem, acl + 20);
++   if (remote_cmd > 2 || remote_acl > 2) break;
++   if (remote_cmd >= state && remote_acl >= state) {
++    ready = true;
++    break;
++   }
++   ri_wait(5);
++  }
++  if (!ready) {
++   river_bt_state(smem, ipc, cmd, 0);
++   river_bt_state(smem, ipc, acl, 0);
++   return false;
++  }
++ }
++ return true;
++}
++
++static void
++river_bt_close_channels(void)
++{
++ if (!river_bt.opened) return;
++ river_bt.opened = false;
++ river_bt_state(river_bt.smem, river_bt.ipc, river_bt.channel[0].info, 0);
++ river_bt_state(river_bt.smem, river_bt.ipc, river_bt.channel[1].info, 0);
++ printf("RIVER BT: stream closed cmd_tx=%u evt_rx=%u acl_tx=%u acl_rx=%u\n",
++     river_bt.sent[0], river_bt.received[0], river_bt.sent[1], river_bt.received[1]);
++}
++
++static errno_t
++river_bt_connect(kern_ctl_ref ref, struct sockaddr_ctl *address, void **context)
++{
++ if (!river_bt_caller()) return EPERM;
++ lck_mtx_lock(&river_bt_lock);
++ if (!river_bt.available || river_bt.unit) {
++  int error = river_bt.available ? EBUSY : ENXIO;
++  lck_mtx_unlock(&river_bt_lock);
++  return error;
++ }
++ river_bt.unit = address->sc_unit;
++ *context = &river_bt;
++ lck_mtx_unlock(&river_bt_lock);
++ /* XNU serializes connect and close for this socket. The worker sees
++  * opened=false until the hardware handshake has completed. */
++ bool opened = river_bt_open_channels();
++ lck_mtx_lock(&river_bt_lock);
++ river_bt.opened = opened;
++ river_bt.tx.head = river_bt.tx.count = 0;
++ bzero(river_bt.sent, sizeof(river_bt.sent));
++ bzero(river_bt.received, sizeof(river_bt.received));
++ lck_mtx_unlock(&river_bt_lock);
++ printf("RIVER BT: stream channel open result=%u\n", opened);
++ return opened ? 0 : EIO;
++}
++
++static errno_t
++river_bt_disconnect(kern_ctl_ref ref, uint32_t unit, void *context)
++{
++ lck_mtx_lock(&river_bt_lock);
++ if (context == &river_bt && river_bt.unit == unit) {
++  river_bt_close_channels();
++  river_bt.unit = 0;
++  river_bt.tx.head = river_bt.tx.count = 0;
++ }
++ lck_mtx_unlock(&river_bt_lock);
++ return 0;
++}
++
++static errno_t
++river_bt_send(kern_ctl_ref ref, uint32_t unit, void *context, mbuf_t data, int flags)
++{
++ struct river_h4_queue *queue = &river_bt.tx;
++ lck_mtx_lock(&river_bt_lock);
++ size_t length = mbuf_pkthdr_len(data);
++ int error = 0;
++ if (!river_bt.opened || river_bt.unit != unit || context != &river_bt) {
++  error = ENOTCONN;
++ } else if (length > RIVER_H4_QUEUE - queue->count) {
++  error = ENOBUFS;
++ } else {
++  unsigned write = (queue->head + queue->count) & (RIVER_H4_QUEUE - 1);
++  size_t first = MIN(length, RIVER_H4_QUEUE - write);
++  error = mbuf_copydata(data, 0, first, queue->bytes + write);
++  if (!error && first < length)
++   error = mbuf_copydata(data, first, length - first, queue->bytes);
++  if (!error) queue->count += (unsigned)length;
++ }
++ lck_mtx_unlock(&river_bt_lock);
++ mbuf_freem(data);
++ return error;
++}
++
++static errno_t
++river_bt_getopt(kern_ctl_ref ref, uint32_t unit, void *context, int opt, void *data, size_t *length)
++{
++ if ((unsigned)opt != (unsigned)TIOCGETA) return ENOPROTOOPT;
++ if (data && *length < sizeof(struct termios)) return EINVAL;
++ lck_mtx_lock(&river_bt_lock);
++ if (data) memcpy(data, &river_bt.terminal, sizeof(struct termios));
++ lck_mtx_unlock(&river_bt_lock);
++ *length = sizeof(struct termios);
++ return 0;
++}
++
++static errno_t
++river_bt_setopt(kern_ctl_ref ref, uint32_t unit, void *context, int opt, void *data, size_t length)
++{
++ if ((unsigned)opt != (unsigned)TIOCSETA) return ENOPROTOOPT;
++ if (!data || length != sizeof(struct termios)) return EINVAL;
++ /* Preserve the client's termios view. The underlying transport is SMD. */
++ lck_mtx_lock(&river_bt_lock);
++ memcpy(&river_bt.terminal, data, sizeof(struct termios));
++ lck_mtx_unlock(&river_bt_lock);
++ return 0;
++}
++
++static bool
++river_bt_transfer_tx(void)
++{
++ struct river_h4_queue *queue = &river_bt.tx;
++ uint8_t header[5];
++ unsigned available = MIN(queue->count, sizeof(header));
++ river_h4_copy(queue, header, available);
++ int size = river_h4_length(header, available, false);
++ if (size < 0) return false;
++ if (!size || (unsigned)size > queue->count) return true;
++
++ unsigned index = header[0] == RIVER_H4_ACL;
++ struct river_bt_channel ch = river_bt.channel[index];
++ vm_offset_t smem = river_bt.smem;
++ uint32_t head = ri_rd(smem, ch.info + 16), tail = ri_rd(smem, ch.info + 12);
++ unsigned payload = (unsigned)size - 1;
++ unsigned total = RIVER_BT_SMD_HEADER + payload;
++ if (head >= RIVER_BT_FIFO_HALF || tail >= RIVER_BT_FIFO_HALF) return false;
++ if (((tail - head - 1) & RIVER_BT_FIFO_MASK) < total) return true;
++
++ uint8_t *packet = river_bt.packet;
++ river_h4_copy(queue, packet, (unsigned)size);
++ volatile uint8_t *fifo = (volatile uint8_t *)(smem + ch.fifo);
++ for (unsigned i = 0; i < total; i++) {
++  uint8_t byte = i < 4 ? (uint8_t)(payload >> (8 * i)) :
++      i < RIVER_BT_SMD_HEADER ? 0 : packet[1 + i - RIVER_BT_SMD_HEADER];
++  fifo[(head + i) & RIVER_BT_FIFO_MASK] = byte;
++ }
++ __asm__ volatile("dmb sy" ::: "memory");
++ ri_wr(smem, ch.info + 16, (head + total) & RIVER_BT_FIFO_MASK);
++ ri_wr(smem, ch.info + 8, (1u << 16) | 1u);
++ ri_wr(river_bt.ipc, 0, 1u << 17);
++ queue->head = (queue->head + (unsigned)size) & (RIVER_H4_QUEUE - 1);
++ queue->count -= (unsigned)size;
++ river_bt.sent[index]++;
++ return true;
++}
++
++static bool
++river_bt_transfer_rx(unsigned index)
++{
++ struct river_bt_channel ch = river_bt.channel[index];
++ vm_offset_t smem = river_bt.smem;
++ uint32_t head = ri_rd(smem, ch.info + 36), tail = ri_rd(smem, ch.info + 32);
++ if (head >= RIVER_BT_FIFO_HALF || tail >= RIVER_BT_FIFO_HALF) return false;
++ unsigned available = (head - tail) & RIVER_BT_FIFO_MASK;
++ if (available < RIVER_BT_SMD_HEADER) return true;
++ uint32_t fifo = ch.fifo + RIVER_BT_FIFO_HALF;
++ unsigned payload = river_smd_word(smem, fifo, tail);
++ if (payload < (index ? 4u : 2u) || payload > (index ? RIVER_H4_MAX - 1 : 257u))
++  return false;
++ unsigned total = payload + RIVER_BT_SMD_HEADER;
++ if (available < total) return true;
++
++ uint8_t *packet = river_bt.packet;
++ packet[0] = index ? RIVER_H4_ACL : RIVER_H4_EVENT;
++ for (unsigned i = 0; i < payload; i++)
++  packet[i + 1] = *(volatile uint8_t *)(smem + fifo + ((tail + RIVER_BT_SMD_HEADER + i) & RIVER_BT_FIFO_MASK));
++ if (river_h4_length(packet, payload + 1, true) != (int)(payload + 1)) return false;
++ /* No data are consumed on a full socket. The peer retains its flow control.
++  * The control API releases the socket lock before calling our callbacks. */
++ int error = ctl_enqueuedata(river_bt.control, river_bt.unit, packet, payload + 1, 0);
++ if (error == ENOBUFS || error == ENOMEM) return true;
++ if (error) return false;
++ __asm__ volatile("dmb sy" ::: "memory");
++ ri_wr(smem, ch.info + 32, (tail + total) & RIVER_BT_FIFO_MASK);
++ ri_wr(smem, ch.info + 28, 1u << 8);
++ ri_wr(river_bt.ipc, 0, 1u << 17);
++ river_bt.received[index]++;
++ return true;
++}
++
++static void
++river_bt_worker(void *arg, wait_result_t result)
++{
++ for (;;) {
++  lck_mtx_lock(&river_bt_lock);
++  if (river_bt.opened) {
++   bool online = ri_rd(river_bt.smem, river_bt.channel[0].info + 20) == 2 &&
++       ri_rd(river_bt.smem, river_bt.channel[1].info + 20) == 2;
++   if (!online || !river_bt_transfer_tx() ||
++       !river_bt_transfer_rx(0) || !river_bt_transfer_rx(1)) {
++    printf("RIVER BT: stream fault, releasing local channels\n");
++    river_bt_close_channels();
++   }
++  }
++  bool active = river_bt.opened;
++  lck_mtx_unlock(&river_bt_lock);
++  ri_wait(active ? 2 : 25);
++ }
++}
++
++static void
++river_bt_register_stream(vm_offset_t smem, vm_offset_t ipc)
++{
++ uint32_t mode = 0;
++ if (!PE_parse_boot_argn("rivbt", &mode, sizeof(mode)) || mode != 2) return;
++ struct river_bt_smd_item items[5] = {};
++ if (!smem || !ipc || !river_bt_lookup(smem, items) ||
++     !river_bt_named_channel(smem, items[0].offset, 7, "APPS_RIVA_BT_CMD") ||
++     !river_bt_named_channel(smem, items[0].offset, 8, "APPS_RIVA_BT_ACL")) {
++  printf("RIVER BT: stream channel layout unavailable\n");
++  return;
++ }
++ river_bt.smem = smem;
++ river_bt.ipc = ipc;
++ river_bt.channel[0] = (struct river_bt_channel){items[1].offset, items[2].offset};
++ river_bt.channel[1] = (struct river_bt_channel){items[3].offset, items[4].offset};
++ river_bt.terminal.c_cflag = CS8 | CREAD | CLOCAL;
++ river_bt.terminal.c_ispeed = river_bt.terminal.c_ospeed = 3000000;
++ struct kern_ctl_reg registration = {
++  .ctl_name = "com.apple.uart.bluetooth",
++  .ctl_flags = CTL_FLAG_REG_SOCK_STREAM,
++  .ctl_sendsize = 8192,
++  .ctl_recvsize = 32768,
++  .ctl_connect = river_bt_connect,
++  .ctl_disconnect = river_bt_disconnect,
++  .ctl_send = river_bt_send,
++  .ctl_getopt = river_bt_getopt,
++  .ctl_setopt = river_bt_setopt,
++ };
++ int error = ctl_register(&registration, &river_bt.control);
++ if (error) {
++  printf("RIVER BT: stream registration failed error=%d\n", error);
++  return;
++ }
++ thread_t worker = THREAD_NULL;
++ if (kernel_thread_start(river_bt_worker, NULL, &worker) != KERN_SUCCESS) {
++  ctl_deregister(river_bt.control);
++  printf("RIVER BT: stream worker could not start\n");
++  return;
++ }
++ thread_deallocate(worker);
++ lck_mtx_lock(&river_bt_lock);
++ river_bt.available = true;
++ lck_mtx_unlock(&river_bt_lock);
++ printf("RIVER BT: native POSIX H4 stream registered\n");
++}
