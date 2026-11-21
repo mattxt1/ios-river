@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise actual ADSP probe patch and malformed firmware without a phone."""
 import hashlib
+import gzip
 import importlib.util
 from pathlib import Path
 import struct
@@ -54,17 +55,22 @@ with tempfile.TemporaryDirectory() as d:
                     '-Wno-deprecated-declarations','-I',d,str(r/'tools/tests/river-adsp-stage-host.c'),'-o',str(binary)],check=True)
     subprocess.run([str(binary)],check=True)
     helper=(r/'phone-tools/river-adsp-status.c').read_text()
-    helper=helper.split('static int verify_image(int fd) {',1)[1].split('#pragma clang diagnostic pop',1)[0]
-    helper='static int verify_image(int fd) {'+helper
+    helper=helper.split('static int verify_image(gzFile image) {',1)[1].split('#pragma clang diagnostic pop',1)[0]
+    helper='static int verify_image(gzFile image) {'+helper
     helper=re.sub(r'(expected\[32\]=\{).*?(\};)',
                   lambda m:m[1]+','.join(hex(x) for x in digest)+m[2],helper,flags=re.S)
-    program='#include <CommonCrypto/CommonDigest.h>\n#include <unistd.h>\n#include <fcntl.h>\n#include <errno.h>\n#include <string.h>\n#include <assert.h>\n'+helper
-    program+='int main(int argc,char **argv) {assert(argc==3);int fd=open(argv[1],O_RDONLY);assert(fd>=0);int result=verify_image(fd);assert((result!=0)==(argv[2][0]==49));if(!result)assert(lseek(fd,0,SEEK_CUR)==0);close(fd);return 0;}\n'
+    program='#include <CommonCrypto/CommonDigest.h>\n#include <unistd.h>\n#include <fcntl.h>\n#include <errno.h>\n#include <string.h>\n#include <assert.h>\n#include <zlib.h>\n'+helper
+    program+='int main(int argc,char **argv) {assert(argc==3);gzFile image=gzopen(argv[1],"rb");assert(image);int result=verify_image(image);assert((result!=0)==(argv[2][0]==49));if(!result)assert(gztell(image)==0);gzclose(image);return 0;}\n'
     (root/'image-helper.c').write_text(program)
     binary=root/'image-helper'
-    subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-Wno-deprecated-declarations',str(root/'image-helper.c'),'-o',str(binary)],check=True)
+    subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-Wno-deprecated-declarations',str(root/'image-helper.c'),'-lz','-o',str(binary)],check=True)
     image=root/'image.bin';image.write_bytes(page*(fw.SIZE//len(page)))
     subprocess.run([str(binary),str(image),'0'],check=True)
+    compressed=root/'image.bin.gz'
+    compressed.write_bytes(gzip.compress(image.read_bytes()))
+    subprocess.run([str(binary),str(compressed),'0'],check=True)
+    compressed.write_bytes(compressed.read_bytes()[:-128])
+    subprocess.run([str(binary),str(compressed),'1'],check=True)
     with image.open('r+b') as f:f.write(b'X')
     subprocess.run([str(binary),str(image),'1'],check=True)
     image.write_bytes(page)
