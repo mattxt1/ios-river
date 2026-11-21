@@ -37,11 +37,28 @@ It checks termios, single ownership, and reports controller HCI version,
 address shape and buffer size, then closes/reopens once and repeats the
 version query. It sends no scan, pairing or reset commands.
 
-0360 has not been booted. All phone actions require a new coordinated
-slot and the reservation. AirPods Max are selected for the later native
-discovery, pairing and reconnect test. That test requires native service
-bring-up. The 0360 candidate and signed diagnostic are in the private
-Bluetooth work directory.
+The guarded temporary 0360 boot passed the user's Home check. The kernel
+registered the POSIX H4 stream. The signed probe was staged and read back
+over trusted Wi-Fi after a USB connection timeout that preceded probe
+execution. The first open succeeded. The kernel logged local teardown with
+cmd_tx=3, evt_rx=3, acl_tx=0, acl_rx=0. The probe reaches its second open
+only after termios round-trip, EBUSY for a second client and all three HCI
+Command Complete checks pass. Its second open after a 250 ms delay failed
+with EIO. The kernel logged open result 0. The probe did not send a second
+session command. The first session's numeric output was lost because the
+local runner discarded stdout on a nonzero exit. The local runner now
+preserves stdout on failure. The 0360 kernel lacks per-stage and cursor
+readback for the failed reopen, so its cause and the peer's final channel
+state are unresolved. Do not rerun on this boot without a fresh slot and
+a reasoned plan.
+
+Post-check Wi-Fi was associated (state 4/result 1), audio reported
+enabled=1 worker=1 blocked=0 error=0, and system processes were alive.
+The device was left on temporary 0360 and the reservation released.
+AirPods Max are selected for the later native discovery, pairing and
+reconnect test. Native service startup and physical ACL traffic remain
+unverified. The private work directory retains the pre-boot capture,
+registration and post-check kernel logs, and signed probe readback result.
 
 ## 0359 River Bluetooth command-channel diagnostic (2026-11-20)
 
