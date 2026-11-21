@@ -8,6 +8,43 @@
 #include <sys/sysctl.h>
 #include <math.h>
 
+/* The iOS CoreAudio library exports the AudioObject ABI used here.
+ * The SDK only declares these HAL property functions for macOS. */
+struct hal_address {
+ uint32_t selector, scope, element;
+};
+extern int32_t AudioObjectGetPropertyData(uint32_t object, const struct hal_address *address,
+ uint32_t qualifier_size, const void *qualifier, uint32_t *size, void *data);
+
+static NSDictionary *actuator_route(void) {
+ const struct hal_address devices = {'dev#', 'glob', 0};
+ const struct hal_address uid = {'uid ', 'glob', 0};
+ const struct hal_address lookup = {'uidd', 'glob', 0};
+ CFStringRef actuator = CFSTR("Actuator");
+ uint32_t ids[256], size = sizeof(ids), named = 0, readable = 0;
+ uint32_t object = 0, lookup_size = sizeof(object);
+ int32_t status = AudioObjectGetPropertyData(1, &devices, 0, NULL, &size, ids);
+ int32_t lookup_status = AudioObjectGetPropertyData(1, &lookup, sizeof(actuator), &actuator,
+     &lookup_size, &object);
+ BOOL valid = !status && size <= sizeof(ids) && size % sizeof(ids[0]) == 0;
+ if (valid) {
+  for (unsigned i = 0; i < size / sizeof(ids[0]); ++i) {
+   CFStringRef name = NULL;
+   uint32_t name_size = sizeof(name);
+   if (!AudioObjectGetPropertyData(ids[i], &uid, 0, NULL, &name_size, &name) &&
+       name_size == sizeof(name) && name) {
+    ++readable;
+    named += CFEqual(name, actuator);
+    CFRelease(name);
+   }
+  }
+ }
+ return @{@"enumeration_status":@(status), @"enumeration_valid":@(valid),
+  @"devices":@(valid ? size / sizeof(ids[0]) : 0), @"readable_uids":@(readable),
+  @"actuator_devices":@(named), @"uid_lookup_status":@(lookup_status),
+  @"uid_lookup_found":@(!lookup_status && lookup_size == sizeof(object) && object != 0)};
+}
+
 static id sysctl_value(const char *name) {
  size_t size=0;
  if(sysctlbyname(name,NULL,&size,NULL,0)!=0 || size>4096)return NSNull.null;
@@ -75,6 +112,7 @@ int main(int argc,char **argv){@autoreleasepool{
   @"battery":properties("SweetBattery",@[@"SweetBatteryPercent",@"Voltage",@"Amperage",@"ExternalConnected",@"ExternalChargeCapable",@"IsCharging",@"FullyCharged",@"SweetBatterySampleAvailable",@"SweetBatterySampleStale",@"RiverChargerState",@"RiverChargerError",@"RiverChargerTemperatureStatus",@"RiverChargerModes",@"RiverChargerCommand",@"RiverPowerPath"]),
   @"display":properties("AppleCLCD",@[@"RiverHardwareBacklight",@"RiverBacklightMaxNits",@"IOMFBBrightnessLevel",@"IOMFBLinearBrightnessLevel"]),
   @"core_haptics":@{@"supports_haptics":@(cap.supportsHaptics),@"supports_audio":@(cap.supportsAudio),@"note":@"Framework capability is not physical playback evidence"},
+  @"actuator_route":actuator_route(),
   @"feedback_engine_methods":methods(@"_UIFeedbackEngine"),
   @"feedback_generator_methods":methods(@"_UIFeedbackGenerator"),
   @"keyboard_feedback_methods":methods(@"_UIKeyboardFeedbackGenerator"),
