@@ -372,3 +372,56 @@ Decoded reader BGRA reported95 consecutive hash changes across96 images; NV12
 reported96. No real-mode exception was observed and media-service PID stayed28.
 Stock Safari's separately observed MediaError3 is still unresolved beyond these
 tested local-file reader/decode paths. No Safari rerun occurred in the asset slot.
+
+## AVPlayerItem local/HTTP discriminator, prepared offline
+
+All four reader/decode paths passed on River while the separately gated Safari
+run still failed with a media-service exception termination. The next probe
+uses a normal AVPlayerItem/AVPlayer plus AVPlayerItemVideoOutput. It changes
+only the asset source between the exact local MP4 and scoped HTTP delivery of
+the same bytes. It leaves buffering policy defaults unchanged, mutes playback,
+adds a BGRA IOSurface output, and polls it through a main run loop. It records
+player/item status, time-control/wait reason, NSError chain, bounded item-error
+log, actual end-of-playback notification, changing pixel hashes and cleanup.
+The directly linked own-process exception recorder is the River-verified code.
+No player layer, display app, browser or alternate codec is used.
+
+```sh
+sh tools/river-video/build-player-diagnostic.sh host /local/new-player-host
+sh tools/river-video/build-player-diagnostic.sh ios /local/new-player-ios
+python3 tools/river-video/test-player-diagnostic.py /local/new-player-host/river-video-player-diagnostic /local/original.mp4 /local/new-results
+```
+
+The helper accepts only the exact local fixture or a scoped HTTP URL at the
+verified USB/LAN host address and port8772. The separate player-server.js checks
+the original MP4 SHA before serving a nonce path, supports byte ranges and logs
+requests. It exposes no unrelated file or page and stops after60seconds plus
+explicit runner cleanup. A host-only loopback URL is accepted for integration
+tests. New LAN addresses require deliberate helper/server configuration.
+
+Startup has the existing20/22-second diagnostic/hard limits. Ready-to-play
+starts a separate10/12-second playback budget. The helper normally reports a
+structured failure at19seconds of startup or9seconds after readiness, allowing
+bounded teardown; signal deadlines remain active if framework cleanup blocks.
+The host cap is40seconds. Success requires readiness, the actual item-end
+notification, current time at least3.9seconds, at least3 images and2 hash changes,
+and no bad image. Output counts are observations, not a guaranteed capture of
+every presented frame. These pixel readbacks do not establish on-screen motion.
+
+Final host checks passed local and scoped HTTP paths with96 changing BGRA
+outputs each and actual item-end notifications. HTTP byte-range content matched.
+A404 returned a nested URL/OSStatus error, and a deliberately stalled source
+stopped at about19seconds with a structured startup timeout. No device action.
+
+The private player-0367-slot.py is offline by default. Proposed future slot on
+verified0367 checks fresh boot provenance, baseline and staged fingerprints,
+runs local playback once, and stops if it fails. Only after local success does
+it serve and run the identical clip through HTTP once. It preserves bounded
+failure evidence, stops on service restart, cleans only its files/server, and
+releases only after healthy baseline checks. It never launches Safari.
+
+| Outcome | Next boundary supported by the evidence |
+| --- | --- |
+| Local player fails | Normal player/item lifecycle differs from the passed asset-reader paths; inspect its errors and own-task exception evidence before HTTP. |
+| Local passes, HTTP fails | Network-backed player asset path differs with identical clip bytes. |
+| Both pass | Reader/decode and tested player/output paths pass; layer presentation and WebKit's process/context remain untested. This does not prove Safari fixed. |

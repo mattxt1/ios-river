@@ -5,6 +5,33 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Offline AVPlayerItem local/HTTP discriminator prepared (2026-11-21)
+
+Preserved exact0367 asset metrics and original Safari abort evidence. New
+standalone probe uses normal AVPlayerItem/AVPlayer with a BGRA IOSurface video
+output, main-run-loop polling and actual item-end notification. It records
+status/time/wait reason, NSError chains, bounded item error log, pixels and
+cleanup with the same directly linked own-process recorder. The only planned
+source change is exact local MP4 versus nonce scoped HTTP of identical bytes.
+No Safari, player layer, on-screen presentation or system-wide instrumentation.
+
+Final host integration passed both local and HTTP with96 changing BGRA outputs
+and actual end notifications. Byte-range data matched. HTTP404 yielded nested
+URL/OSStatus errors; stalled network source returned a structured startup
+failure at about19seconds. Startup20/22seconds and playback10/12seconds retain
+hard exits during framework stalls/cleanup; host40seconds. Pixels/time are
+observations, not panel/cadence or hardware-decode claims.
+
+Signed iOS artifact work/player-ios-eos/river-video-player-diagnostic SHA
+7d5d6766d34f121c53200d3f1a06c35f42b69c4053112ec058cfa886615b73cf.
+Manifest work/player-diagnostic-manifest.json; host work/player-host-eos-check.
+Private player-0367-slot.py passed syntax/offline hash checks. Proposed new
+slot verifies0367 provenance/health, runs local once, then only on success HTTP
+once, stops at failure/service restart, preserves evidence and cleans/releases.
+It has not run on River. Both-pass would leave layer/WebKit context as the next
+boundary; local failure stops before HTTP. Await coordinator authorization.
+No device access during this preparation; performance/Bluetooth remain queued.
+
 ## Direct recorder and all asset modes passed on River0367 (2026-11-21)
 
 Coordinator authorized one fresh exact0367 temporary boot and relayed unlocked
