@@ -1,0 +1,38 @@
+diff --git a/iokit/Kernel/arm/SweetFramebuffer.cpp b/iokit/Kernel/arm/SweetFramebuffer.cpp
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -1245,6 +1245,7 @@
+ 	 * the fenced GPU writes before sampling the staging buffer. */
+ 	auto *source = (const uint8_t *)fPanelStage->getBytesNoCopy();
+ 	flush_dcache64((addr64_t)(uintptr_t)source, (unsigned)fPanelStage->getLength(), FALSE);
++	/* The precomputed runs preserve the same pixels as the HID fit transform. */
+ 	river_fit_frame(source, backBuffer(), fRowBytes, fPanelRuns, fPanelRunCount);
+ 	river_flip_valid[fFlipIdx ^ 1] = false;
+ 	fBackClean = false;
+diff --git a/iokit/Kernel/arm/river_display_fit.h b/iokit/Kernel/arm/river_display_fit.h
+--- a/iokit/Kernel/arm/river_display_fit.h
++++ b/iokit/Kernel/arm/river_display_fit.h
+@@ -55,8 +55,21 @@
+ 		uint32_t *out = (uint32_t *)(panel + y * stride);
+ 		for (uint32_t x = 0; x < RIVER_VIEW_LEFT; x++) *out++ = 0xff000000;
+ 		for (uint32_t i = 0; i < run_count; i++) {
+-			__builtin_memcpy(out, in + runs[i].source, runs[i].length * sizeof(*out));
+-			out += runs[i].length;
++			const uint32_t *pixels = in + runs[i].source;
++			uint32_t remaining = runs[i].length;
++			/* Fixed sizes inline the loads and stores in the kernel build. */
++			while (remaining >= 4) {
++				__builtin_memcpy(out, pixels, 4 * sizeof(*out));
++				out += 4;
++				pixels += 4;
++				remaining -= 4;
++			}
++			if (remaining & 2) {
++				__builtin_memcpy(out, pixels, 2 * sizeof(*out));
++				out += 2;
++				pixels += 2;
++			}
++			if (remaining & 1) *out++ = *pixels;
+ 		}
+ 		for (uint32_t x = RIVER_VIEW_LEFT + RIVER_VIEW_WIDTH; x < RIVER_PANEL_WIDTH; x++)
+ 			*out++ = 0xff000000;
