@@ -5,6 +5,32 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## UIKit native clip rendering verified on 0362 (2026-11-21)
+
+The authorized single app run verified unlocked Home with the SpringBoard
+screen-lock query (status0 locked0 passcode0 frontmostHome), retrieved the
+current0362 lifecycle marker and healthy baseline, and verified archive,
+installed executable and fixture hashes. RiverVideo.app did not exist before
+installation. The existing installer registered the new bundle successfully.
+The app launched once, decoded all24 BGRA frames, and logged96 display
+submissions across four cycles in about3.97s. First output hash matched the
+0362 CLI,d9bfdc689c5b4fd3. Hardware support reported0; the per-session query
+remained unsupported(-12900).
+
+Six compositor readbacks show the correctly rendered UIKit app and final
+clip frame with Playback complete. All six image hashes are identical. The
+launch helper returned after playback had completed, so changing native
+video pixels remain unverified. Trace recorded32 present attempts using
+surfaces2/4. A future capture must run concurrently with the one launch
+request to observe playback during the launch-helper wait.
+
+The app was terminated, its new registration removed and test bundle deleted.
+Both staged helper/archive files were removed. PIDs26/28 remained, audio was
+enabled and healthy and Wi-Fi associated. Reservation released. Private raw
+evidence is work/app-slot-20261121T051733991399Z in this milestone workspace.
+A sanitized final-frame screenshot is in the milestone outputs. No reboot
+or human step. Existing stock-app registrations and permissions were unchanged.
+
 ## Native UIKit playback app prepared offline (2026-11-21)
 
 RiverVideo.app uses the successful local VideoToolbox path, the shared
