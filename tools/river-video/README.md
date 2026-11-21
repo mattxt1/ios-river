@@ -151,3 +151,16 @@ launch reply, and checks that both distinct decoded frames were captured
 during that wait. Run test-concurrent-capture.py FIRST_IMAGE LAST_IMAGE.
 This verifies orchestration and discrimination. River sampling and motion
 verification still require a new explicit slot.
+
+The read-only river-video-boot-check helper queries kern.boottime and reads
+the retained kernel buffer locally. It emits the boot timeval and the last
+bounded RIVER BT stage line containing local_fstate, the lifecycle field
+introduced by 0362. Missing markers or failed sysctl/proc reads fail the
+check. This keeps fresh baseline output small. Full kernel logs remain
+appropriate failure evidence when transport permits.
+
+The host test build RIVER_VIDEO_BOOT_CHECK_TEST verifies formatting with a
+synthetic timeval and checks current, older and truncated markers. Supplying
+a retained kernel file also tests the exact parser against real 0362 data.
+The retained logs did not contain a kern.boottime value, so its historical
+value cannot be validated offline. The live helper must obtain it freshly.

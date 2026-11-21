@@ -5,6 +5,23 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Small fresh baseline helper prepared (2026-11-21)
+
+The signed read-only helper reads kern.boottime and locally scans the kernel
+buffer, emitting only that timeval and the latest0362 lifecycle stage line.
+The actual parser passed against retained0362 evidence and rejected older
+and truncated markers. Boot-time formatting passed a synthetic timeval test.
+The retained0362 logs contain no kern.boottime field, so the historical value
+cannot be independently validated offline. The live test must read it anew.
+Signed helper SHA-256
+64e53c76a15f552e05f33af23ae42b7bcff1684b9c294f62a6dbb090d5ee03cc.
+
+The prepared runner stages/hash-verifies this helper before baseline summary,
+retains full kernel capture for actual app failures when feasible, and removes
+the baseline helper with the other staged files. App/fixture/sampler hashes
+remain unchanged. No phone operation. A fresh slot is needed for concurrent
+native motion capture.
+
 ## Concurrent app attempt stopped before staging (2026-11-21)
 
 The authorized slot passed live app/audio/Wi-Fi baseline but timed out during
