@@ -5,6 +5,41 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0366 Native Bluetooth registry identity candidate (2026-11-21)
+
+0366 starts stock bluetoothd only after the mobile launcher verifies
+Pronto, closes both H4 channels, and compares the resulting six-byte
+registry property with the live controller address. The kernel accepts
+the address from the authorized bootstrap socket after both identity
+events were delivered. It sets `local-mac-address` on the same named
+IOService after local channel release. Readiness stays clear if
+publication fails. The launcher clears inherited `BT_DEVICE_ADDRESS`
+and retains the POSIX H4 transport setting. Its registry lookup uses
+the stock daemon's IODeviceTree search. The XNU implementation checks
+the named entry's own property first, so this uses the existing service
+attachment. Stock daemon startup and power state are still unverified.
+
+Native build source `aaaee0db723eaa7443272003c7084a379c4d26dd`,
+kernel SHA-256
+`bccd81371757d63bfce9f73d35eaf6623f67f4479e3a8f7cb58613a5d9936f09`.
+The bridge regression passed address byte order, channel-release
+ordering, backpressure and publication failure, plus H4 framing,
+reopen and vendor rejection. The signed arm64 helper and repack
+regression passed. Independent unpacking verified byte-identical
+0363 launchd, including both Bluetooth jobs, and all unrelated 0358
+files and firmware. Temporary 0366 SHA-256
+`e3251ebfc9a2dd4b82784294fcb74347c3a3da9b5b50ff6ca8ca72a2a419a39c`
+(33,126,400 bytes and 607 command-line bytes). Candidate and 0358
+rollback dry runs passed.
+
+No 0366 boot or reservation. Wait for a new coordinator-approved slot
+and separate bootloader confirmation. Swipe-up and Home are the first
+acceptance gate. If either fails, collect read-only evidence before any
+restart and coordinate rollback. If they work, verify the kernel close
+and property publication markers, launcher handoff, a surviving
+bluetoothd, BlueTool and native power state, Wi-Fi and audio. Pairing
+requires demonstrated discovery readiness and a separate cue.
+
 ## 0365 Mobile Bluetooth preflight isolation (2026-11-21)
 
 0365 keeps the same kernel and command line. It adds one RunAtLoad
