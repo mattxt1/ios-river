@@ -5,6 +5,46 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0362 River stock SMD close acknowledgment (2026-11-20)
+
+Motorola's official XT1962-1 River release
+[`MMI-PPOS29.114-16-5-2` SMD driver](https://github.com/MotorolaMobilityLLC/kernel-msm/blob/MMI-PPOS29.114-16-5-2/drivers/soc/qcom/msm_smd.c#L1283-L1354)
+and the pinned SDM632 board tree carry identical `msm_smd.c` blobs.
+Motorola's [SoC DT](https://github.com/MotorolaMobilityLLC/kernel-msm/blob/MMI-PPOS29.114-16-5-2/arch/arm64/boot/dts/qcom/msm8953.dtsi#L1189-L1205)
+maps both APPS_RIVA_BT_CMD and APPS_RIVA_BT_ACL to the WCNSS edge. In the
+stock driver, a local CLOSED and a newly observed peer CLOSING finish
+the close and make the channel eligible to reopen. The closing-list
+handler consumes the received state flag. Stock publishes CLOSED
+without clearing the cursors, resets the two host-owned cursors when
+publishing OPENING, then completes local OPENED in response to peer
+OPENED. This explains why 0361 waiting for peer CLOSING to disappear
+before publishing a new OPENING blocked the observed reopen.
+
+0362 keeps the proven initial open path. For an owned reopen it accepts
+the stock close acknowledgment, consumes only the received fSTATE byte,
+resets host TX head and RX tail, and publishes OPENING. It allows at
+most 400 ms each for close acknowledgment and peer OPENED with reset
+cursors. It checks both channels and leaves the firmware state and
+firmware-owned cursor registers under firmware control. On timeout,
+it logs whether state or cursor reset failed and closes the endpoints.
+
+The host fixture reproduces the observed persistent CLOSING state with
+nonzero old command cursors. It verifies that the simulated firmware
+opens only after a new host OPENING, that the fSTATE acknowledgment
+preserves neighboring flags, and that stale OPENED, invalid cursors and
+peer timeouts fail closed. The sanitizer, 0359 probe and 0358 boot asset
+regressions passed. Kernel source `4a0aa59d9c42ad4b217b23cf0495728f5eea53f3`,
+SHA-256 `3dc5375ff090f5a2f26a02325a561b3795fead2984cad345aa77a88ce585c1e1`.
+Temporary 0362 image SHA-256
+`9ef8e329140c94321de6f2895b1f905e08b7aeed0241b4dba1a172c15b1d6869`
+(33,071,104 bytes and 607 command-line bytes). Firmware and RiverFiles
+match 0358 byte for byte and the 0358 rollback was hash-verified.
+The 0361 signed probe is reused byte for byte.
+
+0362 is unbooted. A new coordinated slot is required for the same
+single signed 250 ms reopen check. Native daemon startup, physical ACL
+traffic, discovery, pairing and reconnect with AirPods Max remain open.
+
 ## 0361 River Bluetooth SMD close and reopen candidate (2026-11-20)
 
 On 0360 the kernel logged three HCI commands and three completion events
