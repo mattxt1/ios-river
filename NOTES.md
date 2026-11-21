@@ -369,6 +369,26 @@ notice leave the time of visible wallpaper unresolved. Keep the
 verified zero-attempt Spotlight system capture ready. Host fallback,
 vnode sampler and fit checks passed again.
 
+### Filtered wallpaper diagnostic hit its reader CPU budget
+
+The exact filtered 0367 temporary boot was accepted at 17:09:52.527 EST.
+The unlock cue preceded trusted USB confirmation of the active marker.
+The reader activated at 90.953 s on its continuous clock and stopped at
+244.431 s, after consuming 30.383 CPU seconds. It reported 100,077
+callbacks, 6,718 composed messages and zero retained lifecycle events.
+The observed count is downstream of LoggingSupport's local predicate.
+This boot cannot quantify diagnosticd's incoming traffic or its savings.
+
+There was no normal deadline marker. Trusted USB verified the reader
+was absent and the installed launchd, reader and UI library hashes
+matched. SpringBoard, backboardd and mediaserverd were present. Wi-Fi
+association and the automatic-audio worker were healthy. The launchctl
+lookup exited 127, so no independent child exit code was available.
+The guarded boot record and partial trace are preserved in
+`work/0367-filtered-run-20261121T220951002582Z`. No complete video
+handoff record was issued. River stayed on the diagnostic without the
+reader and the reservation was released at 17:14:30.810 EST.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
