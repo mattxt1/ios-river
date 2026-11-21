@@ -139,8 +139,8 @@ different meanings from wallpaper visibility.
 
 Once the phone is responsive on Home, use the same verified Home and
 Spotlight reference images and the same trusted SSH transport for both boot
-images. Run multiple center Spotlight open/close cycles, then repeat the
-physical panel edge tests using x=40 and x=1039. For each side, swipe down
+images. Use `spotlight --viewport fit --runs 5 --edge-checks` to run five center
+cycles followed by edge replays at x=40 and x=1039. For each side, swipe down
 from y=635 to y=1450 over 320 ms, then tap the Spotlight backdrop at
 y=990 for 50 ms. Record the physical screen for both boot images. Check the
 clock against the notch, the top and bottom edges, and physical touch near

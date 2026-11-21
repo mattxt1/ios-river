@@ -278,6 +278,16 @@ def replay(args, river):
             raise RuntimeError("Spotlight did not return to Home")
     print(f"Completed {args.runs} Spotlight open/close cycles.", flush=True)
 
+    if args.edge_checks:
+        for side, x in (("left", 40), ("right", 1039)):
+            down = gesture_args((x, 635, x, 1450, 320), args.viewport)
+            if river.snapshot(f"{side}-edge-swipe", down) != "spotlight":
+                raise RuntimeError(f"{side} edge swipe did not open Spotlight")
+            tap = gesture_args((x, 990, x, 990, 50), args.viewport)
+            if river.snapshot(f"{side}-edge-tap", tap) != "home":
+                raise RuntimeError(f"{side} edge tap did not return to Home")
+        print("Completed both fitted edge transitions.", flush=True)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -287,6 +297,7 @@ def main():
     parser.add_argument("--home-reference", type=Path)
     parser.add_argument("--spotlight-reference", type=Path)
     parser.add_argument("--confirmed-home", action="store_true", help="Use a just-confirmed physical Home if idle produces no new frame")
+    parser.add_argument("--edge-checks", action="store_true", help="Append left and right fit-mode Spotlight transitions")
     parser.add_argument("--start-spotlight", action="store_true", help="Dismiss a verified Spotlight baseline before replay")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--identity", type=Path, required=True)
@@ -306,6 +317,8 @@ def main():
         parser.error("supply both reference frames together")
     if args.mode in ("spotlight", "gesture") and not args.home_reference:
         parser.error("screen checks require both reference frames")
+    if args.edge_checks and (args.mode != "spotlight" or args.viewport != "fit"):
+        parser.error("--edge-checks requires spotlight mode with --viewport fit")
     if args.mode == "gesture" and (not args.points or not args.expect):
         parser.error("gesture requires --points and --expect")
     if args.points:
