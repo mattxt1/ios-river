@@ -92,12 +92,16 @@ flight when capture ended. Attempt gaps in the first two completed
 opens were mixed relative to 0358. Physical animation pacing requires
 video during replay. Wi-Fi association and an enabled, unblocked audio
 worker with no errors passed. The installed audio helper SHA matched
-0358. Physical haptics and live audio I/O were not rechecked.
+0358. The user confirmed the candidate Home icon haptic tap. Live audio I/O was not rechecked.
 
 Evidence is under `work/incoming`, `work/0358-spotlight-usb`,
 `work/filmed-fit-candidate-usb`, and `work/fit-spotlight-usb` in the
-performance workspace. The planned return to 0358 awaits the
-coordinator's bootloader cue.
+performance workspace. The coordinator relayed the
+confirmed bootloader cue. Fastboot accepted hash-verified 0358 at
+23:35:23 Eastern, and trusted USB subsequently confirmed SpringBoard,
+backboardd, Wi-Fi association, the expected audio helper hash and an
+enabled audio worker with no error. The reservation was released.
+Return evidence is in `work/0358-return`.
 
 ## 0357–0358 automatic audio startup (2026-11-20)
 
