@@ -1,0 +1,267 @@
+diff --git a/iokit/Kernel/arm/SweetFramebuffer.cpp b/iokit/Kernel/arm/SweetFramebuffer.cpp
+index c4cdec4..14b640a 100644
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -212,11 +212,12 @@ public:
+ 	void riverFlush(void);
+ 	void riverMdpSetup(void);
+ 	void fitScanFrom(uint64_t pa);
+-	void presentPanelFit(const uint8_t *rec, uint32_t mask);
++	uint64_t presentPanelFit(const uint8_t *rec, uint32_t mask);
+ 	IOBufferMemoryDescriptor *fPanelStage;
+ 	uint64_t fPanelStagePhys;
+ 	bool fPanelStageValid;
+-	uint16_t fPanelColumns[RIVER_VIEW_WIDTH];
++	struct river_fit_run fPanelRuns[RIVER_FIT_MAX_RUNS];
++	uint32_t fPanelRunCount;
+ 	uint32_t fPanelFitFrames, fPanelFitDrops;
+ 	uint64_t fPanelFitElapsed, fPanelFitReport;
+ 	uint32_t      fPipeFlush;     /* CTL_FLUSH bits of ABL's splash pipe (+ CTL) */
+@@ -1183,7 +1184,7 @@ AppleCLCD::directPresent(const uint8_t *rec)
+ /* Copy logical layers into cached memory using the existing fenced GPU copy.
+  * Only the cached staging buffer is read by the CPU. Keep the last complete
+  * panel frame on any copy failure and require a new full base after a drop. */
+-void
++uint64_t
+ AppleCLCD::presentPanelFit(const uint8_t *rec, uint32_t mask)
+ {
+ 	uint64_t start_time = mach_absolute_time();
+@@ -1232,27 +1233,27 @@ AppleCLCD::presentPanelFit(const uint8_t *rec, uint32_t mask)
+ 		if (error) {
+ 			fPanelStageValid = false;
+ 			if (fPanelFitDrops++ < 5) IOLog("RIVER FIT: dropped logical layer %u (%d)\n", layer, error);
+-			return;
++			return 0;
+ 		}
+ 		if (dx == 0 && dy == 0 && w == RIVER_CANVAS_WIDTH && h == RIVER_CANVAS_HEIGHT)
+ 			fPanelStageValid = true;
+ 		copied = true;
+ 	}
+-	if (!copied || !fPanelStageValid) return;
++	if (!copied || !fPanelStageValid) return 0;
+ 
+ 	/* Initial CPU writes were cleaned at setup. Drop CPU read caches after
+ 	 * the fenced GPU writes before sampling the staging buffer. */
+ 	auto *source = (const uint8_t *)fPanelStage->getBytesNoCopy();
+ 	flush_dcache64((addr64_t)(uintptr_t)source, (unsigned)fPanelStage->getLength(), FALSE);
+-	river_fit_frame(source, backBuffer(), fRowBytes, fPanelColumns);
++	river_fit_frame(source, backBuffer(), fRowBytes, fPanelRuns, fPanelRunCount);
+ 	river_flip_valid[fFlipIdx ^ 1] = false;
+ 	fBackClean = false;
+ 	flipBack();
++	uint64_t now = mach_absolute_time(), ns;
+ 	if (!fPanelFitReport) {
+ 		IOLog("RIVER FIT: RGB scanout 1125x2436 -> 1048x2270 at x=16\n");
+ 		fPanelFitReport = start_time;
+ 	}
+-	uint64_t now = mach_absolute_time(), ns;
+ 	absolutetime_to_nanoseconds(now - start_time, &ns);
+ 	fPanelFitElapsed += ns;
+ 	fPanelFitFrames++;
+@@ -1264,6 +1265,7 @@ AppleCLCD::presentPanelFit(const uint8_t *rec, uint32_t mask)
+ 		fPanelFitElapsed = 0;
+ 		fPanelFitFrames = fPanelFitDrops = 0;
+ 	}
++	return now;
+ }
+ #endif
+ 
+@@ -1272,6 +1274,7 @@ AppleCLCD::present(const uint8_t *rec)
+ {
+ 	uint32_t mask = get32(rec, 0x104);
+ #if defined(RIVER)
++ uint64_t trace_ordinal = UINT64_MAX, trace_start = 0;
+  if (__atomic_load_n(&river_trace_enabled, __ATOMIC_ACQUIRE)) {
+   struct river_fb_trace_record entry = {};
+   absolutetime_to_nanoseconds(mach_absolute_time(), &entry.time_ns);
+@@ -1285,9 +1288,15 @@ AppleCLCD::present(const uint8_t *rec)
+   }
+   IOLockLock(river_trace_lock);
+   if (river_trace_enabled) {
+-   if (entry.time_ns - river_trace_started_ns >= 30000000000ULL || river_trace.total >= 1200)
+-    __atomic_store_n(&river_trace_enabled, false, __ATOMIC_RELEASE);
+-   else river_fb_trace_append(&river_trace, &entry);
++   if (entry.time_ns >= river_trace_started_ns) {
++    if (entry.time_ns - river_trace_started_ns >= 30000000000ULL || river_trace.total >= 1200) {
++     __atomic_store_n(&river_trace_enabled, false, __ATOMIC_RELEASE);
++    } else {
++     trace_ordinal = river_trace.total;
++     trace_start = river_trace_started_ns;
++     river_fb_trace_append(&river_trace, &entry);
++    }
++   }
+   }
+   IOLockUnlock(river_trace_lock);
+  }
+@@ -1311,7 +1320,15 @@ AppleCLCD::present(const uint8_t *rec)
+ 	fConsShown = false;
+ #if defined(RIVER)
+ 	if (fPanelStage) {
+-		presentPanelFit(rec, mask);
++		uint64_t submitted = presentPanelFit(rec, mask);
++		if (trace_ordinal != UINT64_MAX) {
++			uint64_t now_ns;
++			absolutetime_to_nanoseconds(submitted ? submitted : mach_absolute_time(), &now_ns);
++			IOLockLock(river_trace_lock);
++			if (river_trace_enabled && trace_start == river_trace_started_ns)
++				river_fb_trace_finish_fit(&river_trace, trace_ordinal, now_ns, submitted != 0);
++			IOLockUnlock(river_trace_lock);
++		}
+ 		if (!fConsolePaused) {
+ 			int quiet = 0;
+ 			fConsolePaused = true;
+@@ -1791,8 +1808,7 @@ AppleCLCD::riverMdpSetup(void)
+ 			void *buffer = fPanelStage->getBytesNoCopy();
+ 			memset(buffer, 0, size);
+ 			flush_dcache64((addr64_t)(uintptr_t)buffer, (unsigned)size, FALSE);
+-			for (uint32_t x = 0; x < RIVER_VIEW_WIDTH; x++)
+-				fPanelColumns[x] = (uint16_t)river_fit_axis(x, RIVER_VIEW_WIDTH, RIVER_CANVAS_WIDTH);
++			fPanelRunCount = river_fit_build_runs(fPanelRuns);
+ 			setProperty("RiverDisplayFit", true);
+ 			__atomic_store_n(&river_panel_fit_enabled, true, __ATOMIC_RELEASE);
+ 		} else {
+@@ -2014,10 +2030,18 @@ IOMobileFramebufferUserClient::externalMethod(uint32_t selector, IOExternalMetho
+   IOLockLock(river_trace_lock);
+   if (river_trace_enabled) { IOLockUnlock(river_trace_lock); return kIOReturnBusy; }
+   struct river_fb_trace_packet *packet = (struct river_fb_trace_packet *)args->structureOutput;
+-  bzero(packet, sizeof(*packet));
+-  river_fb_trace_read(&river_trace, (uint32_t)args->scalarInput[0], packet);
++  size_t size = sizeof(*packet);
++  if (args->structureOutputSize >= sizeof(struct river_fb_trace_fit_packet)) {
++   struct river_fb_trace_fit_packet *fit = (struct river_fb_trace_fit_packet *)packet;
++   bzero(fit, sizeof(*fit));
++   river_fb_trace_read_fit(&river_trace, (uint32_t)args->scalarInput[0], fit);
++   size = sizeof(*fit);
++  } else {
++   bzero(packet, sizeof(*packet));
++   river_fb_trace_read(&river_trace, (uint32_t)args->scalarInput[0], packet);
++  }
+   IOLockUnlock(river_trace_lock);
+-  args->scalarOutputCount = 0; args->structureOutputSize = sizeof(*packet);
++  args->scalarOutputCount = 0; args->structureOutputSize = size;
+   return kIOReturnSuccess;
+  }
+ #endif
+diff --git a/iokit/Kernel/arm/river_display_fit.h b/iokit/Kernel/arm/river_display_fit.h
+index 8dcaaf0..3002895 100644
+--- a/iokit/Kernel/arm/river_display_fit.h
++++ b/iokit/Kernel/arm/river_display_fit.h
+@@ -18,17 +18,48 @@ river_fit_axis(int32_t position, uint32_t displayed, uint32_t logical)
+ 	return ((uint32_t)position * logical + displayed / 2) / displayed;
+ }
+ 
++/* Downscaling advances by one or two logical columns per output column.
++ * Each two-column step starts another contiguous run. */
++enum { RIVER_FIT_MAX_RUNS = RIVER_CANVAS_WIDTH - RIVER_VIEW_WIDTH + 1 };
++struct river_fit_run {
++	uint16_t source, length;
++};
++
++static inline uint32_t
++river_fit_build_runs(struct river_fit_run *runs)
++{
++	uint32_t count = 1;
++	runs[0].source = 0;
++	runs[0].length = 1;
++	for (uint32_t x = 1; x < RIVER_VIEW_WIDTH; x++) {
++		uint32_t source = river_fit_axis(x, RIVER_VIEW_WIDTH, RIVER_CANVAS_WIDTH);
++		struct river_fit_run *previous = &runs[count - 1];
++		if (source == (uint32_t)previous->source + previous->length) {
++			previous->length++;
++		} else {
++			runs[count].source = (uint16_t)source;
++			runs[count].length = 1;
++			count++;
++		}
++	}
++	return count;
++}
++
+ static inline void
+-river_fit_frame(const uint8_t *stage, uint8_t *panel, uint32_t stride, const uint16_t *columns)
++river_fit_frame(const uint8_t *stage, uint8_t *panel, uint32_t stride,
++    const struct river_fit_run *runs, uint32_t run_count)
+ {
+ 	for (uint32_t y = 0; y < RIVER_PANEL_HEIGHT; y++) {
+ 		uint32_t source_y = river_fit_axis(y, RIVER_PANEL_HEIGHT, RIVER_CANVAS_HEIGHT);
+ 		const uint32_t *in = (const uint32_t *)(stage + source_y * RIVER_CANVAS_STRIDE);
+ 		uint32_t *out = (uint32_t *)(panel + y * stride);
+-		for (uint32_t x = 0; x < RIVER_VIEW_LEFT; x++) out[x] = 0xff000000;
+-		for (uint32_t x = 0; x < RIVER_VIEW_WIDTH; x++) out[RIVER_VIEW_LEFT + x] = in[columns[x]];
++		for (uint32_t x = 0; x < RIVER_VIEW_LEFT; x++) *out++ = 0xff000000;
++		for (uint32_t i = 0; i < run_count; i++) {
++			__builtin_memcpy(out, in + runs[i].source, runs[i].length * sizeof(*out));
++			out += runs[i].length;
++		}
+ 		for (uint32_t x = RIVER_VIEW_LEFT + RIVER_VIEW_WIDTH; x < RIVER_PANEL_WIDTH; x++)
+-			out[x] = 0xff000000;
++			*out++ = 0xff000000;
+ 	}
+ }
+ 
+diff --git a/iokit/Kernel/arm/river_fb_composition_trace.h b/iokit/Kernel/arm/river_fb_composition_trace.h
+index dda39d8..c1e4d46 100644
+--- a/iokit/Kernel/arm/river_fb_composition_trace.h
++++ b/iokit/Kernel/arm/river_fb_composition_trace.h
+@@ -2,6 +2,7 @@
+  * No pixels, labels, text, or surface memory are read. Not a display FPS counter. */
+ #ifndef RIVER_FB_COMPOSITION_TRACE_H
+ #define RIVER_FB_COMPOSITION_TRACE_H
++#include <stdbool.h>
+ #define RIVER_FB_TRACE_CONTROL 0x52465443u
+ #define RIVER_FB_TRACE_READ 0x52465452u
+ #define RIVER_FB_TRACE_CAPACITY 256u
+@@ -11,20 +12,32 @@ struct river_fb_trace_record {
+  uint32_t swap_id, mask, surface[4];
+  uint32_t source_rect[4][4], destination_rect[4][4];
+ };
++struct river_fb_trace_fit_result {
++ uint64_t finished_ns;
++ uint64_t scanout_submit_ns; /* Registers programmed; panel latch/visibility unobserved. */
++};
+ struct river_fb_trace_ring {
+  uint64_t total;
+  struct river_fb_trace_record records[RIVER_FB_TRACE_CAPACITY];
++ struct river_fb_trace_fit_result fit[RIVER_FB_TRACE_CAPACITY];
+ };
+ struct river_fb_trace_packet {
+  uint64_t total;
+  uint32_t version, available, first, count;
+  struct river_fb_trace_record records[RIVER_FB_TRACE_CHUNK];
+ };
++/* A version-1 reader still requests only the original packet. */
++struct river_fb_trace_fit_packet {
++ struct river_fb_trace_packet attempts;
++ struct river_fb_trace_fit_result fit[RIVER_FB_TRACE_CHUNK];
++};
+ static inline void river_fb_trace_append(struct river_fb_trace_ring *ring,
+  const struct river_fb_trace_record *record) {
+  uint64_t n = ring->total;
+  ring->records[n % RIVER_FB_TRACE_CAPACITY] = *record;
+  ring->records[n % RIVER_FB_TRACE_CAPACITY].ordinal = n;
++ ring->fit[n % RIVER_FB_TRACE_CAPACITY].finished_ns = 0;
++ ring->fit[n % RIVER_FB_TRACE_CAPACITY].scanout_submit_ns = 0;
+  ring->total = n + 1;
+ }
+ static inline void river_fb_trace_read(const struct river_fb_trace_ring *ring,
+@@ -39,4 +52,20 @@ static inline void river_fb_trace_read(const struct river_fb_trace_ring *ring,
+   out->records[out->count++] = ring->records[at % RIVER_FB_TRACE_CAPACITY];
+  }
+ }
++static inline void river_fb_trace_finish_fit(struct river_fb_trace_ring *ring,
++ uint64_t ordinal, uint64_t ns, bool submitted) {
++ if (ordinal >= ring->total || ring->total - ordinal > RIVER_FB_TRACE_CAPACITY) return;
++ struct river_fb_trace_fit_result *result = &ring->fit[ordinal % RIVER_FB_TRACE_CAPACITY];
++ result->finished_ns = ns;
++ result->scanout_submit_ns = submitted ? ns : 0;
++}
++static inline void river_fb_trace_read_fit(const struct river_fb_trace_ring *ring,
++ uint32_t first, struct river_fb_trace_fit_packet *out) {
++ river_fb_trace_read(ring, first, &out->attempts);
++ out->attempts.version = 2;
++ for (uint32_t i = 0; i < out->attempts.count; i++) {
++  uint64_t ordinal = out->attempts.records[i].ordinal;
++  out->fit[i] = ring->fit[ordinal % RIVER_FB_TRACE_CAPACITY];
++ }
++}
+ #endif
