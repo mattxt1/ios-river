@@ -292,6 +292,8 @@ def main():
                            help='Enable the Pronto Apple-compatible POSIX H4 stream')
     bluetooth.add_argument('--bluetooth-native', action='store_true',
                            help='Enable the River H4 transport and stock iOS Bluetooth service')
+    bluetooth.add_argument('--bluetooth-native-endpoint', action='store_true',
+                           help='Publish the native Bluetooth endpoint with the exact base RiverFiles')
     ap.add_argument('--bluetooth-native-helper', type=Path, help='Signed iOS launcher and BlueTool adapter')
     ap.add_argument('--bluetooth-native-stock-job', type=Path, help='Original matching iOS bluetoothd job')
     ap.add_argument('--msgbuf-bytes', type=int, choices=(131072, 262144, 1048576),
@@ -345,15 +347,16 @@ def main():
         else:
             cmdline += b' ' + token
         require(len(cmdline) < 608, 'Diagnostic command line exceeds fixed field')
-    if args.bluetooth_version_probe or args.bluetooth_h4_stream or args.bluetooth_native:
+    native_endpoint = args.bluetooth_native or args.bluetooth_native_endpoint
+    if args.bluetooth_version_probe or args.bluetooth_h4_stream or native_endpoint:
         require(not any(token.startswith(b'rivbt=') for token in cmdline.split()),
                 'Bluetooth boot argument already present')
         marker = (b'RIVER BT: native POSIX H4 stream registered' if args.bluetooth_h4_stream
                   else b'RIVER BT: HCI local version')
-        if args.bluetooth_native:
+        if native_endpoint:
             marker = b'RIVER BT: iOS bluetooth controller service published'
         require(marker in args.kernel.read_bytes(), 'Kernel lacks selected Bluetooth mode')
-        mode = 3 if args.bluetooth_native else 2 if args.bluetooth_h4_stream else 1
+        mode = 3 if native_endpoint else 2 if args.bluetooth_h4_stream else 1
         cmdline += f' rivbt={mode}'.encode('ascii')
         require(len(cmdline) < 608, 'Bluetooth command line exceeds fixed field')
     adt_off, adt_size = struct.unpack_from('<2Q', prior, 0x20)
@@ -427,6 +430,8 @@ def main():
     blobs['RiverFiles'] = replace_helper(prior_files, replacement, adsp_helper, wifi_helper,
                                        net_helper, network_state, ipconfig, wifi_check, launchd,
                                        ui_library, wifi_autojoin, haptic_settings, audio_boot, bluetooth_native)
+    if args.bluetooth_native_endpoint:
+        require(blobs['RiverFiles'] == prior_files, 'Endpoint-only mode requires byte-identical RiverFiles')
     # Compare the actual containers: every unrelated file and metadata survives.
     def files(blob):
         result = {}
@@ -552,6 +557,8 @@ def main():
         manifest['bluetooth_version_probe'] = True
     if args.bluetooth_h4_stream:
         manifest['bluetooth_h4_stream'] = True
+    if args.bluetooth_native_endpoint:
+        manifest['bluetooth_native_endpoint_only'] = True
     if bluetooth_native is not None:
         manifest['bluetooth_native'] = True
         manifest['bluetooth_native_helper_sha256'] = digest(bluetooth_native[0])

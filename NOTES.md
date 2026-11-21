@@ -5,6 +5,28 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0364 Bluetooth endpoint isolation candidate (2026-11-21)
+
+Host verification passed. This temporary image uses the exact 0363
+kernel, boot shim and command line with `rivbt=3`. All five River
+payload blobs match 0358 byte for byte, including RiverFiles and its
+launchd configuration. The 0363 launcher and BlueTool job change are
+absent. Image SHA-256
+`4f9a34454606d366a36f11cc977b79cc8a2973a76f27f945e4ea4d3c7333d25a`
+(33,071,104 bytes, 607 command-line bytes). The 0358 image also passed
+the rollback guard. Both host regression suites passed. Packaging
+rejected RiverFiles edits and simultaneous selection of daemon startup.
+
+0364 awaits its own coordinator-approved boot slot. Check swipe-up and
+Home first. Read the launchd hash, Bluetooth publication, process
+state, Wi-Fi and audio without opening an HCI stream or invoking the
+native jobs. If the gesture works, publication alone did not reproduce
+the symptom in that boot. If it stalls with the 0358 jobs, record the
+pre-restart evidence and coordinate rollback. The 0363 captures show
+early stock daemon exits and an unlock stall in the same boot. The
+cause of each remains open. The most recent verified Bluetooth
+checkpoint left 0358 on the phone and released the reservation.
+
 ## 0363 Stock iOS Bluetooth service candidate (2026-11-21)
 
 The River-installed iOS 16.7 bluetoothd checks for a Bluetooth UART
