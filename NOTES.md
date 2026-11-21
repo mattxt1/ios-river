@@ -5,6 +5,55 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Exception stderr discriminator prepared from matched abort evidence (2026-11-21)
+
+Offline correlation confirms identical normalized PC/LR/all10 return PCs for
+local AVPlayer and Safari. Matching iOS16 cache disassembly resolves dispatch's
+client-callout catch->objc_terminate. The observed objc return PC follows the
+registered uncaught-handler/old-terminate path. libc++abi's observed return PC
+follows abort_message, whose matching code writes stderr with fwrite/vfprintf/
+fputc then calls abort. The return address lands exactly at the next malloc
+function label; this is not a malloc failure. Original throwing callback frames
+are already unwound and not present in the saved trace.
+
+Exact0367 launchd extraction (SHAf2e46cb...) has no media-service stderr path.
+Local mediaserverd from the same iOS16 HFS root is188416bytes, SHA
+dfa944f1d7cd39f36afe3d110effcc7c8090a9a1617e7084943212f646a6f044.
+Binary/cache artifacts and disassembly remain private. No original exception
+text exists in saved logs; post-restart oslog describes the replacement service.
+Nearby sandbox denials and embedded assertion strings are not root-cause proof.
+
+A disposable unmodified host Foundation/dispatch exception emitted its original
+name, reason and first-throw stack to stderr before SIGABRT. This supports a
+narrow diagnostic, not a playback fix. Prepared image
+work/river-video-mediaserver-stderr.img SHA
+cf746df015be2b3c7a5917f892af2591584a29ba936d74f3763d9ee797414f95,
+33052672bytes, identical599-byte commandline. Only change is mediaserverd's
+StandardErrorPath to a unique private log. Program/user/environment/KeepAlive,
+all other jobs/files,0367 kernel/firmware and unrelated ADT properties compare
+identical. LaunchdSHA2f3835c72e9d842391b80038f3fe5d831e2981d3e7688ac853d0b655c232088f.
+
+Used the required repacker with a new strictly validated, non-combinable
+--mediaserver-stderr-launchd-plist mode requiring exact0367 base/kernel/clock.
+Host tests passed one-field isolation, changed-base/program/path rejection,
+actual default exception stderr capture and existing container regressions.
+Independent full-image verification passed. Manifest is private
+work/mediaserver-stderr-manifest.json. Boot guard boot-mediaserver-stderr.py
+pins the exact candidate and original0367 rollback; both dry runs passed.
+
+Proposed future player-stderr-0367-slot.py verifies fresh boot provenance,
+installed launchd and exact mediaserverd binary hashes, healthy baseline and
+existing stderr destination before one unchanged local AVPlayer invocation.
+It collects at most64KiB prefix plus64KiB tail per snapshot, with a1MiB file
+collection cap, before evaluating possible service restart. No HTTP/Safari,
+logging flags, injection or service executable changes. It preserves the
+unique service log until an authorized original0367 return boot closes the
+redirect; the original job list then needs its restore digest verified.
+No device activity or new kernel build during preparation. Fresh coordinator
+slot/boot confirmation is required. This may reveal exception text; iOS capture
+and any playback fix remain unverified. The working UIKit archive copies still
+match55b0e4119d5da702831804b94f07c167ff688e8e148d68bb0f89721b7144d1e5.
+
 ## Standalone local AVPlayer reproduces Safari media-service abort (2026-11-21)
 
 The performance reader reached its CPU budget without wallpaper events; the

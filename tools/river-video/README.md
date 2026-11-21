@@ -467,3 +467,35 @@ own-task throw. HTTP was correctly skipped and no server/Safari ran. Cleanup
 and bounded Home/service recovery checks passed before release. This gives a
 smaller browser/network-independent reproducer; the originating service-side
 exception and normal playback fix remain unresolved.
+
+## Capture the existing fatal exception's stderr
+
+The matched iOS16 abort_message writes stderr immediately before aborting.
+The saved dispatch/ObjC termination path has already unwound the originating
+callback. Exact0367's mediaserverd job has no stderr capture destination; the
+existing diagnostic's own-process handler cannot see a service-side throw.
+A normal host exception fixture proved default name/reason/first-throw output
+without adding a runtime handler or injection.
+
+prepare-mediaserver-stderr.py accepts only exact0367 launchd bytes and adds one
+unique StandardErrorPath to the existing mediaserverd job. It preserves every
+other field, program, user, environment and job lifecycle. The required boot
+repacker now accepts --mediaserver-stderr-launchd-plist only for the exact0367
+base/kernel/clock, rejects combined changes and validates that single field.
+It emits a separate diagnostic image; no new kernel is built.
+
+```sh
+python3 tools/river-video/prepare-mediaserver-stderr.py /local/exact-launchd.plist /local/new-overlay
+python3 tools/river-video/test-mediaserver-stderr.py /local/exact-launchd.plist /local/new-host-results
+```
+
+The prepared image's kernel, firmware,599-byte arguments and other files/tree
+were independently checked against original0367. Original-image rollback and
+candidate guards pass offline. The next proposed slot requires a fresh guarded
+diagnostic boot, exact installed launchd/service-binary fingerprints and health,
+then one unchanged local AVPlayer test with bounded stderr prefix/tail retrieval.
+HTTP/Safari and repeated attempts are excluded. A service restart retains the
+reservation for recovery review. The unique log is evidence, and the stderr
+configuration remains until a separately authorized original0367 boot restores
+the job list. Do not remove an actively redirected log as if it restored routing.
+No device action has occurred for this diagnostic, and it is not a playback fix.

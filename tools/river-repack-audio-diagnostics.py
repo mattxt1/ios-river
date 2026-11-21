@@ -116,9 +116,22 @@ def with_audio_boot(launchd):
     return plistlib.dumps(config, fmt=plistlib.FMT_BINARY, sort_keys=False)
 
 
+def validate_mediaserver_stderr(original, replacement):
+    require(digest(original) == 'f2e46cb65913ce39fbfca1d93b780f4212334d49d970a49c150bb98e5b42e0b0',
+            'Media stderr diagnostic requires exact original0367 launch configuration')
+    before, after = plistlib.loads(original), plistlib.loads(replacement)
+    key = '/System/Library/LaunchDaemons/com.apple.mediaserverd.plist'
+    require('StandardErrorPath' not in before['LaunchDaemons'][key], 'Existing media stderr capture')
+    path = after['LaunchDaemons'][key].pop('StandardErrorPath', None)
+    require(isinstance(path, str) and re.fullmatch(r'/private/var/tmp/river-mediaserverd-origin-[0-9a-f]{16}\.log', path),
+            'Unexpected media stderr path')
+    require(after == before, 'Media stderr diagnostic changes another launch field')
+    return path
+
+
 def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, network_state=None,
                    ipconfig=None, wifi_check=None, launchd=None, ui_library=None, wifi_autojoin=None,
-                   haptic_settings=None, audio_boot=None):
+                   haptic_settings=None, audio_boot=None, media_stderr=None):
     require(blob[:8] == b'RIVFILES', 'Invalid RiverFiles magic')
     count, = struct.unpack_from('<I', blob, 8)
     require(count <= 64 and 12 + count * 128 <= len(blob), 'Invalid file table')
@@ -145,6 +158,9 @@ def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, ne
             if launchd is not None:
                 validate_capture_removal(data, launchd)
                 data = launchd
+            if media_stderr is not None:
+                validate_mediaserver_stderr(data, media_stderr)
+                data = media_stderr
             if wifi_autojoin is not None:
                 data = with_wifi_autojoin(data)
             if audio_boot is not None:
@@ -181,7 +197,7 @@ def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, ne
     require(ui_found <= 1, 'Duplicate UI library')
     if ui_library is not None and not ui_found:
         entries.append((b'/usr/local/lib/libcgprobe.dylib', 0o755, ui_library, 0))
-    if launchd is not None or wifi_autojoin is not None or audio_boot is not None:
+    if launchd is not None or wifi_autojoin is not None or audio_boot is not None or media_stderr is not None:
         require(launchd_found == 1, 'Expected exactly one existing launchd configuration')
     if wifi_autojoin is not None:
         require(not any(name.split(b'\0')[0] == WIFI_AUTOJOIN_PATH for name, _, _, _ in entries),
@@ -233,6 +249,8 @@ def main():
     ap.add_argument('--renderer-library-name', help='Already staged sweetgl-pNNNN.dylib; preserves the original fallback library')
     ap.add_argument('--camera-launchd-plist', type=Path,
                     help='Optional launchd configuration changing only the disabled capture-source advertisement')
+    ap.add_argument('--mediaserver-stderr-launchd-plist', type=Path,
+                    help='Exact0367 diagnostic changing only mediaserverd StandardErrorPath')
     ap.add_argument('--ui-library', type=Path, help='Optional signed arm64 UI library; installs at its existing SpringBoard load path')
     ap.add_argument('--ui-library-sha256', help='Required exact fingerprint when carrying a UI library')
     ap.add_argument('--rgb-display-fit', action='store_true',
@@ -336,6 +354,19 @@ def main():
     network_state = args.network_state_helper.read_bytes() if args.network_state_helper else None
     if network_state is not None:
         require(network_state[:8] == bytes.fromhex('cffaedfe0c000001'), 'Expected arm64 network-state reader')
+    media_stderr = args.mediaserver_stderr_launchd_plist.read_bytes() if args.mediaserver_stderr_launchd_plist else None
+    if media_stderr is not None:
+        require(args.base_sha256 == '16cade462712d9b421390e85c26569d17b75222a575155007bc7fbf2f9bd9ae8' and
+                digest(args.kernel.read_bytes()) == '974752549b792b6aec66a745e3a11a467a05e6b5306f29b689fa8fb87217f1dc',
+                'Media stderr diagnostic requires exact0367 image/kernel')
+        require(not any([args.camera_launchd_plist, args.ui_library, args.wifi_autojoin_helper,
+                         args.haptic_settings_library, args.adsp_helper, args.boot_audio_metadata,
+                         args.boot_audio_image, args.wifi_monitor_helper, args.net_helper,
+                         args.network_state_helper, args.ipconfig_helper, args.wifi_check_helper,
+                         args.renderer_library_name, args.native_feedback, args.rgb_display_fit,
+                         args.msgbuf_bytes is not None]), 'Media stderr diagnostic cannot combine changes')
+        require(digest(replacement) == '7e099daeb1e11a947b1c7360ac1a96eddad9e8b4d29e876ce525ff631cdfe482',
+                'Media stderr diagnostic must preserve clock helper')
     prior_files = blobs['RiverFiles']
     ipconfig = args.ipconfig_helper.read_bytes() if args.ipconfig_helper else None
     if ipconfig is not None:
@@ -359,7 +390,7 @@ def main():
                 struct.unpack_from('<I', haptic_settings, 12)[0] == 6, 'Expected arm64 haptic Settings dylib')
     blobs['RiverFiles'] = replace_helper(prior_files, replacement, adsp_helper, wifi_helper,
                                        net_helper, network_state, ipconfig, wifi_check, launchd,
-                                       ui_library, wifi_autojoin, haptic_settings, audio_boot)
+                                       ui_library, wifi_autojoin, haptic_settings, audio_boot, media_stderr)
     # Compare the actual containers: every unrelated file and metadata survives.
     def files(blob):
         result = {}
@@ -371,8 +402,8 @@ def main():
         return result
     before, after = files(prior_files), files(blobs['RiverFiles'])
     changed = {b'/usr/local/bin/river-codec-clock': replacement}
-    if launchd is not None or wifi_autojoin is not None or audio_boot is not None:
-        updated_jobs = launchd if launchd is not None else before[LAUNCHD_PATH][2]
+    if launchd is not None or wifi_autojoin is not None or audio_boot is not None or media_stderr is not None:
+        updated_jobs = media_stderr if media_stderr is not None else (launchd if launchd is not None else before[LAUNCHD_PATH][2])
         if wifi_autojoin is not None:
             updated_jobs = with_wifi_autojoin(updated_jobs)
             changed[WIFI_AUTOJOIN_PATH] = wifi_autojoin
@@ -453,6 +484,10 @@ def main():
     if ui_library is not None:
         manifest['ui_library_sha256'] = digest(ui_library)
         manifest['ui_library_path'] = '/usr/local/lib/libcgprobe.dylib'
+    if media_stderr is not None:
+        manifest['mediaserver_stderr_launchd_sha256'] = digest(media_stderr)
+        manifest['mediaserver_stderr_path'] = validate_mediaserver_stderr(before[LAUNCHD_PATH][2], media_stderr)
+        manifest['only_mediaserver_stderr_changed'] = True
     if launchd is not None:
         manifest['camera_launchd_sha256'] = digest(launchd)
         manifest['only_capture_source_advertisement_changed'] = wifi_autojoin is None and audio_boot is None
