@@ -6,6 +6,7 @@
 #include <dlfcn.h>
 #include <math.h>
 #include <objc/runtime.h>
+#include <objc/message.h>
 #include <sys/sysctl.h>
 #include "river-hardware-policy.h"
 
@@ -24,15 +25,30 @@ static BOOL enabled(const char *key) {
  return sysctlbyname("debug.river_native_feedback", &mode, &size, NULL, 0) == 0 && size == sizeof(mode) && mode == 1;
 }
 
-static BOOL feedback_allowed(void) {
+static BOOL keyboard_haptics_allowed(void) {
+ Class preferences = NSClassFromString(@"UIKeyboardPreferencesController");
+ SEL shared = sel_registerName("sharedPreferencesController");
+ SEL visceral = sel_registerName("visceral");
+ Method singleton = class_getClassMethod(preferences, shared);
+ Method getter = class_getInstanceMethod(preferences, visceral);
+ if (!singleton || method_getNumberOfArguments(singleton) != 2 ||
+     !getter || method_getNumberOfArguments(getter) != 2) return NO;
+ char type[16];
+ method_getReturnType(singleton, type, sizeof(type));
+ if (strcmp(type, @encode(id))) return NO;
+ method_getReturnType(getter, type, sizeof(type));
+ if (strcmp(type, @encode(BOOL))) return NO;
+ id controller = ((id (*)(id, SEL))objc_msgSend)(preferences, shared);
+ return ((BOOL (*)(id, SEL))objc_msgSend)(controller, visceral);
+}
+
+static BOOL feedback_allowed(unsigned kind) {
  if (!feedback_enabled) return NO;
- /* Explicit user disable wins. UIKit's original method still runs so native
-  * lifecycle/policy work isn't suppressed. This preference is provisional
-  * until the actual iOS16 Settings path is traced on River. */
- CFPropertyListRef pref = CFPreferencesCopyAppValue(CFSTR("haptic-feedback"), CFSTR("com.apple.preferences.sounds"));
- BOOL allowed = !pref || ![(__bridge id)pref respondsToSelector:@selector(boolValue)] || [(__bridge id)pref boolValue];
- if (pref) CFRelease(pref);
- return allowed;
+ if (kind == RIVER_FEEDBACK_KEYBOARD) return keyboard_haptics_allowed();
+ Boolean present = false;
+ Boolean enabled = CFPreferencesGetAppBooleanValue(CFSTR("effects-haptic"),
+     CFSTR("com.apple.preferences.sounds"), &present);
+ return !present || enabled;
 }
 
 static BOOL feedback_ready(void) {
@@ -50,14 +66,15 @@ static void send_pulse(unsigned ms, unsigned gain) {
 
 static void feedback(unsigned kind, double intensity) {
  struct river_feedback_pattern pattern;
- if (!feedback_allowed() || !river_feedback_pattern(kind, intensity, &pattern)) return;
+ if (!feedback_allowed(kind) || !river_feedback_pattern(kind, intensity, &pattern)) return;
  dispatch_async(hardware_queue, ^{
   uint64_t generation = ++feedback_generation;
   if (!feedback_ready()) return;
   for (unsigned i = 0; i < pattern.count; i++) {
    struct river_feedback_pulse pulse = pattern.pulses[i];
    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)pulse.offset_ms * NSEC_PER_MSEC), hardware_queue, ^{
-    if (generation == feedback_generation && feedback_allowed()) send_pulse(pulse.duration_ms, pulse.gain);
+    if (generation == feedback_generation &&
+        (kind == RIVER_FEEDBACK_KEYBOARD || feedback_allowed(kind))) send_pulse(pulse.duration_ms, pulse.gain);
    });
   }
  });
@@ -130,22 +147,35 @@ static void notification(id self, SEL cmd, UINotificationFeedbackType type) {
   feedback(RIVER_FEEDBACK_SUCCESS + (unsigned)type, 1);
 }
 
+static void (*keyboard_original)(id, SEL, NSInteger, CGPoint);
+static void keyboard_action(id self, SEL cmd, NSInteger action, CGPoint location) {
+ BOOL outer = feedback_depth++ == 0;
+ @try { keyboard_original(self, cmd, action, location); }
+ @finally { --feedback_depth; }
+ if (outer) feedback(RIVER_FEEDBACK_KEYBOARD, 1);
+}
+
 /* Verify the actual method ABI before installing, and add a local method
  * instead of replacing an inherited implementation on a parent class. */
-static BOOL hook(Class cls, SEL sel, IMP replacement, IMP *original, const char *argument) {
+static BOOL hook_arguments(Class cls, SEL sel, IMP replacement, IMP *original, const char *first, const char *second) {
  if (!cls || *original) return NO;
  Method method = class_getInstanceMethod(cls, sel);
  if (!method) return NO;
  char result[16], arg[16];
  method_getReturnType(method, result, sizeof(result));
- if (strcmp(result, "v") || method_getNumberOfArguments(method) != (argument ? 3u : 2u)) return NO;
- if (argument) {
-  method_getArgumentType(method, 2, arg, sizeof(arg));
-  if (strcmp(arg, argument)) return NO;
+ if (strcmp(result, "v") || method_getNumberOfArguments(method) != 2u + !!first + !!second) return NO;
+ const char *arguments[] = {first, second};
+ for (unsigned i = 0; i < 2 && arguments[i]; ++i) {
+  method_getArgumentType(method, i + 2, arg, sizeof(arg));
+  if (strcmp(arg, arguments[i])) return NO;
  }
  *original = method_getImplementation(method);
  if (!class_addMethod(cls, sel, replacement, method_getTypeEncoding(method))) method_setImplementation(method, replacement);
  return YES;
+}
+
+static BOOL hook(Class cls, SEL sel, IMP replacement, IMP *original, const char *argument) {
+ return hook_arguments(cls, sel, replacement, original, argument, NULL);
 }
 
 #ifndef RIVER_HARDWARE_TEST
@@ -178,6 +208,10 @@ __attribute__((constructor)) static void river_hardware_loaded(void) {
    [NSNotificationCenter.defaultCenter addObserverForName:UIScreenBrightnessDidChangeNotification object:UIScreen.mainScreen queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { brightness(UIScreen.mainScreen.brightness); }];
   }
   if (feedback_enabled) {
+   BOOL keyboard_hooked = hook_arguments(NSClassFromString(@"_UIKeyboardFeedbackGenerator"),
+     sel_registerName("actionOccurred:atLocation:"), (IMP)keyboard_action, (IMP *)&keyboard_original,
+     @encode(NSInteger), @encode(CGPoint));
+   NSLog(@"River haptics: keyboard hook %@", keyboard_hooked ? @"installed" : @"unavailable");
    hook(UISelectionFeedbackGenerator.class, @selector(selectionChanged), (IMP)selection, (IMP *)&selection_original, NULL);
    hook(UIImpactFeedbackGenerator.class, @selector(impactOccurred), (IMP)impact, (IMP *)&impact_original, NULL);
    hook(UIImpactFeedbackGenerator.class, @selector(impactOccurredWithIntensity:), (IMP)impact_intensity, (IMP *)&intensity_original, @encode(CGFloat));

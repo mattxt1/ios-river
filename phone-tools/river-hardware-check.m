@@ -38,7 +38,8 @@ static NSArray *methods(NSString *name){
  for(unsigned i=0;i<count && out.count<128;i++){
   NSString *sel=NSStringFromSelector(method_getName(list[i]));
   if([sel rangeOfString:@"play" options:NSCaseInsensitiveSearch].location!=NSNotFound ||
-     [sel rangeOfString:@"feedback" options:NSCaseInsensitiveSearch].location!=NSNotFound)
+     [sel rangeOfString:@"feedback" options:NSCaseInsensitiveSearch].location!=NSNotFound ||
+     [sel hasPrefix:@"actionOccurred"])
    [out addObject:@{@"selector":sel,@"encoding":@(method_getTypeEncoding(list[i]))}];
  }
  free(list);return out;
@@ -76,6 +77,7 @@ int main(int argc,char **argv){@autoreleasepool{
   @"core_haptics":@{@"supports_haptics":@(cap.supportsHaptics),@"supports_audio":@(cap.supportsAudio),@"note":@"Framework capability is not physical playback evidence"},
   @"feedback_engine_methods":methods(@"_UIFeedbackEngine"),
   @"feedback_generator_methods":methods(@"_UIFeedbackGenerator"),
+  @"keyboard_feedback_methods":methods(@"_UIKeyboardFeedbackGenerator"),
   @"action_requested":argc==3?@(argv[1]):@"none"
  };
  NSError *error=nil;NSData *json=[NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingPrettyPrinted|NSJSONWritingSortedKeys error:&error];

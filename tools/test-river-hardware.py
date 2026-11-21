@@ -180,7 +180,7 @@ hook_pre = r'''
 #include <assert.h>
 typedef double CGFloat;
 typedef NS_ENUM(NSInteger,UINotificationFeedbackType){UINotificationFeedbackTypeSuccess,UINotificationFeedbackTypeWarning,UINotificationFeedbackTypeError};
-enum{RIVER_FEEDBACK_SELECTION,RIVER_FEEDBACK_IMPACT,RIVER_FEEDBACK_SUCCESS,RIVER_FEEDBACK_WARNING,RIVER_FEEDBACK_ERROR};
+enum{RIVER_FEEDBACK_SELECTION,RIVER_FEEDBACK_IMPACT,RIVER_FEEDBACK_SUCCESS,RIVER_FEEDBACK_WARNING,RIVER_FEEDBACK_ERROR,RIVER_FEEDBACK_KEYBOARD};
 static _Thread_local unsigned feedback_depth;
 static unsigned originals,feedbacks,kind;static double amount;
 static void feedback(unsigned k,double v){feedbacks++;kind=k;amount=v;}
@@ -194,12 +194,14 @@ static void feedback(unsigned k,double v){feedbacks++;kind=k;amount=v;}
 static void brightness(double v){amount=v;}
 @interface FeedbackBase:NSObject
 - (void)selectionChanged;
+- (void)actionOccurred:(NSInteger)action atLocation:(CGPoint)point;
 - (void)impactOccurred;
 - (void)impactOccurredWithIntensity:(CGFloat)v;
 - (void)notificationOccurred:(UINotificationFeedbackType)t;
 @end
 @implementation FeedbackBase
 - (void)selectionChanged{originals++;}
+- (void)actionOccurred:(NSInteger)action atLocation:(CGPoint)point{originals++;}
 - (void)impactOccurred{originals++;[self impactOccurredWithIntensity:0.5];}
 - (void)impactOccurredWithIntensity:(CGFloat)v{originals++;}
 - (void)notificationOccurred:(UINotificationFeedbackType)t{originals++;}
@@ -222,6 +224,8 @@ int main(){@autoreleasepool{
  [f notificationOccurred:(UINotificationFeedbackType)10];assert(feedbacks==4);
  FeedbackBase *base=[FeedbackBase new];[base selectionChanged];assert(feedbacks==4); /* parent implementation remains intact */
  IMP wrong=NULL;assert(!hook(c,@selector(notificationOccurred:),(IMP)notification,&wrong,"d")&&!wrong);
+ assert(hook_arguments(c,@selector(actionOccurred:atLocation:),(IMP)keyboard_action,(IMP*)&keyboard_original,@encode(NSInteger),@encode(CGPoint)));
+ [f actionOccurred:1 atLocation:CGPointMake(4,5)];assert(kind==RIVER_FEEDBACK_KEYBOARD&&feedbacks==5&&!feedback_depth);
  puts("PASS: actual Objective-C hooks: forwarding, nested-call deduplication, repeated install, inherited-method isolation and ABI mismatch rejection");
 }}
 '''
