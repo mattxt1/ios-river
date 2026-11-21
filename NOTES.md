@@ -40,8 +40,17 @@ hook using the real on-device Objective-C signature. Host regressions,
 signed iOS build and secure repack passed. The temporary 0354 candidate
 `c370fee71addec76142c862e91222b8d3b1d45b2e1bca39ec256b1d2d1e40791`
 keeps the proven 0353 kernel and changes the SpringBoard bridge only.
-0353 is the verified rollback. Native UIKit and physical keyboard/settings
-tests remain pending. Full Core Haptics capability is still absent.
+0353 is the verified rollback. Fastboot accepted 0354 and River returned
+to native Wi-Fi state 4/result 1. A live read-only probe showed that the
+keyboard preference getter encodes `NSInteger` (q), while the initial
+bridge expected BOOL and therefore suppressed keyboard feedback. The actual
+Settings code writes 0 for off and 2 for on. Commit `992ca8a` corrects the
+getter signature and tests its result for nonzero. The signed 0355 build
+and repack passed. Image SHA-256
+`6f7eb86688a5f7b109d15ff0517f2a878cae7b880e8c69d375c485babd16198d`.
+0355 retains the proven actuator kernel and 0353 is its verified rollback.
+Native UIKit and physical keyboard/settings tests remain pending. Full
+Core Haptics capability is still absent.
 
 ## 0352 saved-network startup and reconnect service (2026-11-20)
 
