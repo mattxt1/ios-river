@@ -5,6 +5,36 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0367 plane-stride candidate built and verified offline (2026-11-21)
+
+The single native build from committed source be398066cdc4b65919e0c08d882d45227e38c759
+completed using the exact verified 0358 kernel seed eefb8a0. The new CPP is
+verified equal to the seed plus only the plane-stride field move. Kernel
+SHA-256 974752549b792b6aec66a745e3a11a467a05e6b5306f29b689fa8fb87217f1dc.
+
+Temporary image 0367 is 33,052,672 bytes with the identical 599-byte command
+line. SHA-256
+16cade462712d9b421390e85c26569d17b75222a575155007bc7fbf2f9bd9ae8.
+Independent extraction verified all five payload blobs, including RiverFiles
+and stock firmware, byte-for-byte identical to 0358. Kernel segment rebasing,
+clock-helper hash, source hash and exact boot settings passed verification.
+0358 rollback SHA-256
+4bd785d92e2e73a51dfba59119058a089f49e486a4f79d9f2eb314d86bc66010.
+Both candidate and rollback boot-guard dry runs passed. No phone operation.
+
+Private image, manifest, packager and guarded temporary-boot helper are in
+this milestone's work directory as river-video-stride-0367.img,
+video-0367-manifest.json, package-0367.py and boot-0367.py. Native build
+provenance is work/build/river-be398066cdc4-Zzp28r/build-manifest.json.
+No firmware, keys or build products are committed.
+
+After a coordinator-assigned boot and Home/unlock confirmation, verify NV12
+surface import/reconstruction, then default-route decoding of the original
+96-frame fixture and the local control. If those pass with healthy app/audio
+baseline, test stock Safari's original MP4 through its standard video path
+and retain moving-frame/display evidence. Hardware decode is not implemented
+or established. Stock Safari coverage remains pending this candidate's test.
+
 ## 0365 comparison and 0367 IOSurface plane-stride correction (2026-11-21)
 
 Fresh0365 boot arguments matched the verified image, and the preflight

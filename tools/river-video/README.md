@@ -193,3 +193,13 @@ and12-second hard exit. Both formats passed on the Mac. This is a
 same-process port lifetime/reconstruction check. It does not validate
 cross-process messaging. A River failure would identify an independent
 surface boundary to repair before changing stock app behavior.
+
+
+Patch 0367 corrects the IOSurface lock-result plane row-stride field from
+plane offset 0x08 to 0x10, matching the iOS 16.7 getter. The actual serializer
+regression reproduces the original zero-stride value and checks corrected
+2/3/20-plane layouts with unchanged nonplanar output. The 0365 on-device
+roundtrip independently failed NV12 reconstruction while BGRA passed.
+The native 0367 kernel and temporary image built successfully with the
+0358 payload blobs and command line preserved exactly. Device verification
+of this correction and stock Safari playback is pending.
