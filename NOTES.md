@@ -34,9 +34,15 @@ and BlueTool XPC. The Bluetooth audio HAL plugin is still disabled. The
 read-only endpoint observer built and passed ad-hoc signature verification.
 
 The private image, manifest, boot guard and signed observer are under the
-Bluetooth milestone's local `work` directory. The phone was reserved by
-the video milestone at this checkpoint. The candidate is unbooted and the
-live HCI reply, native bridge, discovery, pairing and reconnect remain open.
+Bluetooth milestone's local `work` directory. After the coordinator
+confirmed the bootloader, River accepted the temporary 0359 image. Trusted
+USB verified both channels published with remote state 1. The command
+completed about 23 ms after endpoint validation with HCI/LMP version
+0x09, HCI revision 0, manufacturer 0x001d (Qualcomm), and LMP subversion
+0x07d3. The probe logged local command-channel release. Wi-Fi auto-joined
+(state 4/result 1), and the packaged audio job reported enabled=1, worker=1,
+blocked=0, error=0. The native HCI bridge, discovery, pairing and reconnect
+remain open.
 
 ## 0357–0358 automatic audio startup (2026-11-20)
 
