@@ -5,6 +5,22 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Compact native video retry prepared offline (2026-11-20)
+
+A one-second FFmpeg testsrc fixture reduces clip transfer from 159811 to
+10283 bytes. It preserves H.264 Constrained Baseline Level 3.0, 320×180,
+24 fps and yuv420p. It has 24 moving frames. Host local BGRA and NV12
+both decoded all 24 distinct frames; the NV12 interposer recorded successful
+IOSurface allocation. This confirms host input validity. Reproduction of
+River's original failure on the smaller fixture is unverified.
+
+The prepared local runner uses retained 0358 pre-test kernel evidence,
+checks the startup-helper hash and audio/app baseline, bounds staging to
+25 seconds per file with a 105-second work budget, launches once with a
+17-second host cap, verifies transfer hashes, removes staged files and
+records process/audio status. It avoids the repeated full kernel transfer
+that failed in the previous slot. No phone action during preparation.
+
 ## Restored 0358 self-timed diagnostic staging (2026-11-20)
 
 The coordinated slot verified the restored startup-helper hash, responsive
