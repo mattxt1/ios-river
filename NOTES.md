@@ -5,6 +5,31 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Original0370 loadedbaseline verified; exact cleanup complete/released (2026-11-22 Eastern)
+
+Main separately authorized one exact640 diagnostic870d60ee overUSB, conditional
+fullcleanup onpositiveidentity/allrollbackgates. Exactoriginal0370 runtime/time/
+hashes/Home/health verified first; newhelperonly staged/hashverified/quiescent.
+Preciselyone diagnostic passed exit0 within5s/8s/1KiB: exactoriginalp0340 loaded
+path+UUID, candidate_loaded0/baseline_loaded1/uuid_verified1. Existing taskport
+permissions sufficient; verified priorbaseline failure was512cap, no broadening.
+
+New640helper rehashed/quiescent/removed; sidecars/final absenttwice. Contract,
+noownedapp/gate/process, originals/Home/health and all9owned stagedfile hashes/
+sizes passed. Original9 files removed onlyafterpositivebaseline proof; allfinal/
+.rput/.rvz paths includingbothremoveddiagnostics absenttwice. Finalp0340e920bc04
+andlaunchdf2e46cb unchanged; samebackboardd61/SpringBoard26/media28, audioenabled1/
+worker1/blocked0/error0, Wi-Fiassociated. Reservation RELEASED. No playback/boot/
+retry/usercontact. Main notified promptly. Session restore-cleanup=true,
+rollback_identity_verified=true with explicit640resource-policy provenance.
+
+Private work/renderer-nv12-v1/onscreen-v1/rollback-diagnostic640-record.json and
+rollback-diag640-20261122T071709281081Z. Currentdevice positivelyrestored/free on
+original0370. Candidate priorloadedstatus remainsunknown; no visibleplaybackwas
+run. IsolatedNV12pass remainsvalid/consumed. Oldon-screen sessionclosed/consumed;
+anylatercandidate attempt needsfreshsession+qualified640audit+mainauthorization,
+notnewpermission widening or silentlyreusingoldstate. No furtherdeviceaction.
+
 ##640-image capacity-only diagnostic signed and ready offline (2026-11-22 Eastern)
 
 Main authorized offline640boundonly revision foractual570. Newsourceexactlyold
