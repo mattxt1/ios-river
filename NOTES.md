@@ -5,6 +5,34 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## NV12 transfer abort recovered; hardened staging guard ready offline (2026-11-21 Eastern)
+
+USB receiver timed out after55s before candidate probe staging/invocation. Original
+cleanup missed rput's live sidecar/late rename and prematurely released ownership.
+A coordinated read-only snapshot detected the exact complete candidate afterward.
+Authorized recovery proved hash/size/ownership and writer quiescence, removed exact
+candidate, checked final+sidecar absence twice, original p0340 hash unchanged,
+pinned Home-helper cleanup, Home unlocked, SpringBoard26/mediaserverd28 stable,
+audio enabled/worker healthy and Wi-Fi associated. No kill/retry/reboot. Reservation
+released only after those recovery checks. Evidence private work/candidate-readonly-
+recovery-20261122T015049497809Z/summary.json. No candidate GPU result exists.
+
+Tracked tools/river-video/candidate-nv12-slot.py now refuses final+sidecar/symlinks,
+requires new unique coordinator slot token, records attempt before staging, uses
+trusted Wi-Fi by default and bounded150s renderer/30s helper transfer, verifies
+remote hash+size and receiver completion/quiescence. Timeout/nonzero leaves transfer
+uncertain: no unlink, generic kill, retry or release. All exit paths independently
+attempt originals/Home/process/health, stable absence twice and repeated post-cleanup
+original hashes/health. Eight actual-finalization fault-injection paths pass;
+offline signed artifact/source/image verification passes. Candidate68caaa22/probe
+457ec128 unchanged. Guard ready for review, new transfer not device-qualified.
+Full limitation/recovery/next-slot plan mesa/candidates/river-video-nv12-staging.md.
+
+Main confirmed the quoted original0367 stderr diagnostic instruction is historical:
+that single test and original0367 return already completed. Current0370 recovered
+and free. No replay/boot/device action during this offline hardening. Await fresh
+exclusive coordination for the unchanged candidate isolated probe.
+
 ## NV12 plane-copy renderer candidate built/signed, isolated slot authorized (2026-11-21 Eastern)
 
 Candidate reconstructed from verified Mesa26.2.5 release commitddaf85e (tag
