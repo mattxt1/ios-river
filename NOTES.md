@@ -5,6 +5,34 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0370 live contract and standalone local AVPlayer passed (2026-11-21 Eastern)
+
+Coordinator-authorized exact0370 temporary boot accepted; user Home/fit/USB
+readiness relayed. Fresh running arguments/boot time matched
+work/boot-0370-20261121T235823824378Z/boot-record.json. ImageSHA6654635a... and
+tool/clip fingerprints passed. No stderr diagnostic overlay, Safari or HTTP.
+
+Signed read-only contract check returned plane_dictionary1, linear_number1,
+linear_bytes64, stride_absent1 and stride_default_bytes64. The unchanged local
+AVPlayer diagnostic exited0. Ready status observed at0.631861s; actual item-end
+notification reached currentTime4.000000. It observed39 BGRA320x180 samples,
+all39 changing, bad0. This is a polling/readback count, not a claim of all96
+frames or measured panel cadence. Hardware support reported0; no acceleration
+claim. No NSError or own-process exception was logged.
+
+The exact original0367 test had failed before readiness/output with media reset
+and mediaserverd abort;0370's single registry-shape fix removes that reproducer.
+SpringBoard26/mediaserverd28 retained their baseline PIDs, enabled audio remained
+worker1/blocked0/error0 and Wi-Fi associated. All four staged tools/clip removed,
+no test process remained, reservation released. No recovery/return required by
+these checks and no additional boot. Visible native-app proof and stock Safari
+remain separately unverified and require later authorization.
+
+Private evidence work/player-0370-20261122T002601426700Z (UTC directory name;
+run occurred November21 Eastern), including result-summary.json. Coordinator
+received success/release and exact metrics. The working UIKit route remains
+preserved. Device remains on0370 after the successful slot.
+
 ## 0370 native build and exact temporary candidate verified offline (2026-11-21)
 
 The single required-helper build from committed source

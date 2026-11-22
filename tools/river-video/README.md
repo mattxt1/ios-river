@@ -568,3 +568,12 @@ provenance, health and live dictionary before one unchanged local AVPlayer run.
 No HTTP or Safari is bundled with this slot; on-screen app proof requires separate
 coordination. Candidate0370 has not booted and is not yet a verified playback fix.
 The prior working UIKit archive is preserved.
+
+Candidate0370 subsequently passed the signed live property check on River,
+then the unchanged standalone local AVPlayer reached actual end at4.000seconds.
+Ready status was observed0.632seconds after start. The polling output returned
+39 changing BGRA320x180 samples/bad0. This is not a96-frame capture or measured
+panel cadence. SpringBoard/media-service PIDs stayed26/28, audio/Wi-Fi healthy,
+all staged files removed and reservation released. No Safari/HTTP or visible
+app proof was performed in that slot. The earlier local-player abort is resolved
+for this reproducer; broader playback proof remains separately scoped.
