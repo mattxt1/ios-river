@@ -450,6 +450,23 @@ EST. The local milestone report is `outputs/river-0369-wallpaper-result.md`.
 The original MOV, frame marks, trace and USB evidence are private in
 `work/0369-sampler-run-20261121T234602059146Z`.
 
+### Home wallpaper timing follow-up
+
+The early 0367 logs show the Gradient Poster Home notice before the
+generic PaperBoardUI snapshot and first recorded Proactive gallery work
+by 9.394 and 162.497 seconds on that boot's receipt clock. These are
+separate from the 0369 submission and panel timing. Native disassembly
+identified the active notice, the enqueued SpringBoard update, and the
+PaperBoardUI Home association setter as distinct stages.
+
+Built a separate signed SpringBoard probe for those stages. It shares the
+scanout sampler's continuous time, stores up to 64 rows through device
+second 480, and writes a small private file after capture. The host
+fixture passed and the dylib compiled for iOS arm64. No kernel, fit or
+touch changes ran. A verified diagnostic load path and hardware coverage
+remain open. Analysis and decision paths are in the milestone's
+`outputs/river-home-wallpaper-timing.md`.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
