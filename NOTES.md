@@ -5,6 +5,22 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Freshv2 candidate temporaryboot accepted; held for unlock/verify (2026-11-22 Eastern)
+
+Main relayed userbootloader/USBready and authorized BOOT-CANDIDATE only. Exact
+b2c75db8/session6d4051c3/stagedqualifiedbaseline/heldownership verified. Freshtruthful
+bootoperatorrecord consumed with55s expiry margin; fastbootRiverproduct/serial
+matched; exactimage42460cf4 temporarilybooted once, send0.754s/boot0.219s.
+AcceptedAt1795333074.8855839. Sessionnonce/manifest/mode saved inimmutable accepted
+bootrecord onscreen-v2/evidence-20261122T073753459956Z/boot-record.json SHA
+393b039257cae397d9d8f8d722b2934f1f616c85b62733744b879a731ca66836.
+
+Reservation/allstaging RETAINED; bootattempt consumed. Main notified promptly.
+No runtimeverification, playback, flash, retry, rollback or usercontact. Candidate
+loadedidentity and fresh fit/touch/edges/observer readiness still unverified;
+await separate mainunlock/verification relay. Stagebaseline was originalp0340
+beforethisboot and is not candidateproof.
+
 ## Freshv2 stage and qualified originalbaseline PASS; held (2026-11-22 Eastern)
 
 Main authorized onscreen-v2 STAGEonly, exactb2c75db8/session6d4051c3. Free reservation
