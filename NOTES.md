@@ -5,6 +5,26 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+##640-image capacity-only diagnostic signed and ready offline (2026-11-22 Eastern)
+
+Main authorized offline640boundonly revision foractual570. Newsourceexactlyold
+diagnostic afteronly2literal changes: imagecount/array512->640. Allotherlimits/
+permissions/path+UUID/exclusionchecks unchanged, includingMacho512commandcap,
+256KiB/native5s/host8s/output1KiB. Binary 870d60ee9adf64e5dd81b1b00407bbe37ebf81d9b046ca3ab0ffcde4632a33d5
+(68224B) at work/renderer-nv12-v1/compositor-diagnostic640-v1; source
+f10da672512f71c3ebd7ccafeeca26ce055320e40110700e0c55f99bbd9330ba; manifestSHA
+499dc45140c32617747e6a11fc0f2dc4e6634799c538f761dbfc8069a85e0193.
+
+180actual old/new ASan/UBSan policycomparisons pass:64at/below512 identicaloutput/
+verdict;18expected positives513/570/640 nowaccepted whileallnegativeidentitycases
+stillreject. Bothmodes/count0,1,511,512,513,570,640,641; observed570targets0/285/569;
+absent/wrong/both/path/read/snapshot/budget/UUID/header/task/deadline cases. Actual
+hostmemoryread/taskAPIsmodeled. Strictsignature/originalpackageofflineverify pass.
+No source/binary alreadydeployed mutated, no deviceaction/newboot/playback/cleanup.
+Original0370lasthealthy; original9paths/reservation stillHELD. Mainreceivesexact
+readyartifact; onefreshUSB deployment/invocation needsseparateauthorization.
+Full protocol/provenance mesa/candidates/river-video-compositor-diagnostic640.md.
+
 ## Diagnostic identifies570-image cap failure; helper removed, held (2026-11-22 Eastern)
 
 Main authorized oneUSB stage/invocation of exactdiagnostic0d519747, helper-only
