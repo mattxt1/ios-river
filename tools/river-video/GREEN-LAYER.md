@@ -132,3 +132,32 @@ cache flushing or kernel scanout changes based only on this green capture.
 
 No fix, candidate renderer, device execution or physical playback success is
 claimed by this offline investigation.
+
+## Isolated discriminator implemented
+
+`phone-tools/river-video-plane-import.m` now implements the offscreen test;
+`river-video-plane-pattern.h` contains shared native pattern/check logic.
+Build with `python3 tools/river-video/build-plane-import.py PRESERVED_P0340 NEW_OUTPUT`.
+It refuses a renderer whose full SHA differs from the selected p0340 artifact,
+extracts/pins its UUID, compiles arm64 with warnings as errors and signs/verifies.
+`python3 tools/river-video/test-plane-import.py` runs native helper sanitizers,
+adversarial host-only evidence fixtures and actual subprocess cap/deadline tests.
+`analyze-plane-import.py MANIFEST CAPTURE EXIT_CODE` independently validates output.
+`run-bounded-probe.py` supplies a one-invocation host cap/deadline.
+
+The probe validates same-library GL symbols and the hash-pinned macro dispatch
+slots5/59/65 (bind/delete/draw), so binding state and copied-texture seed refresh
+follow the adapter. It checks loaded UUID/method ownership and FD506. It renders
+direct RGBA and imported BGRA controls into its own16x16RGBA FBO, then tests
+128x256NV12 through both explicit component mappings. Accepted imports are reused
+for Y-only/UV-only changes, with CPU pattern/seed checks and per-component GPU
+samples. A rejected initial import skips that mapping's update phases. It does
+not perform YUV-to-RGB conversion or claim an actual CA shader/scanout test.
+
+Exit0 is validated offscreen component/update support; exit20 is explicit
+rejection of both mappings with passing controls;21 is indeterminate;124 is a
+hard deadline. Native cap12s/32KiBJSON, host20s/64KiBcombined output. Missing or
+contradictory records, stale/swapped channels and cleanup errors fail closed.
+Both the code and source tests are prepared; EAGL/GPU runtime remains untested.
+Use a new main-chat slot and the private exact0370 guarded runner, never a direct
+uncued invocation. Renderer/kernel fixes remain outside this preparation.

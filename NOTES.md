@@ -5,6 +5,42 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Isolated p0340 EAGL plane probe built/signed offline (2026-11-21 Eastern)
+
+Coordinator requested implementation without River access/fix. New CLI
+phone-tools/river-video-plane-import.m and portable pattern header implement
+deterministic RGBA/BGRA controls, NV12 Y/Cb/Cr plane samples, fixed legacy/RG
+mappings, and same-texture initial/Y-only/UV-only update checks. It checks
+selected p0340 fullfileSHA, loaded UUID, method/GLI/GL owners andFD506. Uses
+actual EAGL IOSurface import and GLI bind/draw/delete shadows/refresh, with
+other GL functions explicitly resolved in the same renderer. Own16x16FBO
+glFinish/readPixels bypass canvas capture/overlay; no app/window/decoder.
+
+Final selected private artifact work/plane-import-ready/river-video-plane-import
+SHA7fe8ab80ae26c47d342f59ae3e310cd31643fa8ecf37f5ec1471e5ea5d47d643
+91344bytes, token5808e346853c2a18. Manifest pins source/header and renderer
+SHAe920bc04.../UUIDE2A0BCEB-3CEB-3B15-B33A-6D06D8A84698. Strict
+arm64 iOS compile/signature and dylib/GL routing/ABI audits pass. Older
+plane-import-build/final artifacts are superseded; use only plane-import-ready.
+
+Native portable pattern/validation/classification functions pass ASan/UBSan,
+independent literal Y/Cb/Cr/RGB, padding/bounds and Y-only/UV-only assertions.
+Host evidence parser tests reject wrong identity, controls, GL errors, missing
+phases, stale seeds/channels, swappedUV, cleanup errors/truncation/duplicates.
+Actual host subprocess cap/deadline/normal tests pass. No host or River
+EAGL/GPU execution: this verifies logic/build, not runtime texture success.
+
+Native12s/32KiBownJSON; host20s/64KiBreadback. Exit0 validated offscreen
+components for >=1mapping;20bothmappings rejected with passing controls;21
+indeterminate;124deadline. Initial rejection explicitly skips update phases.
+Private plane-import-0370-slot.py passes offline: new main slot required;
+exact0370 accepted boot/time/args, Home/contract/launchd/renderer/health, four
+unique staged helpers, one bounded process, renderer/baseline postchecks and
+exact owned cleanup. Uncertainty retains reservation. No access/reservation
+acquired, no native graphics/kernel change or new boot. Original verified
+software archive SHA55b0e411... remains unchanged. Main receives readiness
+and outputs/river-video-plane-import-ready.txt.
+
 ## 0370 green-layer offline source discriminator passed (2026-11-21 Eastern)
 
 Exact0370 selects backboardd sweetgl-p0340.dylib. Preserved binary
