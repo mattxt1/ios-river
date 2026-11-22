@@ -5,6 +5,26 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Wi-Fi prefix cleanup recovered/released; compressed design benchmarked (2026-11-21 Eastern)
+
+Coordinator separately authorized owned recovery under retained reservation.
+Receiver absent twice; published final candidate11272192B SHA fdf69f86... exactly
+matched signed local prefix, sidecar absent. This confirms rput EOF may publish
+partial bytes; exact hash gate prevented use. All3 retained helper hashes/sizes
+reverified, exact candidate/helpers removed, final+sidecar absence twice, originals
+unchanged, Home unlocked, SpringBoard26/media28/audio/Wi-Fi healthy. Reservation
+RELEASED. No kill/retry/reboot/probe. Private cleanup-recovery-summary.json in
+work/candidate-plane-0370-20261122T020022072634Z. Earlier retained entry historical.
+
+Offline gzip levels1/6/9 restore exact candidate hash; level6 4370433B vs20091616B,
+21.75percent. No compression changes signed reconstructed bytes. Device timing
+unknown. Proposed pinned signed receiver has exact compressed/output length/hash,
+stream/member/trailing/expansion gates, exclusive temp, native deadline before
+stdin, atomic publication only after all checks. Timeout leaves owned temp and
+requires quiescence/checked cleanup, never generic kill or automatic retry. Native
+receiver not yet implemented/qualified; no whole20MB rput reattempt. Full proposed
+protocol and host failure-test requirements in NV12 staging document. Main notified.
+
 ## Hardened Wi-Fi candidate staging timed out; ownership retained (2026-11-21 Eastern)
 
 Fresh coordinator slot main0370-wifi-20261121-unique01 ran exact current0370
