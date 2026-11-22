@@ -5,6 +5,23 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## USB loaded-identity recovery indeterminate; ready for original0370 return (2026-11-22 Eastern)
+
+Main separately authorized bounded status and one other-trusted-connection check.
+USBstatus showed no exact rvc023126 helper processes and healthy61/26/28. Rehashed
+pinnedloadedhelperfb12984d/67920B, exactcandidate runtime/bootbinding and Home passed.
+Precisely one USB loaded check returned21/zerooutput immediately, no timeout.
+Internal failing gate/candidate loaded status remain unknown. No helper changes,
+retry, contract/access follow-up afterfailure, or playback. Poststatus no owned
+helper, samebackboardd61/SpringBoard26/media28, audio/Wi-Fi healthy, Homeunlocked.
+
+Private verification-recovery-record.json and verify-recovery-20261122T065317148964Z
+in work/renderer-nv12-v1/onscreen-v1. verify-candidate remains unset. Reservation
+RETAINED and candidate retained while selected; no active helper needing kill.
+Main notified ready for separately coordinated original0370 return (6654635a),
+no boot or usercontact. Normal cleanup still requires baseline loadedidentity;
+this helper may also fail that check and criteria must not be silently relaxed.
+
 ## Candidate verification blocked at loaded-identity timeout; held (2026-11-22 Eastern)
 
 Main relayed user unlocked responsive Home and authorized VERIFY-CANDIDATE only;
