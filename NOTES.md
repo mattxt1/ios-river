@@ -5,6 +5,32 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Compressed receiver signed and full guard qualified offline (2026-11-21 Eastern)
+
+Implemented pinned single-member gzip receiver: exact compressed/output size+SHA,
+20MB output bound, exclusive .rvz temp, owned-inode normal cleanup, exclusive
+atomic rename, no children/dlopen. Native90s deadline covers stdinEOF through
+publication; host105s, no retries; signal exits leave temp for checked recovery.
+Signedarm64/iOS16 artifact51120B SHA d34e71bd792fbed5ce4123cf339aeae0283080c55f2462b8db0f821aa77a8a7e.
+Private work/renderer-nv12-v1/receiver-v1/manifest.json and ready-manifest.json
+pin binary/source/guard/tests/reports/compressed bytes and original artifacts.
+
+Actual receiver25 ASan/UBSan cases pass full signed reconstruction, truncation,
+corruption, trailing/member/size limits, slowinput/interruption/native deadline,
+write/fsync/cleanup errors and file/symlink collisions. Four full offline guard
+runs use actual receiver and modeled identity/services/GPU: success, corruptinput,
+hosttimeout, cleanupfailure. Eight finalization faults pass. GPU was simulated,
+not device-qualified. Readiness verifier and strict signatures pass, renderer
+68caaa22/probe457ec128 unchanged. Nativeprobe12s/host20s limits unchanged.
+
+Tracked guard now stages only small signed receiver via rput; compressed4370433B
+passes native receiver with independent reconstructed hash/size+quiescence gate
+before probe. Whole20MB rput disabled; legacy private entry delegates to tracked
+guard. Final cleanup covers .rput/.rvz, stable absence twice, originals/Home/health,
+retain on uncertainty. Bootstrap uncertainty and uninterruptible kernel I/O remain
+explicit retain cases. No River access during this work. Device last recovered/free
+on0370. Main receives readiness; fresh exclusive slot/token required before action.
+
 ## Wi-Fi prefix cleanup recovered/released; compressed design benchmarked (2026-11-21 Eastern)
 
 Coordinator separately authorized owned recovery under retained reservation.
