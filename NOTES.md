@@ -5,6 +5,28 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Original0370 return accepted; offline identity audit proposed (2026-11-22 Eastern)
+
+Main relayed returnbootloader readiness; authorized BOOT-ROLLBACK only. Guard
+verified River serial/product and exactoriginal0370 6654635a. Temporarybootaccepted
+once, acceptedAt1795330527.1209228, send0.754s/boot0.219s. Private record
+work/renderer-nv12-v1/onscreen-v1/evidence-20261122T065525758323Z/boot-record.json.
+Main notified promptly; reservation/allstaging RETAINED. No postbootread/verify/
+cleanup/playback/usercontact. Await separate unlock/verification coordination.
+
+Offlineaudit: source collapses process/task/dyld/path/header/UUID/budget/race/count
+failures to21 withoutstage output; exactlive failing gate cannot be recovered
+fromzerooutput. Actualcandidate/originalheaders25cmds/2568,2560B andUUID/path
+constants match caps. BuiltXNU task.c5098 implements64bit TASK_DYLD_INFO. Generic
+shim/Mesa/FD506 logs shared bybuilds are not exactidentity proof. Proposed next
+reviewed package preserves NV12bytes: small launch-scoped loader/witness dlopens
+candidate once insidebackboardd, checks self UUID/path/EAGL IMPownership and excludes
+p0340, emits fresh bounded source-attributed nonce/PID/boot witness via existing
+RiverGPU LOG selector6/proc_selfname prefix. Externaldevicefilter2lines/1KiB, strict
+freshness/UUID gates/no broadlog fallback. No taskpolicy widening/selftest/trace.
+Newimage/loader review+hostqualification required; no implementation/deviceaction.
+Detailed source attribution/limits mesa/candidates/river-video-loaded-identity-audit.md.
+
 ## USB loaded-identity recovery indeterminate; ready for original0370 return (2026-11-22 Eastern)
 
 Main separately authorized bounded status and one other-trusted-connection check.
