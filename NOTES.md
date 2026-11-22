@@ -5,6 +5,23 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## V2 verification stopped at USBbanner before runtime/helper (2026-11-22 Eastern)
+
+Main relayed ready toHome/fit/edge/USBcue, authorized VERIFY-CANDIDATE only and
+explicitly reserved specificfit/edges/observer confirmations. Localexactmanifest/
+nonce/acceptedbootrecord393b0392 passed; fresh verification-only operatorrecord
+consumed (no panel flags). InitialtrustedUSB SSH banner timedout/exit255 before
+runtime command succeeded. Zeroqualified640 candidate helper invocations; no
+candidate loadedidentity or runtime proof, verify-candidate flags remainunset.
+
+Evidence onscreen-v2/evidence-20261122T074211737647Z. Existingboundedfailure recovery
+originalhashes yielded0bytes (notproof); health output shows61/26/28 andhealthyADSP
+butnoWi-Fi lines, so completehealth notverified. Home response saysunlockedHome.
+No extra fallback/read/retry attempted; all9files/reservation RETAINED. Mainnotified
+transportuncertainty and pendingfresh connection-recoverydirection. No playback/
+rollback/boot/usercontact. Priorpreboot originalbaseline proof is historical and
+must not be promoted tocurrentcandidate proof.
+
 ## Freshv2 candidate temporaryboot accepted; held for unlock/verify (2026-11-22 Eastern)
 
 Main relayed userbootloader/USBready and authorized BOOT-CANDIDATE only. Exact
