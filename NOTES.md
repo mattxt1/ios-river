@@ -5,6 +5,29 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Diagnostic identifies570-image cap failure; helper removed, held (2026-11-22 Eastern)
+
+Main authorized oneUSB stage/invocation of exactdiagnostic0d519747, helper-only
+cleanup afterquiescence, fullcleanup onlyonpositivebaseline. Original0370 runtime/
+returntime/hashes/Home/health verified first; newhelper only staged/hashverified,
+receiverquiescent. Exactlyone5s/8s/1KiB diagnostic returned21 at dyld_count code0,
+images570, proc_bytes648, remaining262128. Processsnapshot/taskport/TASK_DYLD_INFO/
+64bitheader succeeded;570 exceeds approved512 beforeimagepath/UUID scan. Loaded
+renderer remainsunproved. This is the exactbaseline failure, not candidateabsence.
+
+Newdiagnostic hash reverified, quiescent, ONLYthathelper removed; final/.rput/.rvz
+absenttwice. Journal retainsremovedhelperrecord; original9 stagedpaths andlock
+RETAINED. PostHome/health good. No fullcleanup/release/playback/boot/retry/contact.
+Private rollback-diagnostic-record.json and rollback-diag-20261122T071021794046Z
+in work/renderer-nv12-v1/onscreen-v1. Main notified exactgate immediately.
+
+Narrowproposal: separatelyreviewed capacity-only512->640 revision foractual570,
+keeping256KiB aggregatebudget/native5s/host8s/output1KiB, taskPID/boot/path/UUID and
+foreignrendererexclusion/entitlements. Explicitresourcelimit change, notsilent
+oldpolicy acceptance. Hostqualify570positions/absent/wrong/both,512/640/641 bounds,
+read/snapshot/budget failures first; one separatelyauthorizedUSB check, no newboot.
+Currentruntime/services alreadypositive liveness; loadedbaseline gate stilluncleared.
+
 ## USB baseline loadedgate indeterminate; separate diagnostic signed offline (2026-11-22 Eastern)
 
 Main authorized USB rollbackcontinuation, conditionalcleanup onlyifallgatespass.
