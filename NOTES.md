@@ -5,6 +5,24 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Return runtime restored; VERIFY-ROLLBACK transport stop before loadedgate (2026-11-22 Eastern)
+
+Main relayed user restoredHome/fit/USBready and authorized verifyrollback, conditional
+cleanup onlyafterallgates. Runtime599args exactly selects originalp0340, freshboot
+seconds1795330531 bound to acceptedreturn. Initial61/26/28/audio/Wi-Fi healthy.
+Wi-Fi originals hash command timed out20s/0output beforeloadedhelper invocation.
+Guard independent failure-originals then matched e920bc04/f2e46cb and failure-health/
+Home recovered healthysame61/26/28, audio enabled1/worker1/blocked0/error0, Wi-Fiassoc,
+Homeunlocked. No loadedhelper run thisphase; verify-rollback/rollback_identity flags
+unset. No cleanup/release; all9 stagingpaths and reservation RETAINED.
+
+Private evidence work/renderer-nv12-v1/onscreen-v1/evidence-20261122T070115302958Z.
+Main notified restoredruntime evidence and narrow proposal for separatelyauthorized
+USBcompletion readonlychecks and onepinnedbaseline loadedcheck. If21again, need
+separatelyreviewed failure-stage-only identity diagnostic preserving allcriteria;
+no silent loadedproof fromversion/bootargs. No extra read/retry/playback/boot or
+usercontact. Conditionalcleanup authorization was not used becausegates incomplete.
+
 ## Original0370 return accepted; offline identity audit proposed (2026-11-22 Eastern)
 
 Main relayed returnbootloader readiness; authorized BOOT-ROLLBACK only. Guard
