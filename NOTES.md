@@ -502,6 +502,26 @@ system stackshot remains first. Seven host tests, typed mock readback,
 strict signing, and exact fit and edge geometry passed. River was
 not accessed. See `outputs/river-wallpaper-spotlight-port-research.md`.
 
+### 0370 no-reboot Spotlight replay
+
+The authorized November 21 trusted USB slot verified the exact live
+0370 boot, unlocked Home, fitted viewport, expected UI library and idle
+version 1 trace. All three center Spotlight cycles completed in 20.792 s.
+Opens recorded 57, 51 and 54 presentation attempts. Returns recorded 48,
+41 and 41. There was no zero-attempt trigger, so system stackshot and
+stall vnode pressure readback were not invoked. The pre-replay sample
+reported 25,761 allocated vnodes, 17,649 free and a 59,548 maximum.
+The 0358 pager wait remains unresolved.
+
+The host sandbox initially blocked the socket before connection. The
+same verified runner completed after trusted USB access was granted.
+Cleanup verified all owned staging paths absent. Final checks showed
+unlocked Home, stable SpringBoard, backboardd and mediaserverd PIDs,
+original UI library, launchd and renderer hashes, Wi-Fi association
+and automatic audio status. River was released on 0370 at 21:27:03.860
+EST, without a reboot. Evidence is in the milestone's
+`work/0370-spotlight-20261122T022610008161Z`.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
