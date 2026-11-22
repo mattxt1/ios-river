@@ -5,6 +5,28 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## USB baseline loadedgate indeterminate; separate diagnostic signed offline (2026-11-22 Eastern)
+
+Main authorized USB rollbackcontinuation, conditionalcleanup onlyifallgatespass.
+Exactoriginal0370 runtime/returntime, originalp0340+launchd hashes, Home and health
+passedUSB; pinnedhelperquiescent/hashverified. Preciselyone baseline invocation
+returned21/0output; postHome/health healthy/no ownedhelper. No loadedproof, cleanup
+or release. Record onscreen-v1/rollback-usb-record.json and evidence
+rollback-usb-20261122T070336706981Z. All9 stagingpaths/lock RETAINED; no playback/
+boot/retry/usercontact. Main notified before offlinework.
+
+Per conditionalinstruction built separate stage-diagnostic offline withoutaltering
+pinnedhelper/acceptancecaps/entitlements. Binary 0d519747a7626917ed3bf1dcee12c9e92201067b5a3e6dcd9eca159e9a1a0ddb
+(68224B) in work/renderer-nv12-v1/compositor-diagnostic-v1; manifestSHA
+02f4cc6b4c53b269504742bd90dfbdc8d0dd58b0075f568447ac64c6f5495181. Fixed stage/status/count metadata
+only, no addresses/unrelatedpaths/threads/targetwrites. Native5s/host8s, max1KiB,
+512images/256KiBread, exactpath/UUID/other-renderer exclusion unchanged. Actual old/
+new fullfunction44 ASan/UBSan fixture comparisons identicalverdicts forbothmodes,
+including allfailureclasses/deadlines; actualhostmemory reads, taskAPIsmodeled.
+Strictsignatures and originalpackageofflineverifier pass. No newdeployment/readback.
+Full diagnostic protocol/source/test attribution mesa/candidates/river-video-
+compositor-diagnostic.md. Await freshmainauthorization forsingleboundeddiagnostic.
+
 ## Return runtime restored; VERIFY-ROLLBACK transport stop before loadedgate (2026-11-22 Eastern)
 
 Main relayed user restoredHome/fit/USBready and authorized verifyrollback, conditional
