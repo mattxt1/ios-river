@@ -5,6 +5,22 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Hardened Wi-Fi candidate staging timed out; ownership retained (2026-11-21 Eastern)
+
+Fresh coordinator slot main0370-wifi-20261121-unique01 ran exact current0370
+boot/Home/contract/baseline checks. Trusted Wi-Fi renderer staging hit150s host
+cap; no probe staging or invocation. Original renderer e920bc04 and launchd
+f2e46cb checks passed independently before/after recovery checks; unlocked Home,
+SpringBoard26/mediaserverd28 unchanged, audio enabled1/worker1/blocked0/error0,
+Wi-Fi state4/association1. Bounded process snapshot still showed receiver2122
+PPID2121. No independent exact destination/PID binding was established, so no
+kill is permitted from that snapshot. Exact owned artifacts were retained, no
+cleanup/retry/reboot. Reservation River video milestone RETAINED for separately
+coordinated recovery; main notified immediately. Evidence private work/candidate-
+plane-0370-20261122T020022072634Z/recovery-summary.json. Candidate/probe hashes
+unchanged and no candidate GPU result. The longer transport cap did not qualify
+large-transfer completion; root cause remains undetermined. Do not reattempt.
+
 ## NV12 transfer abort recovered; hardened staging guard ready offline (2026-11-21 Eastern)
 
 USB receiver timed out after55s before candidate probe staging/invocation. Original
