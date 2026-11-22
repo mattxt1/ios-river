@@ -14,7 +14,7 @@ A minimal diagnostic revision, if separately authorized, should emit one bounded
 
 ## Existing telemetry and its limits
 
-Exact candidate source: sweetgl.c::sweetgl_load invokes eagl.c::sweetgl_eagl_install except the SpringBoard special case. That function swaps EAGL methods including initWithAPI:properties: and texImageIOSurface:... and logs 'EAGL shim installed'. eagl.c::m_init logs that a Mesa context was created, or explicitly falls back to Apple's EAGL. sweetgl.c::selftest_run logs GL_VERSION/GL_RENDERER only when the optional SWEETGL_TEST path is enabled; turning it on is extra GPU work and not authorized here.
+Exact candidate source: sweetgl.c::sweetgl_load invokes eagl.c::sweetgl_eagl_install except the SpringBoard special case. That function swaps EAGL methods including initWithAPI:properties: and texImageIOSurface:... and logs 'EAGL shim installed'. eagl.c::m_init logs that a Mesa context was created, or explicitly falls back to Apple's EAGL. sweetgl.c::sweetgl_selftest logs GL_VERSION/GL_RENDERER only when the optional SWEETGL_TEST path is enabled; turning it on is extra GPU work and not authorized here.
 
 river_drm.c::sweet_drm_log already uses RiverGPU userclient selector6 LOG. xnu/patches/0180-river-gpu-log-selector.patch attributes each bounded512-byte line to proc_selfname and emits RIVER GPU [backboardd]: prefix. This is the existing permitted telemetry route. Generic shim/context/FD506/version text is shared by p0340 and NV12 candidates and cannot distinguish exact builds. SWEETGL_LOG is an optional general append log and is not a deterministic fresh identity witness; do not enable broad tracing, shader dumps, selftest or broad log readback as a fallback.
 
