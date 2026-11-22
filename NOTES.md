@@ -5,6 +5,32 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0370 AVPlayerLayer runs but movie region stays green (2026-11-21 Eastern)
+
+New coordinator-authorized exclusive slot verified exact existing0370 boot,
+original launchd, alignment contract, unlocked Home/USB and healthy baseline.
+One signed RiverPlayer launch passed item-ready/frontmost then compositor-ready
+and one-shot arm gates. App reports normal AVPlayer/AVPlayerLayer, original
+avc1 320x180 nominal24 metadata, layer_ready true/rate1/advancing position.
+All three planned actual end notifications reached4.000s, with no app error.
+
+Visible proof FAILED: reviewed captures show a solid green movie rectangle
+(RGB0,136,0), with progressing status outside it. All17 full captures share one
+identical inner movie-region hash; sampler66readbacks. Motion selector correctly
+returned0 candidates. This is not native visible moving-video success. The prior
+standalone decode/readback pass still stands. Remaining normal presentation or
+composition failure needs offline investigation; exact cause is unproven.
+
+App unregistered/removed, exact gate files absent and Home verified. USB banner
+exchange timeout interrupted only final staging cleanup. Reservation retained
+through trusted-Wi-Fi recovery of all5exact staged paths, app/gate absence,
+no test processes, unlocked Home, unchanged SpringBoard26/mediaserverd28,
+healthy enabled audio and associated Wi-Fi; then reservation released.
+No reboot, extra launch/retry, Safari/HTTP or direct user interaction.
+Private evidence work/player-layer-0370-20261122T004521099242Z including
+result-summary.json and reviewed frames. Safe screenshot/report exported to
+outputs/river-avplayerlayer-0370-{green.png,result.txt}. Main notified.
+
 ## 0370 AVPlayerLayer visible-proof package ready offline (2026-11-21 Eastern)
 
 Prepared a separate org.codex.river.player UIKit app using normal AVPlayer and
