@@ -5,6 +5,26 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Compositor initial STAGE passed; reservation retained on original0370 (2026-11-21 Eastern)
+
+Main authorized initialstage ONLY against ready manifest2f4052c4. Atomic ownership
+acquired; exact existingoriginal0370 boot args/time/Home/baseline/contract verified.
+Signedreceiverd34e71bd reconstructed gzip4370433B into20091616B candidate68caaa22;
+independent remotehash/size and receiver/rput quiescence passed. Exactaccesshelper
+24534ab2 prepare+verify confirmed root-owned0755/fullhash. All9 exact staging paths
+retained, app archive staged but app NOT installed/launched. No candidate load,
+boot/verify-candidate/playback/rollback or usercontact. Backboardd61/SpringBoard26/
+media28 unchanged, originalp0340+launchd hashes unchanged afterstage, Home unlocked,
+audio enabled1worker1blocked0error0 and Wi-Fi associated. Reservation RETAINED.
+
+Private state work/renderer-nv12-v1/onscreen-v1/device-state.json staged=true;
+evidence evidence-20261122T023126058115Z in that package. Main received outcome and
+future physicalcue details: coordinator-only bootloader readiness/one candidate
+boot authorization, then loadedidentity+fit/touch verification, and only later
+fresh panelobserver record for bounded muted3pass AVPlayerLayer session. No phase
+advance until main explicitly coordinates it. Do not clean or release staged
+candidate prematurely; original0370 remains current and healthy.
+
 ## Normal AVPlayerLayer temporary compositor integration ready offline (2026-11-21 Eastern)
 
 App-only injection cannot exercise backboardd CA compositor. Built smallest exact
