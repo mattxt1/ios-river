@@ -18,4 +18,9 @@ with tempfile.TemporaryDirectory(prefix='player-ready-',dir=args.scratch) as tmp
   except TimeoutError:pass
   else:raise AssertionError('Missing gate accepted')
   assert not arm.exists()
+ with_callback=lambda: (_ for _ in ()).throw(RuntimeError('observer expired'))
+ try:module.capture_player_ready([sys.executable,'-c','import time;time.sleep(1)'],check,capture,gate,root/'expired-observer',startup_budget=1,readback_budget=1,capture_budget=1,before_arm=with_callback)
+ except RuntimeError as error:assert str(error)=='observer expired'
+ else:raise AssertionError('Expired observer armed playback')
+ assert not arm.exists()
 print('Passed actual delayed-ready/capture-before-arm ordering; missing ready or readback never armed playback.')

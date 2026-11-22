@@ -3,7 +3,7 @@
 from pathlib import Path
 import json,subprocess,threading,time
 
-def capture_player_ready(launch_command,ready_command,capture_command,arm_command,folder,startup_budget=30,readback_budget=8,capture_budget=20):
+def capture_player_ready(launch_command,ready_command,capture_command,arm_command,folder,startup_budget=30,readback_budget=8,capture_budget=20,before_arm=None):
  folder=Path(folder);folder.mkdir();timing={'launch_started':time.monotonic()};capture=None;reader=None;event=threading.Event()
  launch_log=(folder/'launch.txt').open('wb');launch=subprocess.Popen(launch_command,stdin=subprocess.DEVNULL,stdout=launch_log,stderr=subprocess.STDOUT)
  def drain():
@@ -25,6 +25,7 @@ def capture_player_ready(launch_command,ready_command,capture_command,arm_comman
   capture=subprocess.Popen(capture_command,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
   reader=threading.Thread(target=drain,daemon=True);reader.start()
   if not event.wait(readback_budget) or capture.poll() is not None:raise TimeoutError('No live compositor readback; playback not armed')
+  if before_arm:before_arm()
   with (folder/'arm.txt').open('wb') as output:
    result=subprocess.run(arm_command,stdin=subprocess.DEVNULL,stdout=output,stderr=subprocess.STDOUT,timeout=10)
   if result.returncode:raise RuntimeError('One-shot playback gate rejected')

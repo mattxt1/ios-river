@@ -5,6 +5,40 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Normal AVPlayerLayer temporary compositor integration ready offline (2026-11-21 Eastern)
+
+App-only injection cannot exercise backboardd CA compositor. Built smallest exact
+0370 image delta: backboardd riverenv path -> private candidate, Android digest
+repaired; all other image bytes including kernel/firmware/launchd/RiverFiles/fit/
+touch unchanged.607args/33052672B. Image42460cf432017f35ae92472feeca56073b96c3d4e586159dcd151af87d4c8489.
+Rollback is exact original0370 6654635a, not0367. Candidate68caaa22/gzipf739aa13/
+receiverd34e71bd unchanged. Pre-stage private library; no system replacement.
+
+backboardd job runsmobile, receiver createsroot0700. New exact hash/owner/inode
+access helper24534ab2 grants0755 without bytechange. New bounded read-only dyld
+identity helperfb12984d verifies candidate or original loaded UUID, rejects other
+renderer presence; no stacks/threads/suspension. New fresh normal AVPlayerLayer
+app tokena8fceaa45f8309d2 keeps originalH264 clip/backend, one gated bounded3pass
+session. Physical panel observation via main required; CPU sampler diagnostic
+only, no fence/freshness proof. Panel record checked again justbeforearm.
+
+Strict compositor-slot.py defaults offline; separate consumed-token phases stage,
+bootcandidate, verifycandidate, playback, bootrollback, verifyrollback, cleanup.
+Reservation held until original0370 boot+loadedbaseline+unchangedhashes/Home/
+health+exactstableabsence. Failure retains; no automaticboot/fallback/retry. Scope
+is all backboardd composition for temporaryboot, not app-only. Fit/touch confirmed
+by main oncandidate beforeplayback. Allcontrols separately tracked; isolatedpass
+consumed, working software archive preserved.
+
+Hostchecks: actual exactimage,6access and5UUIDparser ASan/UBSan; phase/replay/panel
+expiry/identity gates; actual capture callback withholdingarm; complete7phase
+rehearsal with real receiver/access and modeled boot/dyld/app; corrupttransfer and
+wrongloadedidentity fail beforeplayback/retain. Strictsignatures/offlineguard pass.
+Private package work/renderer-nv12-v1/onscreen-v1, ready-manifest SHA2f4052c42a28f19d5090fd59520a4c1cfdfa3eaebdf1d55d5ffdebcd4818e1b0.
+Full scope/procedure/limitations mesa/candidates/river-video-compositor-integration.md.
+No River access, boot request or usercontact. Current last0370 recovered/free;
+fresh main authorization required. Nativeidentityprocess and panelqualification pending.
+
 ## NV12 isolated candidate PASS on current0370; cleaned and released (2026-11-21 Eastern)
 
 One fresh exclusive compressed slot verified exact boot/Home/baseline, staged
