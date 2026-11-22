@@ -484,6 +484,24 @@ passed offline. Hardware initialization and overhead are unmeasured.
 No River activity ran. See `outputs/river-home-wallpaper-timing.md` for
 the candidate, verification, control and bounded trial conditions.
 
+### Cross-port wallpaper and Spotlight review
+
+Compared pinned ios-sweet, HakiOS, UniXNU, Flame, Sailfish, Topaz,
+Bergamota and Jesvi-iOS evidence and developer posts. River already
+ships the URL session and media services involved in two HakiOS cases.
+Bergamota's iOS 26 respring trace motivates matching producer and
+consumer stages on River's cold boot without restarting PosterBoard.
+No third-party startup, asset, fit, touch or VM behavior was imported.
+
+The original 0358 and 0369 generated kernel configs specify
+`CONFIG_VNODES=263168`. The packed ADTs contain no vnode override.
+The HakiOS and Sheng 1024-vnode fixes address a different build cap.
+The new opt-in replay counter read compares actual global vnode
+pressure before replay and after a zero-attempt trigger. A requested
+system stackshot remains first. Seven host tests, typed mock readback,
+strict signing, and exact fit and edge geometry passed. River was
+not accessed. See `outputs/river-wallpaper-spotlight-port-research.md`.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup

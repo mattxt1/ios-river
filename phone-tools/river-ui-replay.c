@@ -3,12 +3,15 @@
 #include <IOKit/IOKitLib.h>
 #include <IOSurface/IOSurfaceRef.h>
 #include <dlfcn.h>
+#include <errno.h>
+#include <inttypes.h>
 #include <mach/mach_time.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/sysctl.h>
 #include <unistd.h>
 #include <zlib.h>
 
@@ -194,9 +197,44 @@ static int viewport(void)
     return 0;
 }
 
+static int vnode_pressure(void)
+{
+    static const char *const counters[] = {
+        "kern.maxvnodes",
+        "kern.num_vnodes",
+        "vfs.vnstats.num_vnodes_max",
+        "vfs.vnstats.num_deallocable_vnodes",
+        "kern.free_vnodes",
+        "vfs.vnstats.num_dead_vnodes",
+        "kern.num_recycledvnodes",
+    };
+    mach_timebase_info_data_t timebase;
+    if (mach_timebase_info(&timebase) != KERN_SUCCESS || !timebase.denom) return 1;
+    uint64_t ns = (uint64_t)((__uint128_t)mach_continuous_time() * timebase.numer / timebase.denom);
+    printf("continuous_ns=%" PRIu64 "\n", ns);
+    unsigned saved = 0;
+    for (unsigned i = 0; i < sizeof(counters) / sizeof(counters[0]); i++) {
+        union { uint32_t narrow; uint64_t wide; } value = {0};
+        size_t size = sizeof(value);
+        if (sysctlbyname(counters[i], &value, &size, NULL, 0) != 0) {
+            printf("%s errno=%d\n", counters[i], errno);
+            continue;
+        }
+        if (size != sizeof(value.narrow) && size != sizeof(value.wide)) {
+            printf("%s unexpected_bytes=%zu\n", counters[i], size);
+            continue;
+        }
+        printf("%s=%" PRIu64 "\n", counters[i], size == sizeof(value.narrow) ? value.narrow : value.wide);
+        saved++;
+    }
+    printf("end saved=%u\n", saved);
+    return saved ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "viewport")) return viewport();
+    if (argc == 2 && !strcmp(argv[1], "vnode-pressure")) return vnode_pressure();
     double value[5];
     if (argc == 3 && !strcmp(argv[1], "stackshot")) {
         if (!strcmp(argv[2], "system")) return stackshot(-1);
@@ -213,6 +251,6 @@ int main(int argc, char **argv)
         if (number(argv[6], 32, 1200, &value[4]))
             return gesture(value[0], value[1], value[2], value[3], (unsigned)value[4], argc == 8);
     }
-    fprintf(stderr, "usage: river-ui-replay viewport | screen SURFACE_ID | stackshot PID|system | gesture X Y X2 Y2 MS [edge]\n");
+    fprintf(stderr, "usage: river-ui-replay viewport | vnode-pressure | screen SURFACE_ID | stackshot PID|system | gesture X Y X2 Y2 MS [edge]\n");
     return 2;
 }

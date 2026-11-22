@@ -156,6 +156,16 @@ paths. A shared wait event establishes a shared wait, not a reference
 holder. The capture may leave a dormant long-lived I/O wire
 unattributed. This experiment requires no new boot image.
 
+For the cross-port vnode pressure check, build the updated replay helper
+and add `--vnode-pressure` to the controlled run. It saves
+`baseline-vnode-pressure.txt` before replay and `stall-vnode-pressure.txt`
+after a zero-attempt gesture. With `--stall-system-stackshot`, the
+system stackshot comes first. The optional counter reads have a
+four-second host timeout. An unavailable counter leaves the normal
+stackshot and kernel diagnostics in place. Compare active, free and
+deallocable counts with the desired and actual maximum. A count near
+the desired target alone does not establish saturation.
+
 ## Wallpaper lifecycle capture
 
 For an authorized diagnostic slot, stage the signed `oslog` helper at a

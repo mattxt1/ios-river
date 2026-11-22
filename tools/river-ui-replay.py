@@ -198,7 +198,14 @@ class River:
         print(f"{name}: {state} (surface {layer['surface']}, {len(records)} present attempts)", flush=True)
         return state
 
-    def diagnose(self, *, resample_stall=False, system_stall=False):
+    def capture_vnode_pressure(self, name):
+        try:
+            return self.read(name, [self.helper, "vnode-pressure"], timeout=4)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:
+            print(f"{name}: {e}", flush=True)
+            return b""
+
+    def diagnose(self, *, resample_stall=False, system_stall=False, vnode_stall=False):
         self.mark("diagnostics-start")
 
         def capture(name, command, timeout):
@@ -212,6 +219,8 @@ class River:
             self.mark("stall-system-start")
             saved = capture("stall-system.kcdata", [self.helper, "stackshot", "system"], 16)
             self.mark("stall-system-end", captured=bool(saved))
+        if vnode_stall and self.helper:
+            self.capture_vnode_pressure("stall-vnode-pressure.txt")
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             kernel = pool.submit(capture, "failure-kernel.txt", [BIN + "river-kmsg"], 30)
@@ -330,6 +339,8 @@ def main():
                        help="Collect a second compositor stackshot pair if a gesture produces no attempts")
     stall.add_argument("--stall-system-stackshot", action="store_true",
                        help="Collect one system stackshot before other diagnostics on a zero-attempt gesture")
+    parser.add_argument("--vnode-pressure", action="store_true",
+                        help="Read vnode counts before replay and after a zero-attempt gesture")
     parser.add_argument("--edge-checks", action="store_true", help="Append left and right fit-mode Spotlight transitions")
     parser.add_argument("--start-spotlight", action="store_true", help="Dismiss a verified Spotlight baseline before replay")
     parser.add_argument("--output", type=Path, required=True)
@@ -352,6 +363,8 @@ def main():
         parser.error("screen checks require both reference frames")
     if (args.stall_resample or args.stall_system_stackshot) and args.mode not in ("spotlight", "gesture"):
         parser.error("stall stackshot options require spotlight or gesture mode")
+    if args.vnode_pressure and args.mode not in ("spotlight", "gesture"):
+        parser.error("--vnode-pressure requires spotlight or gesture mode")
     if args.edge_checks and (args.mode != "spotlight" or args.viewport != "fit"):
         parser.error("--edge-checks requires spotlight mode with --viewport fit")
     if args.mode == "gesture" and (not args.points or not args.expect):
@@ -372,6 +385,8 @@ def main():
             if not river.diagnose():
                 raise SystemExit("diagnostics incomplete; check evidence")
             return
+        if args.vnode_pressure:
+            river.capture_vnode_pressure("baseline-vnode-pressure.txt")
         with panel_video(river, args.camera, args.camera_fps):
             replay(args, river)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
@@ -379,7 +394,8 @@ def main():
         print(f"Replay stopped: {e}", flush=True)
         stalled = isinstance(e, GestureNoPresentation)
         river.diagnose(resample_stall=stalled and args.stall_resample,
-                       system_stall=stalled and args.stall_system_stackshot)
+                       system_stall=stalled and args.stall_system_stackshot,
+                       vnode_stall=stalled and args.vnode_pressure)
         raise SystemExit(1) from e
 
 

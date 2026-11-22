@@ -48,6 +48,7 @@ class StallResample(unittest.TestCase):
         self.assertTrue(river.diagnose())
         self.assertFalse(any(call.args[0].startswith("resample-")
                              for call in river.read.call_args_list))
+        self.assertFalse(any("vnode-pressure" in call.args[0] for call in river.read.call_args_list))
 
     def test_same_pids_get_one_additional_pair(self):
         river = self.river()
@@ -87,6 +88,21 @@ class StallResample(unittest.TestCase):
         river.mark.assert_any_call("stall-system-end", captured=False)
         river.read.assert_any_call("failure-backboardd-61.kcdata",
                                    [river.helper, "stackshot", "61"], timeout=16)
+
+    def test_opt_in_vnode_sample_follows_system_capture_and_failure_is_nonfatal(self):
+        river = self.river()
+        normal = river.read.side_effect
+
+        def read(name, argv, timeout):
+            if name == "stall-vnode-pressure.txt":
+                raise RuntimeError("counter read denied")
+            return normal(name, argv, timeout)
+
+        river.read.side_effect = read
+        self.assertTrue(river.diagnose(system_stall=True, vnode_stall=True))
+        self.assertEqual([call.args[0] for call in river.read.call_args_list[:2]],
+                         ["stall-system.kcdata", "stall-vnode-pressure.txt"])
+        river.read.assert_any_call("stall-vnode-pressure.txt", [river.helper, "vnode-pressure"], timeout=4)
 
     def test_restarted_process_is_not_compared_to_the_original(self):
         river = self.river(latest=RESTARTED)
