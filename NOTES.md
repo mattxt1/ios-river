@@ -5,6 +5,45 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0370 green-layer offline source discriminator passed (2026-11-21 Eastern)
+
+Exact0370 selects backboardd sweetgl-p0340.dylib. Preserved binary
+SHAe920bc040f8f72b3dd42b1f57a54476cdd543a3d20fbaf00420f9644ed5055dc
+and reconstructed source (saved batch340 base plus tracked profiling patch)
+show bind_surface rejects all multi-plane IOSurfaces before GPU import or
+copy fallback. Local binary disassembly corroborates the gate. Current visible
+slot did not rehash that installed library or trace actual CA bind arguments.
+This is a proven adapter capability gap, not yet a sole-cause/live-call proof.
+
+New tools/test-river-video-plane-import.py compiles actual bind_surface with
+ASan/UBSan and boundary mocks. Passes tracked export and exact reconstructed
+p0340 source; packed RGB import/copy/render-target controls remain correct;
+NV12 Y and UV reject for both RED/RG and LUMINANCE/LA. Experimental gate-only
+edit reveals lost whole-page UV offset (0x123 vs0x10123), and absent unaligned
+plane fallback. Production renderer unchanged. Future fix needs full BO/plane
+offsets, validated formats/bounds, component semantics and plane-aware refresh.
+
+Capture caveat: sampler CPU-reads canvases2/4, not actual scanout. Current
+trapLock only returns seed; it does not GPU-fence/invalidate. Panel fit uses
+fenced RGB blit. All17 full captures (surface2 only) are green inside movie;
+31/33 metadata hashes on each canvas share dominant green hash,2transients
+each are not motion proof. Physical panel result remains unobserved. Audited
+framebuffer has RGB logical-layer composition and no NV12 overlay handling;
+actual swap layer IDs/formats were not captured. Do not conflate unsupported
+renderer imports with wrong physical color conversion or capture-only artifact.
+
+Detailed source/limits/discriminator/fix requirements:
+tools/river-video/GREEN-LAYER.md. Proposed smallest later diagnostic is isolated
+known-pattern BGRA/NV12 offscreen EAGL import/readback, checking Y/Cb/Cr before
+conversion, then own FBO glFinish/readPixels and controlled Y-only/UV-only
+updates, with exact selected-library identity and12s hard bound. No decoder,
+window, scanout/Safari/HTTP or boot needed; requires fresh coordinated slot.
+Design only: no new signed probe or candidate renderer built/deployed here.
+If needed later, bounded composition trace resolves separate display-layer
+hypothesis; existing trace records attempts and lacks formats. No global
+cache/scanout change justified. Main notified, no River access/reservation or
+native build. Working headless/default decode and software UIKit clip preserved.
+
 ## 0370 AVPlayerLayer runs but movie region stays green (2026-11-21 Eastern)
 
 New coordinator-authorized exclusive slot verified exact existing0370 boot,

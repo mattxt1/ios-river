@@ -591,3 +591,11 @@ motion selection and rejects changing status text over a static movie.
 `analyze-player-capture.py --help` describes private candidate extraction.
 Candidates require visual review; host fixtures are not device proof.
 Future device execution needs a fresh coordinator slot and exact0370 identity.
+
+The0370 AVPlayerLayer test completed but compositor movie pixels stayed green.
+[GREEN-LAYER.md](GREEN-LAYER.md) separates capture/cache, display-layer and
+NV12 import explanations. `python3 tools/test-river-video-plane-import.py`
+executes actual adapter code under sanitizers and reproduces multi-plane
+rejection; it also catches the unsafe gate-only offset/fallback shortcut.
+The optional `--renderer-source /absolute/local/eagl.c` checks preserved source.
+No graphics fix or physical playback success is inferred from host tests.
