@@ -5,6 +5,26 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0369 Stock daemon capability trace (2026-11-21)
+
+The 0368 exit trace and the raw 0365 Supported Commands reply were
+from separate sessions. Patch 0369 logs octet 18 from a successful,
+complete 0x1002 reply in the existing bounded trace for the authenticated
+stock daemon. This adds one field to the existing event record after
+socket delivery. It leaves the delivered packet untouched and keeps
+the existing process and ACL tracing rules. The sanitized host fixture
+checks byte-for-byte delivery, the offset and the trace record, short
+and unsuccessful replies, and a retry after socket backpressure.
+This is diagnostic source only. No new image or device run.
+
+The Infinix Hot 20 source gives independent evidence that iOS 16.5
+treats 0x0c5b failure as fatal after a real command reaches its MT6631.
+River's iOS 20H392 instead appears to stop at its pre-submit check.
+The pinned LineageOS device tree names the same Pronto SMD command and
+ACL channels, and Linux v6.12 gates both error-reporting commands on
+the real capabilities. River's project-owned transport needs no policy
+change to measure this difference.
+
 ## Stock Bluetooth deployment trust and firmware discriminator (2026-11-21)
 
 The installed 20H392 daemon is ad hoc signed with identifier

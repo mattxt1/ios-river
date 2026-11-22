@@ -441,11 +441,28 @@ int main(void) {
     assert(river_bt_transfer_rx(0));
     stage_rx(cmd, cmd_fifo, ri_rd(smem, cmd + 32), status, sizeof(status));
     assert(river_bt_transfer_rx(0));
+    uint8_t capabilities[70] = {0x0e, 68, 1, 0x02, 0x10, 0};
+    capabilities[6 + 17] = 0x91;
+    capabilities[6 + 18] = 0x83;
+    capabilities[6 + 19] = 0x42;
+    stage_rx(cmd, cmd_fifo, ri_rd(smem, cmd + 32), capabilities, sizeof(capabilities));
+    socket_error = ENOBUFS;
+    assert(river_bt_transfer_rx(0) && river_bt.trace_records == 4);
+    socket_error = 0;
+    assert(river_bt_transfer_rx(0) && river_bt.trace_records == 5);
+    assert(delivered_count == 71 && delivered[0] == 4);
+    assert(!memcmp(delivered + 1, capabilities, sizeof(capabilities)));
+    capabilities[5] = 1;
+    stage_rx(cmd, cmd_fifo, ri_rd(smem, cmd + 32), capabilities, sizeof(capabilities));
+    assert(river_bt_transfer_rx(0));
+    const uint8_t short_capabilities[] = {0x0e, 4, 1, 0x02, 0x10, 0};
+    stage_rx(cmd, cmd_fifo, ri_rd(smem, cmd + 32), short_capabilities, sizeof(short_capabilities));
+    assert(river_bt_transfer_rx(0));
     for (unsigned i = 0; i < 65; i++) {
         stage_rx(cmd, cmd_fifo, ri_rd(smem, cmd + 32), private_event, sizeof(private_event));
         assert(river_bt_transfer_rx(0));
     }
-    assert(river_bt.trace_records == 64 && river_bt.received[0] == 67);
+    assert(river_bt.trace_records == 64 && river_bt.received[0] == 70);
     river_bt_disconnect(river_bt.control, owner.sc_unit, owner_context);
     river_bt_trace_exit(&other_binary, 1, 0, 0, 0);
     river_bt_trace_exit(current_proc(), 3, 0, 7, 0x123);

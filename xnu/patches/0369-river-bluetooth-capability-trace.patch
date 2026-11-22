@@ -1,0 +1,19 @@
+diff --git a/bsd/dev/river_bt_stream.h b/bsd/dev/river_bt_stream.h
+--- a/bsd/dev/river_bt_stream.h
++++ b/bsd/dev/river_bt_stream.h
+@@ -317,7 +317,13 @@ river_bt_trace_event(const uint8_t *packet, unsigned payload)
+  if (packet[1] == 0x0e && payload >= 5) {
+   unsigned opcode = packet[4] | (unsigned)packet[5] << 8;
+   int status = payload >= 6 ? packet[6] : -1;
+-  printf("RIVER BT: trace pid=%d rx event=0x0e opcode=0x%04x status=%d bytes=%u\n",
+-      river_bt.trace_pid, opcode, status, payload);
++  /* The H4 type is outside payload. Supported Commands has 64 octets
++   * beginning at packet[7]; only octet 18 is needed for this trace. */
++  if (opcode == 0x1002 && status == 0 && payload == 70)
++   printf("RIVER BT: trace pid=%d rx event=0x0e opcode=0x%04x status=%d bytes=%u caps_octet18=0x%02x\n",
++       river_bt.trace_pid, opcode, status, payload, (unsigned)packet[7 + 18]);
++  else
++   printf("RIVER BT: trace pid=%d rx event=0x0e opcode=0x%04x status=%d bytes=%u\n",
++       river_bt.trace_pid, opcode, status, payload);
+  } else if (packet[1] == 0x0f && payload == 6) {
+   unsigned opcode = packet[5] | (unsigned)packet[6] << 8;
