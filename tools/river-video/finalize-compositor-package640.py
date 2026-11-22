@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Fresh offline package; draft is for local fixtures and cannot authorize execution."""
+from pathlib import Path
+import argparse,hashlib,json,subprocess
+p=argparse.ArgumentParser();p.add_argument('work',type=Path);p.add_argument('--draft',action='store_true');a=p.parse_args();w=a.work.resolve();repo=w/'ios-river';folder=w/'renderer-nv12-v1/onscreen-v2';sha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest();image=json.loads((folder/'manifest.json').read_text());app=json.loads((folder/'player/manifest.json').read_text());session=json.loads((folder/'session-definition.json').read_text());closed=Path(session['closed_previous_session']);closed_record=Path(session['closed_previous_record'])
+previous=json.loads(closed.read_text());previous_record=json.loads(closed_record.read_text());assert previous['restore-cleanup'] is True and previous['rollback_identity_verified'] is True and previous_record['restore_cleanup_complete'] is True and previous_record['reservation_retained'] is False
+assert image['image_sha256']=='42460cf432017f35ae92472feeca56073b96c3d4e586159dcd151af87d4c8489' and sha(image['image'])==image['image_sha256']
+assert image['rollback_sha256']=='6654635aedfcee57fb0251ff41c03554c0e622d805dd5fc7fba8fae54725d787' and sha(image['rollback_image'])==image['rollback_sha256']
+assert sha(folder/'river-video-compositor-identity')=='870d60ee9adf64e5dd81b1b00407bbe37ebf81d9b046ca3ab0ffcde4632a33d5'
+assert sha(folder/'river-video-candidate-access')=='24534ab2df745df18e90a136ba4686a536c4a7d6c28586c83d68199e85121c4d'
+rx=json.loads((w/'renderer-nv12-v1/receiver-v1/manifest.json').read_text());candidate=json.loads((w/'renderer-nv12-v1/artifacts/manifest.json').read_text());diag=json.loads((w/'renderer-nv12-v1/compositor-diagnostic640-v1/manifest.json').read_text());assert diag['host_cases']==180 and diag['image_limit']==640 and diag['read_budget_bytes']==262144
+assert sha(candidate['path'])=='68caaa22a8f1aaf10be90a68391f3aea53334ef168e86290c46b0bea435c7715';assert sha(Path(candidate['path']))==image['renderer_sha256']
+assert sha(folder/'player/RiverPlayer.tar')==app['archive_sha256'] and sha(folder/'player/RiverPlayer.app/RiverPlayer')==app['executable_sha256'] and sha(folder/'player/river-player-control')==app['control_sha256']
+assert sha(w/'native-app-final/RiverVideo.tar')=='55b0e4119d5da702831804b94f07c167ff688e8e148d68bb0f89721b7144d1e5'
+# Templates are deliberately non-authorizing. Runtime records must be fresh and truthful.
+common={'schema':1,'session_nonce':session['session_nonce'],'ready_manifest_sha256':'FILL_FINAL_READY_SHA','operator_chat_id':'01a1fb1a-1451-7d41-880b-86d5de6b4bae','operator_ready':False,'issued_at_epoch':None,'expires_epoch':None,'candidate_image_sha256':image['image_sha256']}
+templates={'operator-record.template.json':dict(common,phase='FILL_AUTHORIZED_PHASE',rollback_image_sha256=image['rollback_sha256']),'panel-record.template.json':dict(common,playback_nonce=session['playback_nonce'],app_token=app['token'],candidate_boot_record_sha256='FILL_ACCEPTED_CANDIDATE_BOOT_RECORD_SHA',panel_observer_ready=False,fit_confirmed=False,touch_confirmed=False,left_edge_confirmed=False,right_edge_confirmed=False)}
+for name,record in templates.items():
+ path=folder/name
+ if path.exists():assert json.loads(path.read_text())==record
+ else:path.write_text(json.dumps(record,indent=2))
+reports=[]
+if not a.draft:
+ gate_path=folder/'gate-tests/report.json';g=json.loads(gate_path.read_text());assert g['guard_sha256']==sha(repo/'tools/river-video/compositor-slot640.py') and g['test_sha256']==sha(repo/'tools/river-video/test-compositor-gates640.py') and g['rejected_unsafe_cases']==131 and not g['device_access'];reports.append(gate_path)
+ for name,fault in [('phase-tests','none'),('phase-corrupt','corrupt-receive'),('phase-loaded-failure','loaded-identity'),('phase-expired-operator','expired-before-arm'),('phase-rollback-identity','rollback-identity')]:
+  path=folder/name/'report.json';r=json.loads(path.read_text());assert r['fault']==fault and not r['device_access'] and all(x['passed'] for x in r['phases'])
+  assert r['guard_sha256']==sha(repo/'tools/river-video/compositor-slot640.py') and r['test_sha256']==sha(repo/'tools/river-video/test-compositor-phases640.py');reports.append(path)
+signed=[folder/'river-video-candidate-access',folder/'river-video-compositor-identity',folder/'player/RiverPlayer.app',folder/'player/river-player-control',Path(candidate['path']),Path(candidate['rollback_path']),Path(rx['path'])]
+for binary in signed:subprocess.run(['codesign','--verify','--strict',str(binary)],check=True)
+source_names=['compositor-slot640.py','finalize-compositor-package640.py','test-compositor-gates640.py','test-compositor-phases640.py','capture-player-ready.py','run-bounded-probe.py','build-player-app.py']
+files=[Path(previous['boot-rollback']),folder/'manifest.json',folder/'session-definition.json',*[folder/name for name in templates],closed,closed_record,*reports,Path(image['image']),Path(image['rollback_image']),folder/'river-video-candidate-access',folder/'river-video-compositor-identity',folder/'player/RiverPlayer.tar',folder/'player/river-player-control',folder/'player/manifest.json',*list((folder/'player/RiverPlayer.app').rglob('*')),Path(candidate['path']),Path(candidate['rollback_path']),Path(rx['path']),Path(rx['compressed_path']),w/'renderer-nv12-v1/receiver-v1/manifest.json',w/'renderer-nv12-v1/compositor-diagnostic640-v1/manifest.json',Path(diag['host_report_path']),w/'native-app-final/RiverVideo.tar',w/'river-video-sampler',w/'river-video-display-contract',w/'river-video-baseline-0358',*[repo/'tools/river-video'/name for name in source_names],repo/'phone-tools/river-video-compositor-diagnostic640.c',repo/'phone-tools/river-video-candidate-access.c',repo/'phone-tools/pstack-ents.plist',*[repo/'phone-tools/river-player-app'/name for name in ['App.m','Control.m','State.h']]]
+# Draft may precede the full-phase harness source. It is never execution-ready.
+files=[path for path in files if path.is_file()]
+m={'qualification_complete':not a.draft,'session_nonce':session['session_nonce'],'playback_nonce':session['playback_nonce'],'files':{str(path):{'sha256':sha(path),'bytes':path.stat().st_size} for path in files},'signed_paths':[str(path) for path in signed],'guard_sha256':sha(repo/'tools/river-video/compositor-slot640.py'),'identity_helper_sha256':diag['sha256'],'identity_image_limit':640,'identity_read_budget_bytes':262144,'identity_native_seconds':5,'identity_host_seconds':8,'identity_output_bytes':1024,'candidate_image_sha256':image['image_sha256'],'rollback_image_sha256':image['rollback_sha256'],'initial_original_boot_record':previous['boot-rollback'],'initial_original_boot_record_sha256':sha(previous['boot-rollback']),'app_token':app['token'],'candidate_live_identity_verified':False,'visible_playback_verified':False,'closed_previous_session_preserved':True,'records_expiry_seconds_max':120,'records_age_seconds_max':60,'operator_boot_margin_seconds':55,'operator_panel_arm_margin_seconds':15,'device_access':False,'fresh_authorization_required':True,'reservation_retained_until_exact_positive_rollback_cleanup':True}
+name='draft-manifest.json' if a.draft else 'ready-manifest.json'
+with (folder/name).open('x') as f:json.dump(m,f,indent=2)
+print(name,sha(folder/name));print('session_nonce',session['session_nonce'],'app_token',app['token'])

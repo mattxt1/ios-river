@@ -5,6 +5,34 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Fresh640-audited compositor session prepared offline; no liveattempt (2026-11-22 Eastern)
+
+Preserved closedv1 state/results/sources; original0370 lastpositive/free. Newprivate
+onscreen-v2 ready manifestSHAb2c75db82ade213aa62ff89709773faece185436bc864798340f000bc1c7defe
+uses sessionnonce6d4051c3c8f466e617143ae2f8a27832 and freshapp token0147f7f20c6550e6.
+Exactcandidateimage42460cf4/rollback6654635a/renderer68caaa22/receiverd34e71bd/
+gzipf739aa13/access24534ab2/software55b0e411 bytes reused. Bothcandidate/restored
+identity modes use qualified640 helper870d60ee; exactordered7line positiveprotocol,
+exit0/nohostcap/timeouts required,256KiB/5s/8s/1KiB unchanged. Candidate liveidentity
+and visibleplayback explicitlyunverified. No newdevice-state file or Riveraccess.
+
+New compositor-slot640.py binds every phase/operator/session/manifest/image;
+initialstage pins lastrestored originalbootrecord. Newacceptedbootrecords include
+nonce/manifest/mode and immutableSHA. Fit/touch/left/right/observer/operator must
+all be exacttrue in fresh playback record tied to candidateboot SHA/app/playback
+nonce. Finite issued<=now age<=60s/lifetime<=120s; bootrecheck margin55s, armrecheck
+margin15s. Playback/bootattempts consumed beforedispatch; no retry/reuse. Record
+templates intentionallyfalse/null/incomplete; mainrelays required, no invented
+physical confirmations. Positive loadedproof bound toboot/family; strictrestored
+proof/fullownedcleanup before release, failretain/noautoadvance/boot/fallback.
+
+131negativegate tests and full7phase actualreceiver/access offline rehearsal pass;
+corrupttransfer/wrongcandidate/expiredoperatorbeforearm/wrongrollback faults retain
+and block destructiveactions. Boot/services/dyld/app/panel modeled. Strictsignature,
+new/oldclosedguard+compressedreadiness verifiers pass. Full source/protocol and
+limitations mesa/candidates/river-video-compositor-session640.md, outputreadyreport.
+Freshmainauthorization required; no staging/boot/readback/cleanup during thiswork.
+
 ## Original0370 loadedbaseline verified; exact cleanup complete/released (2026-11-22 Eastern)
 
 Main separately authorized one exact640 diagnostic870d60ee overUSB, conditional
