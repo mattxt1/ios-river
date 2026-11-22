@@ -5,6 +5,34 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Revised EAGL live probe: RGB passes, NV12 imports rejected (2026-11-21 Eastern)
+
+New explicit exclusive authorization for fc397d24... once. Main confirmed narrow
+verification helpers may stage after initial baseline, with exact boot/Home/
+renderer checks before offscreen payload staging. All guards pass existing0370.
+FileSHAe920bc04.../loadedUUID/method/GLI/GL/FD506 verified. DirectRGBA and imported
+BGRA own-FBO controls return all4expected quadrant values exactly,GLerror0.
+
+Read-only geometry/layoutbits0 and CPU patterns pass. BGRA CV0/IOSurface0,
+128x256,BPE4,stride512,offset0,alloc147456. NV12 CV2/IOSurface2,alloc65536;
+Y128x256/BPE1/stride128/offset64;UV64x128/BPE2/stride128/offset32832. RootNV12
+stride196 differs from plane128; use full plane offsets, not rootstride. This
+run does NOT confirm count1 caused earlier stop; original unlogged cause stays
+unknown. Read-only snapshot/preflight now passes and canonical JSON works live.
+
+Both Y/UV import calls returnfalse/GLerror0 under both LUMINANCE/LA and RED/RG.
+Classified REJECTED20 by native and independent evidence parser, bothcontrols
+pass. Component/update reads correctly skipped after rejected import. This
+proves the selected renderer's live NV12 multi-plane import gap independently
+of canvas/scanout/decoder. No direct liveCA-call/sole-green-cause claim or fix.
+
+Raw4876B/no timeout/cap. GLcleanup0; fourexactfiles removed, no probe process,
+Home unlocked, SpringBoard26/mediaserverd28 unchanged, audiohealthy and Wi-Fi
+associated; rendererhashunchanged. Reservation RELEASED, artifact automatically
+markedconsumed. No boot/replay/retry/change/userinteraction. Evidence
+work/plane-import-0370-20261122T012008347857Z, outcome-summary.json. Report
+outputs/river-video-plane-import-revised-result.txt. Main notified.
+
 ## Revised EAGL geometry/boolean probe ready offline (2026-11-21 Eastern)
 
 Both allocations now receive read-only root/plane snapshots before either
