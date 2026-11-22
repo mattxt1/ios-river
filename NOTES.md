@@ -5,6 +5,18 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Temporary compositor candidate boot accepted; verification pending (2026-11-22 Eastern)
+
+User fastboot readiness relayed by main; separately authorized BOOT-CANDIDATE
+phase only. Exact image42460cf432017f35ae92472feeca56073b96c3d4e586159dcd151af87d4c8489
+verified against staged session/guard. Fastboot serialZY226HM8QB/productriver
+matched, temporary boot accepted once (send0.755s/boot0.219s). Private record
+work/renderer-nv12-v1/onscreen-v1/evidence-20261122T064633876327Z/boot-record.json,
+acceptedAt1795329995.246729. Reservation RETAINED; all staging retained. Main
+notified acceptance immediately. Runtime loaded identity/Home/fit/touch not yet
+verified. No SSH verification, playback/rollback/flash/retry or user contact.
+Await separate main verification authorization and unlock relay.
+
 ## Compositor initial STAGE passed; reservation retained on original0370 (2026-11-21 Eastern)
 
 Main authorized initialstage ONLY against ready manifest2f4052c4. Atomic ownership
