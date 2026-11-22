@@ -5,6 +5,28 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Freshv2 stage and qualified originalbaseline PASS; held (2026-11-22 Eastern)
+
+Main authorized onscreen-v2 STAGEonly, exactb2c75db8/session6d4051c3. Free reservation
+acquired atomically afterfreshtruthful stageoperator record (no panel flags). Exact
+positivelyrestored original0370 boot/time/Home/originalhashes/contract passed.
+ApprovedUSBreceiver reconstructed gzip4370433->candidate20091616 exact68caaa22;
+independentremotehash/size, root0755 access and receiver/writerquiescence passed.
+Nine exactpaths retained; apparchive staged but NOTinstalled/launched. No otherphase,
+boot/candidateload/playback/rollback/cleanup/usercontact. Stageoperator consumed.
+
+Within authorizedstage scope, qualified870d60ee baselinehelper rehashed/quiescent,
+invokedonce under5s/8s/1KiB; exact7linepositive confirms originalp0340 path/UUID,
+candidate_loaded0/baseline_loaded1. Postquiescence/Home/health passed, originals
+renderer/launchd unchanged, samebackboardd61/SpringBoard26/media28/audio/Wi-Fi healthy.
+State staged=true/stage_baseline_identity_verified=true. Reservation RETAINED.
+
+Private onscreen-v2/device-state.json, stage-baseline-identity-record.json, evidence
+-20261122T073248770202Z (samepackage). Main notifiedstagepass/qualifiedbaseline.
+Futurecandidateboot needsseparate mainauthorization/freshoperator record/bootloader
+relay; stage recordcannotreuse. Candidate liveidentity/fit/touch/edges/observer
+stillunverified forfreshsession and must be established aftercandidateboot.
+
 ## Fresh640-audited compositor session prepared offline; no liveattempt (2026-11-22 Eastern)
 
 Preserved closedv1 state/results/sources; original0370 lastpositive/free. Newprivate
