@@ -5,6 +5,29 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## V2 candidate loadedidentity PASS; final accessgate deadline holds (2026-11-22 Eastern)
+
+Main separately authorized one trustedWi-Fi VERIFY continuation, freshtruthful
+verifyoperatorrecord. Exactpinnedguard unchanged; small audited privatewrapper
+changed ONLYSSHdestination to trusted192.168.1.232 with existinghostkeyalias/strict
+checking. No automaticfallback, retry or otherphase. Runtime607args/freshaccepted
+boot393b0392 binding, Home, originalsrenderer/launchd, full61/26/28/audio/Wi-Fi and
+contract passed. Qualified640helper invokedexactlyonce overWi-Fi: fullstrict7line
+positive candidate_loaded1/baseline_loaded0/uuid_verified1. Firstactualcandidate
+loadedpath+UUID proof, recorded loaded_proofs.candidate withsession/manifest/boot.
+
+Overallverify thenstopped atfinal access-candidate: pinnedaccesshelper native5s
+alarm exited124/0output. Fresh candidateaccess/fullhash completion unproved;
+verify-candidate/candidate_identity_verified flags remainunset, playbackblocked.
+Independent guardfailure-originals/health/Home thenpassed fullyhealthy/unchanged.
+No accessrepeat/loadedrepeat, playback, rollback, boot or usercontact. Reservation
+andall9files RETAINED. Main notifiedidentitypass+specificremaininggate, notfullpass.
+
+Evidence onscreen-v2/evidence-20261122T074451372665Z, Wi-Fi transport audit
+wifi-verification-transport-record.json. Stageaccess0755/hash proof is historical
+and cannot replace requiredfresh completion. Await mainnarrowrecoverydirection;
+no automaticcap relaxation or helper/source mutation.
+
 ## V2 verification stopped at USBbanner before runtime/helper (2026-11-22 Eastern)
 
 Main relayed ready toHome/fit/edge/USBcue, authorized VERIFY-CANDIDATE only and
