@@ -5,6 +5,25 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Candidate verification blocked at loaded-identity timeout; held (2026-11-22 Eastern)
+
+Main relayed user unlocked responsive Home and authorized VERIFY-CANDIDATE only;
+fit/both edges still pending main confirmation. Guard passed exactcandidate
+runtime607args and fresh acceptedboot-time binding, originalp0340+launchd hashes,
+unlockedHome and backboardd61/SpringBoard26/media28/audio/Wi-Fi baseline. Loaded
+identity command rvc023126-loaded 61 candidate timed out at host8s with0output;
+no loaded renderer path/UUID conclusion. Cause/start/transport/kernel-task-read
+stage not established. Guard verify-candidate flag NOT set; playback blocked.
+Candidate contract/access checks follow loadedidentity and were not reached;
+earlier stage fullhash0755 checks remain historical, not a fresh loaded proof.
+
+Independent failure-originals/health/Home completed healthy: originals unchanged,
+same61/26/28, audio enabled1/worker1/blocked0/error0, Wi-Fi associated, Homeunlocked.
+Evidence work/renderer-nv12-v1/onscreen-v1/evidence-20261122T065123905020Z and
+state last_error. Reservation RETAINED, stagedlibrary retained while selected by
+candidateboot. Main notified promptly. No helper rerun/extra read/playback/rollback/
+boot or user contact. Await separate bounded recovery/process-check authorization.
+
 ## Temporary compositor candidate boot accepted; verification pending (2026-11-22 Eastern)
 
 User fastboot readiness relayed by main; separately authorized BOOT-CANDIDATE
