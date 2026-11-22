@@ -161,3 +161,44 @@ contradictory records, stale/swapped channels and cleanup errors fail closed.
 Both the code and source tests are prepared; EAGL/GPU runtime remains untested.
 Use a new main-chat slot and the private exact0370 guarded runner, never a direct
 uncued invocation. Renderer/kernel fixes remain outside this preparation.
+
+## Read-only geometry and boolean revision after the first one-shot
+
+The first River invocation verified renderer identity and exact RGBA control
+samples, then returned21 before any BGRA/NV12 import. Allocations succeeded, but
+its old geometry gate emitted no mismatch. That artifact is consumed; its exact
+stop is unproven. The revised probe now snapshots BOTH allocations read-only and
+emits root/plane metadata and failure flags before deciding whether to import.
+The shared snapshot/gate is `river-video-plane-geometry.h`; it avoids CoreVideo
+per-plane accessors when the view is nonplanar or the plane is unavailable.
+
+CoreVideo's SDK declares planeCount0 for nonplanar buffers. IOSurface's SDK
+allows planeCount0 with plane0 getters falling back to header geometry. A real
+host test also creates explicit one-plane BGRA storage and wraps it as a CV
+nonplanar buffer: CV0/IOSurface1 is valid with identical packed root/plane fields.
+The project's actual serializer regression now verifies packed BGRA plane1
+through the iOS16 getter offsets. Retained0367 device round-trip proves CV0
+BGRA and CV2NV12 pixels, but did not log the BGRA IOSurface count. Host evidence
+does not prove River used that representation during the stopped run.
+
+The revised BGRA count gate accepts IOSurface0/1 with CVnonplanar0 only when
+all existing geometry/base checks and stricter packed-root checks agree. No
+additional formats, tiled layouts, nonzero packed offsets or mismatched strides
+are permitted. NV12 remains CVplanar2/IOSurface2 with full allocation checks,
+correct component sizes/element geometry, nonoverlap and whole-page UV offset.
+Failure bits are missing1,lock2,dimensions4,format8,counts16,components32,bounds64,
+overlap128,packedRoot256. Both read-only lock/unlock statuses are recorded.
+
+`river-video-plane-json.h` emits explicit boolean literals; real Foundation
+serialization reproduces old comparison values as integer0/1. The parser now
+normalizes only booleans and exact integer0/1 in declared logical fields. Other
+numbers, strings, null, arrays/objects and JSON float literals fail closed.
+A Foundation NSNumber1.0 may serialize as wire1; JSON cannot retain the source
+NSNumber type, so this is deliberately a wire-type contract.
+
+`test-plane-import.py` now also builds/runs `test-plane-geometry.m` against real
+host CoreVideo/IOSurface/Foundation with sanitizers. This may require permission
+for macOS IOSurface allocation outside the filesystem sandbox; it does not
+connect to River or run EAGL. Native helper tests, host views0/1/2, negative layout
+mutations, canonical/legacy boolean success and invalid values, output faults
+and caps pass. The revised signed probe still requires a new coordinated slot.

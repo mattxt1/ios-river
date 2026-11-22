@@ -13,6 +13,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "river-video-plane-pattern.h"
+#include "river-video-plane-geometry.h"
+#include "river-video-plane-json.h"
 #ifndef RIVER_PLANE_TOKEN
 #error RIVER_PLANE_TOKEN required
 #endif
@@ -113,28 +115,27 @@ static bool readSamples(GLuint p,bool bgra,unsigned plane,unsigned phase,NSStrin
   [expected addObject:@[@(want[0]),@(want[1]),@(want[2]),@(want[3])]];
  }
  unsigned wrong=rvp_mismatches(samples,bgra,plane,phase);
- emit(@{@"event":@"readback",@"case":label,@"phase":@(phase),@"plane":@(plane),@"gl_error":@(error),@"mismatches":@(wrong),@"actual":actual,@"expected":expected,@"pass":@(!error && !wrong)});
+ emit(@{@"event":@"readback",@"case":label,@"phase":@(phase),@"plane":@(plane),@"gl_error":@(error),@"mismatches":@(wrong),@"actual":actual,@"expected":expected,@"pass":rvp_json_bool(!error && !wrong)});
  return !error && !wrong;
 }
-static bool geometry(CVPixelBufferRef buffer,bool bgra) {
- IOSurfaceRef s=CVPixelBufferGetIOSurface(buffer);if(!s)return false;
- unsigned planes=bgra?1:2;size_t alloc=IOSurfaceGetAllocSize(s);uintptr_t base=(uintptr_t)IOSurfaceGetBaseAddress(s);
- if(!base || CVPixelBufferGetWidth(buffer)!=RVP_WIDTH || CVPixelBufferGetHeight(buffer)!=RVP_HEIGHT ||
-    CVPixelBufferGetPlaneCount(buffer)!=(bgra?0:2) || IOSurfaceGetPlaneCount(s)!=(bgra?0:2))return false;
- for(unsigned i=0;i<planes;i++){
-  size_t w=bgra?CVPixelBufferGetWidth(buffer):CVPixelBufferGetWidthOfPlane(buffer,i);
-  size_t h=bgra?CVPixelBufferGetHeight(buffer):CVPixelBufferGetHeightOfPlane(buffer,i);
-  size_t stride=bgra?CVPixelBufferGetBytesPerRow(buffer):CVPixelBufferGetBytesPerRowOfPlane(buffer,i);
-  uintptr_t at=(uintptr_t)(bgra?CVPixelBufferGetBaseAddress(buffer):CVPixelBufferGetBaseAddressOfPlane(buffer,i));
-  size_t bpe=bgra?4:i?2:1,expectedW=RVP_WIDTH/(i?2:1),expectedH=RVP_HEIGHT/(i?2:1);
-  if(w!=expectedW || h!=expectedH || !at || at<base || at-base>alloc || !stride || h>(alloc-(at-base))/stride || stride<w*bpe ||
-     IOSurfaceGetWidthOfPlane(s,i)!=w || IOSurfaceGetHeightOfPlane(s,i)!=h || IOSurfaceGetBytesPerRowOfPlane(s,i)!=stride ||
-     IOSurfaceGetBytesPerElementOfPlane(s,i)!=bpe || IOSurfaceGetElementWidthOfPlane(s,i)!=1 || IOSurfaceGetElementHeightOfPlane(s,i)!=1 ||
-     (uintptr_t)IOSurfaceGetBaseAddressOfPlane(s,i)!=at)return false;
-  if(!bgra && i==1 && (at<(uintptr_t)CVPixelBufferGetBaseAddressOfPlane(buffer,0)+CVPixelBufferGetBytesPerRowOfPlane(buffer,0)*RVP_HEIGHT || at-base<32768))return false;
-  emit(@{@"event":@"geometry",@"format":@(IOSurfaceGetPixelFormat(s)),@"plane":@(i),@"width":@(w),@"height":@(h),@"stride":@(stride),@"bpe":@(bpe),@"offset":@(at-base),@"allocation":@(alloc)});
+static void geometryRecord(const struct rvp_geometry *s,bool bgra) {
+ unsigned failures=rvp_geometry_failures(s,bgra);NSString *label=bgra?@"bgra":@"nv12";
+ emit(@{@"event":@"geometry_allocation",@"case":label,@"buffer_available":rvp_json_bool(s->buffer_available),
+  @"surface_available":rvp_json_bool(s->surface_available),@"base_available":rvp_json_bool(s->base_available),
+  @"cv_planar":rvp_json_bool(s->cv_planar),@"cv_planes":@(s->cv_planes),@"surface_planes":@(s->surface_planes),
+  @"cv_width":@(s->cv_width),@"cv_height":@(s->cv_height),@"surface_width":@(s->surface_width),@"surface_height":@(s->surface_height),
+  @"cv_format":@(s->cv_format),@"surface_format":@(s->surface_format),@"allocation":@(s->allocation),
+  @"root_stride":@(s->root_stride),@"root_bpe":@(s->root_bpe),@"root_element_width":@(s->root_element_width),@"root_element_height":@(s->root_element_height),
+  @"lock_status":@(s->lock_status),@"unlock_status":@(s->unlock_status),@"layout_failures":@(failures),@"layout_valid":rvp_json_bool(!failures)});
+ for(unsigned i=0;i<(bgra?1:2);i++){
+  const struct rvp_plane_geometry *p=&s->planes[i];
+  emit(@{@"event":@"geometry",@"case":label,@"format":@(s->surface_format),@"plane":@(i),
+   @"width":@(p->width),@"height":@(p->height),@"stride":@(p->stride),@"bpe":@(p->bpe),
+   @"element_width":@(p->element_width),@"element_height":@(p->element_height),
+   @"cv_width":@(p->cv_width),@"cv_height":@(p->cv_height),@"cv_stride":@(p->cv_stride),
+   @"base_available":rvp_json_bool(p->base_available),@"base_matches":rvp_json_bool(p->base_matches),
+   @"offset_valid":rvp_json_bool(p->offset_valid),@"offset":@(p->offset),@"allocation":@(s->allocation)});
  }
- return true;
 }
 static bool fill(CVPixelBufferRef buffer,bool bgra,unsigned phase) {
  if(CVPixelBufferLockBaseAddress(buffer,0))return false;bool ok=true;
@@ -154,7 +155,7 @@ static bool fill(CVPixelBufferRef buffer,bool bgra,unsigned phase) {
   }
  }
  if(CVPixelBufferUnlockBaseAddress(buffer,0))ok=false;
- emit(@{@"event":@"cpu_pattern",@"format":@(CVPixelBufferGetPixelFormatType(buffer)),@"phase":@(phase),@"seed":@(IOSurfaceGetSeed(s)),@"pass":@(ok)});return ok;
+ emit(@{@"event":@"cpu_pattern",@"format":@(CVPixelBufferGetPixelFormatType(buffer)),@"phase":@(phase),@"seed":@(IOSurfaceGetSeed(s)),@"pass":rvp_json_bool(ok)});return ok;
 }
 static unsigned importPlane(EAGLContext *ctx,CVPixelBufferRef buffer,GLuint tex,bool bgra,unsigned plane,GLenum format,NSString *label,unsigned phase) {
  bindTexture(tex);if(!textureParameters()){emit(@{@"event":@"indeterminate",@"reason":@"texture_parameters",@"case":label,@"phase":@(phase),@"plane":@(plane)});return 3;}
@@ -162,7 +163,7 @@ static unsigned importPlane(EAGLContext *ctx,CVPixelBufferRef buffer,GLuint tex,
  BOOL accepted=[ctx texImageIOSurface:CVPixelBufferGetIOSurface(buffer) target:GL_TEXTURE_2D internalFormat:format==0x80e1?GL_RGBA:format
   width:(uint32_t)w height:(uint32_t)h format:format type:GL_UNSIGNED_BYTE plane:plane invert:NO];
  GLenum error=g.glGetError();
- emit(@{@"event":@"import",@"case":label,@"phase":@(phase),@"plane":@(plane),@"gl_format":@(format),@"accepted":@(accepted),@"gl_error":@(error)});
+ emit(@{@"event":@"import",@"case":label,@"phase":@(phase),@"plane":@(plane),@"gl_format":@(format),@"accepted":rvp_json_bool(accepted),@"gl_error":@(error)});
  return error?3:accepted?1:2;
 }
 static int execute(EAGLContext *ctx) {
@@ -186,7 +187,11 @@ static int execute(EAGLContext *ctx) {
   CVReturn a=CVPixelBufferCreate(NULL,RVP_WIDTH,RVP_HEIGHT,kCVPixelFormatType_32BGRA,(__bridge CFDictionaryRef)attrs,&bgra);
   CVReturn b=CVPixelBufferCreate(NULL,RVP_WIDTH,RVP_HEIGHT,kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,(__bridge CFDictionaryRef)attrs,&nv12);
   emit(@{@"event":@"allocation",@"bgra_status":@(a),@"nv12_status":@(b)});
-  if(a || b || !geometry(bgra,true) || !geometry(nv12,false) || !fill(bgra,true,0))return result;
+  struct rvp_geometry packedGeometry,planarGeometry;
+  rvp_geometry_snapshot(bgra,true,&packedGeometry);rvp_geometry_snapshot(nv12,false,&planarGeometry);
+  // Report BOTH read-only snapshots before either layout can gate execution.
+  geometryRecord(&packedGeometry,true);geometryRecord(&planarGeometry,false);
+  if(a || b || rvp_geometry_failures(&packedGeometry,true) || rvp_geometry_failures(&planarGeometry,false) || !fill(bgra,true,0))return result;
   bgraOK=importPlane(ctx,bgra,tex[0],true,0,0x80e1,@"bgra_iosurface_control",0)==1 && readSamples(programs[0],true,0,0,@"bgra_iosurface_control");
   if(!bgraOK)return result;
   const GLenum formats[2][2]={{GL_LUMINANCE,GL_LUMINANCE_ALPHA},{GL_RED,GL_RG}};
@@ -215,7 +220,7 @@ static int execute(EAGLContext *ctx) {
   if(bgra)CFRelease(bgra);if(nv12)CFRelease(nv12);
   GLenum cleanupError=g.glGetError();cleanupFailed=cleanupError!=GL_NO_ERROR;
   emit(@{@"event":@"resource_cleanup",@"gl_error":@(cleanupError)});
-  emit(@{@"event":@"controls",@"direct_rgba":@(uploadOK),@"bgra_iosurface":@(bgraOK),@"legacy_mapping":@(pair[0]),@"rg_mapping":@(pair[1])});
+  emit(@{@"event":@"controls",@"direct_rgba":rvp_json_bool(uploadOK),@"bgra_iosurface":rvp_json_bool(bgraOK),@"legacy_mapping":@(pair[0]),@"rg_mapping":@(pair[1])});
  }
 }
 int main(int argc,char **argv){@autoreleasepool{
@@ -226,7 +231,7 @@ int main(int argc,char **argv){@autoreleasepool{
   NSString *uuid=nil;
   // No inherited tracing/selftest/profiling, and no broad renderer logs.
   for(const char **name=(const char *[]){"SWEETGL_TEST","SWEETGL_TRACE","SWEETGL_PROFILE","SWEETGL_GLERR","SWEETGL_LOG",NULL};*name;name++)unsetenv(*name);
-  stage="renderer_file";bool hashed=hashRenderer();emit(@{@"event":@"renderer_identity",@"path":@(rendererPath),@"expected_sha256":@(rendererSHA),@"file_hash_matches":@(hashed)});
+  stage="renderer_file";bool hashed=hashRenderer();emit(@{@"event":@"renderer_identity",@"path":@(rendererPath),@"expected_sha256":@(rendererSHA),@"file_hash_matches":rvp_json_bool(hashed)});
   if(!hashed)goto finished;
   stage="renderer_load";
   void *lib=dlopen(rendererPath,RTLD_NOW|RTLD_LOCAL);if(!lib)goto finished;
@@ -241,7 +246,7 @@ int main(int argc,char **argv){@autoreleasepool{
   uuid=loadedUUID((const void *)method_getImplementation(m));
   stage="loaded_image_UUID";
   bool uuidOK=[uuid isEqualToString:@RIVER_PLANE_RENDERER_UUID];
-  emit(@{@"event":@"loaded_image",@"uuid":uuid?:@"unavailable",@"uuid_matches":@(uuidOK)});if(!uuidOK)goto finished;
+  emit(@{@"event":@"loaded_image",@"uuid":uuid?:@"unavailable",@"uuid_matches":rvp_json_bool(uuidOK)});if(!uuidOK)goto finished;
   stage="EAGL_context";ctx=[[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES3];
   if(!ctx || ![EAGLContext setCurrentContext:ctx])goto finished;
   stage="GLI_dispatch_owners";macro=[ctx getMacroContextPrivate];if(!macro || macro->rctx!=macro)goto finished;
@@ -250,7 +255,7 @@ int main(int argc,char **argv){@autoreleasepool{
   bool expected=renderer && strstr(renderer,"FD506");
   emit(@{@"event":@"loaded_renderer",@"method_owner_matches":@YES,@"dispatch_owner_matches":@YES,@"gl_symbols_owner_matches":@YES,
    @"renderer":renderer?[[NSString alloc] initWithBytes:renderer length:strnlen(renderer,256) encoding:NSUTF8StringEncoding]:@"unavailable",
-   @"vendor":vendor?[[NSString alloc] initWithBytes:vendor length:strnlen(vendor,128) encoding:NSUTF8StringEncoding]:@"unavailable",@"expected_gpu":@(expected)});
+   @"vendor":vendor?[[NSString alloc] initWithBytes:vendor length:strnlen(vendor,128) encoding:NSUTF8StringEncoding]:@"unavailable",@"expected_gpu":rvp_json_bool(expected)});
   if(expected){stage="offscreen_cases";result=execute(ctx);if(cleanupFailed)result=RVP_INDETERMINATE;}
  finished:;
  } @catch(NSException *e){emit(@{@"event":@"exception",@"name":[e.name substringToIndex:MIN(e.name.length,128)],@"result":@"indeterminate"});result=RVP_INDETERMINATE;}

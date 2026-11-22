@@ -68,8 +68,14 @@ def fixture(states):
     def read(case,phase,plane):
         want=copy.deepcopy(a.expected(case,phase,plane));emit('readback',case=case,phase=phase,plane=plane,expected=want,actual=copy.deepcopy(want),gl_error=0,mismatches=0,**{'pass':True})
     read('direct_rgba_control',0,0);emit('allocation',bgra_status=0,nv12_status=0)
+    for case,fmt,planes,stride,bpe,allocation in [('bgra',0x42475241,0,512,4,131072),('nv12',0x34323076,2,128,1,49152)]:
+        emit('geometry_allocation',case=case,buffer_available=True,surface_available=True,base_available=True,cv_planar=case=='nv12',
+             cv_planes=planes,surface_planes=planes,cv_width=128,cv_height=256,surface_width=128,surface_height=256,
+             cv_format=fmt,surface_format=fmt,allocation=allocation,root_stride=stride,root_bpe=bpe,root_element_width=1,
+             root_element_height=1,lock_status=0,unlock_status=0,layout_failures=0,layout_valid=True)
     for fmt,plane,bpe,stride,offset,allocation in [(0x42475241,0,4,512,0,131072),(0x34323076,0,1,128,0,49152),(0x34323076,1,2,128,32768,49152)]:
-        emit('geometry',format=fmt,plane=plane,width=128//(2 if plane else 1),height=256//(2 if plane else 1),bpe=bpe,stride=stride,offset=offset,allocation=allocation)
+        emit('geometry',case='bgra' if fmt==0x42475241 else 'nv12',format=fmt,plane=plane,width=128//(2 if plane else 1),height=256//(2 if plane else 1),bpe=bpe,stride=stride,offset=offset,allocation=allocation,
+             cv_width=128//(2 if plane else 1),cv_height=256//(2 if plane else 1),cv_stride=stride,element_width=1,element_height=1,base_available=True,base_matches=True,offset_valid=True)
     emit('cpu_pattern',format=0x42475241,phase=0,seed=1,**{'pass':True})
     emit('import',case='bgra_iosurface_control',phase=0,plane=0,gl_format=0x80e1,accepted=True,gl_error=0);read('bgra_iosurface_control',0,0)
     for k,(case,formats) in enumerate([('luminance_alpha',(0x1909,0x190a)),('red_rg',(0x1903,0x8227))]):
@@ -87,6 +93,12 @@ def fixture(states):
 def analyze(rows,code):return a.analyze(('\n'.join(json.dumps(r) for r in rows)+'\n').encode(),m,code)
 for states in ([1,1],[1,2],[2,1],[2,2]):
     rows,code=fixture(states);assert analyze(rows,code)['exit']==code
+    legacy=copy.deepcopy(rows)
+    for r in legacy:
+        for key in a.BOOLEAN_FIELDS & r.keys():r[key]=int(r[key])
+    assert analyze(legacy,code)['exit']==code
+    one=copy.deepcopy(rows);next(r for r in one if r['event']=='geometry_allocation' and r['case']=='bgra')['surface_planes']=1
+    assert analyze(one,code)['exit']==code
 rows,code=fixture([1,1]);bad=[]
 x=copy.deepcopy(rows);next(r for r in x if r['event']=='loaded_image')['uuid']='wrong';bad.append(x)
 x=copy.deepcopy(rows);next(r for r in x if r['event']=='renderer_identity')['file_hash_matches']=False;bad.append(x)
@@ -99,6 +111,15 @@ x=copy.deepcopy(rows);next(r for r in x if r['event']=='cpu_pattern' and r['form
 x=copy.deepcopy(rows);r=next(r for r in x if r['event']=='readback' and r['case']=='red_rg' and r['phase']==2 and r['plane']==1);r['actual']=copy.deepcopy(a.expected('red_rg',1,1));bad.append(x)
 x=copy.deepcopy(rows);r=next(r for r in x if r['event']=='readback' and r['case']=='red_rg' and r['plane']==1);r['actual']=[p[1::-1]+p[2:] for p in r['actual']];bad.append(x)
 bad.extend([rows[:-1],rows+[rows[-1]],rows+[rows[0]]])
+for value in (None,'true','false',2,-1,1.0,0.0,[],{}):
+    x=copy.deepcopy(rows);next(r for r in x if r['event']=='readback')['pass']=value;bad.append(x)
+    try:a.wire_bool(value)
+    except ValueError:pass
+    else:raise AssertionError('invalid boolean accepted')
+for key,value in [('surface_planes',2),('cv_planes',1),('root_stride',513),('root_bpe',1),('lock_status',1)]:
+    x=copy.deepcopy(rows);next(r for r in x if r['event']=='geometry_allocation' and r['case']=='bgra')[key]=value;bad.append(x)
+x=copy.deepcopy(rows);next(r for r in x if r['event']=='geometry' and r['case']=='nv12' and r['plane']==1)['offset']=0;bad.append(x)
+x=copy.deepcopy(rows);next(r for r in x if r['event']=='geometry')['base_matches']=False;bad.append(x)
 for x in bad:assert analyze(x,code)['exit']==21
 assert analyze(rows,20)['exit']==21
 assert a.analyze(b'x'*65537,m,0)['exit']==21
@@ -114,3 +135,20 @@ with tempfile.TemporaryDirectory(prefix='bounded-plane-probe-',dir=repo.parents[
     started=time.monotonic();code=b.run_bounded([sys.executable,'-c','import time;time.sleep(10)'],root/'stall',timeout=.1)
     assert code['host_timeout'] and time.monotonic()-started<3
 print('PASS actual subprocess cap/deadline/normal completion; no automatic retry')
+with tempfile.TemporaryDirectory(prefix='plane-real-geometry-',dir=repo.parents[1]) as folder:
+    binary=Path(folder)/'test-geometry'
+    subprocess.run(['xcrun','--sdk','macosx','clang','-arch','arm64','-O1','-Wall','-Wextra','-Werror',
+        '-Wno-unused-function','-Wno-deprecated-declarations','-fobjc-arc','-fsanitize=address,undefined',
+        '-I',str(repo/'phone-tools'),'-framework','Foundation','-framework','CoreVideo','-framework','IOSurface',
+        str(here/'test-plane-geometry.m'),'-o',str(binary)],check=True)
+    text=subprocess.check_output([str(binary)],text=True);print(text,end='')
+    actual=json.loads(text.splitlines()[-1]);assert actual['canonical_true'] is True and actual['canonical_false'] is False
+    assert type(actual['legacy_comparison_true']) is int and actual['legacy_comparison_true']==1
+    assert type(actual['legacy_comparison_false']) is int and actual['legacy_comparison_false']==0
+    assert a.wire_bool(actual['canonical_true']) is a.wire_bool(actual['legacy_comparison_true']) is True
+    assert a.wire_bool(actual['canonical_false']) is a.wire_bool(actual['legacy_comparison_false']) is False
+    for key in ('invalid_null','invalid_number','invalid_string'):
+        try:a.wire_bool(actual[key])
+        except ValueError:pass
+        else:raise AssertionError('invalid Foundation value accepted')
+print('PASS actual host CoreVideo/IOSurface packed0/1 and NV12 views, guarded layout mutations, and real Foundation boolean boxing')

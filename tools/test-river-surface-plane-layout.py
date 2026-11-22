@@ -63,7 +63,15 @@ int main() {
  std::array<uint8_t,SWEET_SURFACE_RESULT_SIZE> out,old;
  sweet_surface_fill_result(&surface,&ref,out.data());legacy_fill_result(&surface,&ref,old.data());
  assert(out==old); // Every nonplanar output byte is preserved.
- for (unsigned count : {2u,3u,20u}) {
+ // A packed BGRA may carry one explicit IOSurface plane even when
+ // CoreVideo exposes a nonplanar view. Serialize that plane intact.
+ surface.planeCount=1;
+ surface.planes[0]={320,180,1280,0,1280*180,4,1,1};
+ sweet_surface_fill_result(&surface,&ref,out.data());
+ assert(get32(out.data(),0x38)==1 && framework_stride(out.data(),0)==1280);
+ assert(get32(out.data(),0x68)==320 && get32(out.data(),0x6c)==180);
+ assert(get32(out.data(),0x74)==0 && get32(out.data(),0x7c)==1280*180);
+ for (unsigned count : {1u,2u,3u,20u}) {
   surface.planeCount=count;
   for(unsigned i=0;i<count;++i) {
    auto &p=surface.planes[i];p.width=320/(i?2:1);p.height=180/(i?2:1);
@@ -82,7 +90,7 @@ int main() {
    assert(get32(out.data(),base+8)==0);
   }
  }
- puts("PASS actual plane serializer: iOS16 stride getter, legacy zero-stride failure, 2/3/20 planes, preserved nonplanar/header/base/size/element fields");
+ puts("PASS actual plane serializer: iOS16 stride getter, legacy zero-stride failure, packed BGRA plane1 and 1/2/3/20 planes, preserved nonplanar/header/base/size/element fields");
 }
 '''
     (root/'test.cpp').write_text(prelude+actual+legacy+tests)

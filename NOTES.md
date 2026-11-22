@@ -5,6 +5,39 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Revised EAGL geometry/boolean probe ready offline (2026-11-21 Eastern)
+
+Both allocations now receive read-only root/plane snapshots before either
+layout can gate execution. Emits counts/planarity/formats/dimensions/strides/
+elements/offsets/bounds/base equality/lock-unlock and failurebits even if
+first fails. Shared snapshot avoids undefined CVper-plane access for unexpected
+nonplanar views. No private pixels/addresses logged. Exact original stop stays
+unproven; old one-shot consumed and never repeated.
+
+Real host CoreVideo/IOSurface tests pass CV0/IOSurface0 BGRA, CV0/IOSurface1
+explicit packed BGRA, CV2/IOSurface2 NV12. SDKcontracts and actual project
+iOS16 serializer/getter test packedplane1 corroborate permissible view;
+retained0367BGRA0/NV12two round-trip does not log IOSurfacepackedcount. Only
+packedcount0/1 paired with CVnonplanar0 and identical safe packed root/plane
+geometry is accepted. NV12counts2/component1,2/strides/bases/unitgeometry/
+fullallocation/nonoverlap/UV>=32768 unchanged. Negative mutations reject.
+
+Actual host Foundation reproduces comparison boxing0/1; explicit bool helper
+emits true/false. Parser normalizes declared logical fields only for boolean
+or exactinteger0/1; invalid values/JSONfloats fail closed. Wire1 cannot reveal
+whether original NSNumber was1.0, documented. Canonical/legacy positive cases,
+invalid cases/layouts, native sanitizers, actual hostframework checks, iOS16
+serializer, subprocess limits and strict build/signature/sourcehashes pass.
+
+Final artifact work/plane-import-geometry-final/river-video-plane-import
+SHAfc397d248c77ba77a1e2bff66fffb935381014ba2674621ec52f03870551e294
+92352B, tokend856dcbbf03d7c20. Manifest includes all3headers; p0340SHA/UUID
+unchanged. Private plane-import-geometry-0370-slot.py passes offline and marks
+new one-shot consumed before any invocation. Same12s/32KiBnative,20s/64KiBhost,
+exact0370/Home/contract/renderer/baseline and4filecleanup. Intermediate
+geometry-ready superseded. No River access/reservation/retry/fix. Ready for
+new explicit slot, not executed; outputs/river-video-plane-import-revised-ready.txt.
+
 ## Isolated EAGL one-shot: GPU control passes, geometry preflight stops (2026-11-21 Eastern)
 
 Authorized exact0370 slot ran artifact7fe8ab80... once. Fresh boot/Home/contract/
