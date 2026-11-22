@@ -5,6 +5,34 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Isolated EAGL one-shot: GPU control passes, geometry preflight stops (2026-11-21 Eastern)
+
+Authorized exact0370 slot ran artifact7fe8ab80... once. Fresh boot/Home/contract/
+launchd and rendererfileSHA passed. Loaded p0340 UUID, EAGLmethod/GLI/GL symbol
+owners matched; GL_RENDERER FD506/vendorfreedreno. Direct RGBA own-FBO control
+returned all4expected quadrant RGBA values exactly, gl_error0.
+
+Both BGRA/NV12 allocations status0, but geometry preflight returned false before
+any geometry record or BGRA/NV12 import call. Exit21 INDETERMINATE, no actual
+YUV rejection/component/update conclusion. Exact mismatch was not emitted;
+BGRA's assumed IOSurfaceplaneCount0 is one candidate, not observed evidence.
+Need offline preflight logging/correctness follow-up before any new signed test.
+
+Actual JSON boxing gap: C-bool readback pass emitted numeric1; positive parser
+uses Python `is True`. Current native21 classification unaffected. Future parser
+must explicitly support tested0/1 representation without treating arbitrary
+truthy values as valid. Host tests had covered portable helpers and synthetic
+boolean fixtures but had not exercised actual Foundation C-bool JSON boxing.
+
+Raw own-process output1412B/no deadline/cap; two Mesa unsupported-param messages
+IDs6/13 preceded the passing RGBA control. GLcleanup error0. Removed all4exact
+stagedfiles; no test process; unlocked Home; SpringBoard26/mediaserverd28 stable;
+audiohealthy/Wi-Fiassociated; rendererSHAunchanged. Reservation RELEASED.
+No playback/boot/change/retry/userinteraction. Current artifact marked consumed
+in work/plane-import-ready/consumed-slot.json and private runner refuses repeat.
+Evidence work/plane-import-0370-20261122T010912266238Z, outcome-summary.json.
+Main notified. Report outputs/river-video-plane-import-result.txt.
+
 ## Isolated p0340 EAGL plane probe built/signed offline (2026-11-21 Eastern)
 
 Coordinator requested implementation without River access/fix. New CLI
