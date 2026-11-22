@@ -5,6 +5,48 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## NV12 plane-copy renderer candidate built/signed, isolated slot authorized (2026-11-21 Eastern)
+
+Candidate reconstructed from verified Mesa26.2.5 release commitddaf85e (tag
+objectf9ce5e81), full0339+0340profile source. All28baselineRiver inputs match.
+Only eagl.c+newplanehelper changed. Incremental patch
+mesa/candidates/river-video-nv12-v1.patch SHA0aff2eb3c3beb5f101a902bfbc512513d7b8b899fcced651363b880c92cd8299.
+Packed import/copy bodies exact except cache-kind flag, source compared.
+
+New checkedNV12 per-plane CPU snapshot/upload retains fullY64/UV32832 offsets,
+planepitch rather than root196, bpe1/2, unit elements and fullbounds/nonoverlap.
+Tight rows handle odd/paddedpitch without samplingpadding. Readlock/pre-copy
+seed/stability, pertexture plane/layout/format metadata and retains, GLstate/
+PBOrestore; exactseedrefresh neverusesrootgeometry. Failuredeletesbadcopied
+texture instead of keeping staleplane. Onlylinear8bit420v/420f/evenW,H and
+16MiBperplane; no newBOimport/colorconversion/decoder/GPUproducerfence.
+
+Actual bind/copy/refresh/delete+helper host ASan/UBSan tests pass observed
+128x256 and synthetic320x180, LA/RG, Y-only/UV-only, same/twounits, pitchpadding,
+allbounds/type/locks/seeds/GL/allocation/rejectioncases, producerrelease/lifetime,
+failureinvalidation and packedcontrols. Existingoverheadregression and full
+nativeMesa build pass. No firmware/kernelbuild/change.
+
+Renderer 68caaa22a8f1aaf10be90a68391f3aea53334ef168e86290c46b0bea435c7715 (20091616B),
+UUID1E63A102-BC67-3372-8171-AD3B03F2E508, privateartifactsunder
+work/renderer-nv12-v1/artifacts. Rollbackp0340 exacte920bc04... verified signature.
+Unique candidatepath /private/var/tmp/river-video-nv12-v1.dylib, dependencies
+matchoriginal except ownID. Pinned signedprobe SHA457ec128ab230cc391b0f82d1f1bd6c771c2c8ed331227acbf6398bee4e39edd.
+No deployment performed; source/handoff finalchecks passed. Main explicitly
+authorized one isolated offscreen slot after these checks; current0370global
+renderer must remainp0340. Privatecandidate-nv12-0370-slot.py passesoffline;
+5exactfiles, preexistingpathsrefused, originalhashpre/post, oneconsumedmarker,
+12s/32KiBnative20s/64KiBhost, exactcleanup/Home/health/releaseorretainuncertain.
+
+Primarysourcecross-portaudit complete: ios-sweet45263bee, Sailfish6f27e41,
+HakiOScommon9d3c291a/Mayflyde73cdbe, Scionf22bf8ec, Topaze4772911,
+UniXNUAdrenoMetalcc0a4e8e, Flame745c4341, localMesa26.2.5. Revisions/symbols/
+licenses/transferlimits and r/hackios claims-vs-source distinctions recorded
+in mesa/candidates/river-video-nv12-research.md. No new external implementation
+transplanted. Scion current code has seedrefresh despite historicalnote;
+UniXNU carriesfullplane/chromaoffsets via differentMetalABI. SourcehelpernewMIT.
+Outputs/river-video-nv12-candidate.txt and research.txt containreviewablehandoff.
+
 ## Revised EAGL live probe: RGB passes, NV12 imports rejected (2026-11-21 Eastern)
 
 New explicit exclusive authorization for fc397d24... once. Main confirmed narrow

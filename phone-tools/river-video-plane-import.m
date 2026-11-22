@@ -18,8 +18,13 @@
 #ifndef RIVER_PLANE_TOKEN
 #error RIVER_PLANE_TOKEN required
 #endif
-static const char *rendererPath="/usr/local/lib/sweetgl-p0340.dylib";
-static const char *rendererSHA="e920bc040f8f72b3dd42b1f57a54476cdd543a3d20fbaf00420f9644ed5055dc";
+#ifndef RIVER_PLANE_RENDERER_PATH
+#define RIVER_PLANE_RENDERER_PATH "/usr/local/lib/sweetgl-p0340.dylib"
+#define RIVER_PLANE_RENDERER_SHA "e920bc040f8f72b3dd42b1f57a54476cdd543a3d20fbaf00420f9644ed5055dc"
+#define RIVER_PLANE_RENDERER_BYTES 20074720
+#endif
+static const char *rendererPath=RIVER_PLANE_RENDERER_PATH;
+static const char *rendererSHA=RIVER_PLANE_RENDERER_SHA;
 @interface EAGLContext (RiverPlanePrivate)
 - (void *)getMacroContextPrivate;
 - (BOOL)texImageIOSurface:(IOSurfaceRef)surface target:(NSUInteger)target internalFormat:(NSUInteger)internal
@@ -74,13 +79,13 @@ static NSString *loadedUUID(const void *address) {
 }
 static bool hashRenderer(void) {
  int fd=open(rendererPath,O_RDONLY|O_NOFOLLOW);if(fd<0)return false;
- struct stat st;bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size==20074720;
+ struct stat st;bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size==RIVER_PLANE_RENDERER_BYTES;
  CC_SHA256_CTX ctx;CC_SHA256_Init(&ctx);uint8_t bytes[16384],digest[32];ssize_t count;
  size_t total=0;count=0;
- while(ok && (count=read(fd,bytes,sizeof(bytes)))>0){total+=(size_t)count;if(total>20074720){ok=false;break;}CC_SHA256_Update(&ctx,bytes,(CC_LONG)count);}
+ while(ok && (count=read(fd,bytes,sizeof(bytes)))>0){total+=(size_t)count;if(total>RIVER_PLANE_RENDERER_BYTES){ok=false;break;}CC_SHA256_Update(&ctx,bytes,(CC_LONG)count);}
  close(fd);CC_SHA256_Final(digest,&ctx);char hex[65];
  for(unsigned i=0;i<32;i++)snprintf(hex+2*i,3,"%02x",digest[i]);
- return ok && count==0 && total==20074720 && !strcmp(hex,rendererSHA);
+ return ok && count==0 && total==RIVER_PLANE_RENDERER_BYTES && !strcmp(hex,rendererSHA);
 }
 static GLuint shader(GLenum kind,const char *text) {
  GLuint s=g.glCreateShader(kind);g.glShaderSource(s,1,&text,NULL);g.glCompileShader(s);

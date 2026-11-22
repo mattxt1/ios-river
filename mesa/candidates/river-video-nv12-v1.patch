@@ -1,0 +1,213 @@
+--- a/src/gallium/drivers/freedreno/sweetgl/eagl.c
++++ b/src/gallium/drivers/freedreno/sweetgl/eagl.c
+@@ -619,24 +619,30 @@
+  * a draw when the surface's seed moved (its writer unlocked it since).
+  * ponytail: one copy per texture name below TEXSZ_MAX.
+  */
++#include "river_nv12_plane_copy.h"
+ struct copied {
+ 	IOSurfaceRef surface;
+ 	uint32_t seed;
+ 	GLenum format, type;
++	bool nv12;
++	uint32_t plane;
++	struct sgl_nv12_layout layout;
+ };
+ static struct copied copies[TEXSZ_MAX];
+ /* texture swizzle of the bound texture: identity, or A,B,G,R bytes read as RGBA */
+ static uint8_t tex_argb[TEXSZ_MAX];
+ static bool copy_surface(IOSurfaceRef s, GLenum target, GLenum format, GLenum type, size_t w, size_t h,
+     size_t pitch, const char *why);
++static bool copy_nv12_plane(IOSurfaceRef s, GLenum target, GLenum format, GLenum type,
++    uint32_t plane, bool refresh);
+ static void set_swizzle(GLenum target, bool argb);
+ 
+ static void
+ copy_forget(GLuint tex)
+ {
+-	if (tex < TEXSZ_MAX && copies[tex].surface != NULL) {
+-		CFRelease(copies[tex].surface);
+-		copies[tex].surface = NULL;
++	if (tex < TEXSZ_MAX) {
++		if (copies[tex].surface != NULL) CFRelease(copies[tex].surface);
++		memset(&copies[tex], 0, sizeof(copies[tex]));
+ 	}
+ }
+ 
+@@ -670,8 +676,19 @@
+ 	glActiveTexture(GL_TEXTURE0 + u);
+ 	IOSurfaceRef s = c->surface;
+ 	uint64_t t0 = mach_absolute_time();
+-	copy_surface(s, GL_TEXTURE_2D, c->format, c->type, IOSurfaceGetWidth(s), IOSurfaceGetHeight(s),
+-	    IOSurfaceGetBytesPerRow(s), "refresh");
++	if (c->nv12) {
++		if (!copy_nv12_plane(s, GL_TEXTURE_2D, c->format, c->type, c->plane, true)) {
++			static unsigned faults;
++			if (faults++ < 8) sweet_drm_log("sweetgl: NV12 refresh rejected surface %u plane %u",
++			    IOSurfaceGetID(s), c->plane);
++			/* Never keep sampling stale plane data after a failed refresh.
++			 * Existing delete wrapper drops the hold and all binding shadows. */
++			sgl_DeleteTextures(sgl_current, 1, &tex);
++		}
++	} else {
++		copy_surface(s, GL_TEXTURE_2D, c->format, c->type, IOSurfaceGetWidth(s), IOSurfaceGetHeight(s),
++		    IOSurfaceGetBytesPerRow(s), "refresh");
++	}
+ 	atomic_fetch_add(&prof_refresh_t, mach_absolute_time() - t0);
+ 	atomic_fetch_add(&prof_refresh_n, 1);
+ }
+@@ -1777,6 +1794,66 @@
+  * ponytail: a snapshot, later CPU writes to the surface are not seen (CA's
+  * images are immutable).
+  */
++/* NV12 has no supported direct multi-plane BO layout in the current adapter.
++ * Snapshot exactly one checked plane into tight rows; keep full offsets and
++ * ignore the IOSurface header stride (River:196, planes:128). CA's shader
++ * retains control of range/matrix conversion and component mapping. */
++static bool
++copy_nv12_plane(IOSurfaceRef s, GLenum target, GLenum format, GLenum type, uint32_t plane, bool refresh)
++{
++	GLuint tex = unit_held[active_unit()];
++	if (!s || target != GL_TEXTURE_2D || !tex || tex >= TEXSZ_MAX) return false;
++	struct copied *c = &copies[tex];
++	uint32_t seed = 0;
++	if (IOSurfaceLock(s, kIOSurfaceLockReadOnly, &seed) != 0) return false;
++	struct sgl_nv12_layout layout;
++	bool valid = sgl_nv12_read_layout(s, plane, format, type, &layout);
++	if (valid && refresh) valid = c->nv12 && c->surface == s && c->plane == plane &&
++	    sgl_nv12_layout_equal(&c->layout, &layout);
++	uint8_t *data = valid ? malloc(layout.planes[plane].bytes) : NULL;
++	valid = data != NULL && sgl_nv12_copy_rows(&layout, plane, data, layout.planes[plane].bytes);
++	if (valid) valid = IOSurfaceGetSeed(s) == seed;
++	if (IOSurfaceUnlock(s, kIOSurfaceLockReadOnly, NULL) != 0) valid = false;
++	if (!valid) { free(data); return false; }
++
++	GLint row = 0, align = 4, skip_rows = 0, skip_pixels = 0, unpack_buffer = 0;
++	glGetIntegerv(GL_UNPACK_ROW_LENGTH, &row);
++	glGetIntegerv(GL_UNPACK_ALIGNMENT, &align);
++	glGetIntegerv(GL_UNPACK_SKIP_ROWS, &skip_rows);
++	glGetIntegerv(GL_UNPACK_SKIP_PIXELS, &skip_pixels);
++	glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack_buffer);
++	glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
++	glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
++	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
++	glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
++	glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
++	set_swizzle(target, false);
++	GLint internal = format == GL_RED ? GL_R8 : format == GL_RG ? GL_RG8 : (GLint)format;
++	const struct sgl_nv12_plane *p = &layout.planes[plane];
++	glTexImage2D(target, 0, internal, (GLsizei)p->width, (GLsizei)p->height, 0, format, type, data);
++	GLenum error = glGetError();
++	glPixelStorei(GL_UNPACK_ROW_LENGTH, row);
++	glPixelStorei(GL_UNPACK_ALIGNMENT, align);
++	glPixelStorei(GL_UNPACK_SKIP_ROWS, skip_rows);
++	glPixelStorei(GL_UNPACK_SKIP_PIXELS, skip_pixels);
++	glBindBuffer(GL_PIXEL_UNPACK_BUFFER, (GLuint)unpack_buffer);
++	free(data);
++	if (error != GL_NO_ERROR) return false;
++	tex_size_bound(target, 0, (GLsizei)p->width, (GLsizei)p->height);
++	if (c->surface != s) {
++		CFRetain(s);
++		copy_forget(tex);
++		c->surface = s;
++	}
++	c->seed = seed;
++	c->format = format;
++	c->type = type;
++	c->nv12 = true;
++	c->plane = plane;
++	c->layout = layout;
++	return true;
++}
++
+ static bool
+ copy_surface(IOSurfaceRef s, GLenum target, GLenum format, GLenum type, size_t w, size_t h, size_t pitch,
+     const char *why)
+@@ -1818,6 +1895,7 @@
+ 		c->seed = seed;
+ 		c->format = format;
+ 		c->type = type;
++		c->nv12 = false;
+ 	}
+ 	static int copylog;
+ 	if (copylog++ < 100) {
+@@ -1848,6 +1926,10 @@
+ {
+ 	static int logged;
+ 	uint32_t fourcc = IOSurfaceGetPixelFormat(s);
++	if (fourcc == 0x34323076 || fourcc == 0x34323066) {
++		return strcmp(why, "texImageIOSurface") == 0 &&
++		    copy_nv12_plane(s, target, format, type, plane, false);
++	}
+ 	size_t w = IOSurfaceGetWidthOfPlane(s, plane), h = IOSurfaceGetHeightOfPlane(s, plane);
+ 	size_t pitch = IOSurfaceGetBytesPerRowOfPlane(s, plane);
+ 	struct sgl_image img = {0};
+--- /dev/null
++++ b/src/gallium/drivers/freedreno/sweetgl/river_nv12_plane_copy.h
+@@ -0,0 +1,66 @@
++/* SPDX-License-Identifier: MIT */
++/* Checked linear 8-bit NV12 CPU-plane view. No color conversion or BO import.
++ * Included by the candidate eagl.c and executed unchanged by host regressions.
++ * Caller holds an IOSurface read lock for layout inspection and row copying. */
++#ifndef RIVER_NV12_PLANE_COPY_H
++#define RIVER_NV12_PLANE_COPY_H
++#define SGL_NV12_COPY_MAX (16u << 20)
++struct sgl_nv12_plane {
++ size_t width,height,pitch,bpe,offset,bytes;
++};
++struct sgl_nv12_layout {
++ uintptr_t base;
++ size_t allocation;
++ uint32_t fourcc;
++ struct sgl_nv12_plane planes[2];
++};
++static bool
++sgl_nv12_read_layout(IOSurfaceRef s,uint32_t plane,GLenum format,GLenum type,struct sgl_nv12_layout *out)
++{
++ memset(out,0,sizeof(*out));
++ if(!s || plane>1 || type!=GL_UNSIGNED_BYTE ||
++    (plane==0 ? format!=GL_RED && format!=GL_LUMINANCE : format!=GL_RG && format!=GL_LUMINANCE_ALPHA))return false;
++ out->fourcc=IOSurfaceGetPixelFormat(s);
++ if((out->fourcc!=0x34323076 && out->fourcc!=0x34323066) || IOSurfaceGetPlaneCount(s)!=2)return false;
++ size_t w=IOSurfaceGetWidth(s),h=IOSurfaceGetHeight(s);
++ out->base=(uintptr_t)IOSurfaceGetBaseAddress(s);out->allocation=IOSurfaceGetAllocSize(s);
++ if(!w || !h || w>16384 || h>16384 || (w&1) || (h&1) || !out->base ||
++    !out->allocation || out->allocation>UINTPTR_MAX-out->base)return false;
++ for(unsigned i=0;i<2;i++){
++  struct sgl_nv12_plane *p=&out->planes[i];uintptr_t at=(uintptr_t)IOSurfaceGetBaseAddressOfPlane(s,i);
++  p->width=IOSurfaceGetWidthOfPlane(s,i);p->height=IOSurfaceGetHeightOfPlane(s,i);
++  p->pitch=IOSurfaceGetBytesPerRowOfPlane(s,i);p->bpe=IOSurfaceGetBytesPerElementOfPlane(s,i);
++  if(!at || at<out->base || p->width!=(i?w/2:w) || p->height!=(i?h/2:h) || p->bpe!=(i?2:1) ||
++     IOSurfaceGetElementWidthOfPlane(s,i)!=1 || IOSurfaceGetElementHeightOfPlane(s,i)!=1)return false;
++  p->offset=at-out->base;size_t row=p->width*p->bpe;
++  if(!p->pitch || p->pitch<row || p->offset>out->allocation || p->height>(out->allocation-p->offset)/p->pitch ||
++     p->height>SGL_NV12_COPY_MAX/row)return false;
++  p->bytes=row*p->height;
++ }
++ const struct sgl_nv12_plane *y=&out->planes[0],*uv=&out->planes[1];
++ if(y->offset+y->height*y->pitch>uv->offset)return false;
++ return true;
++}
++static bool
++sgl_nv12_layout_equal(const struct sgl_nv12_layout *a,const struct sgl_nv12_layout *b)
++{
++ if(a->base!=b->base || a->allocation!=b->allocation || a->fourcc!=b->fourcc)return false;
++ for(unsigned i=0;i<2;i++){
++  const struct sgl_nv12_plane *x=&a->planes[i],*y=&b->planes[i];
++  if(x->width!=y->width || x->height!=y->height || x->pitch!=y->pitch || x->bpe!=y->bpe || x->offset!=y->offset || x->bytes!=y->bytes)return false;
++ }
++ return true;
++}
++static bool
++sgl_nv12_copy_rows(const struct sgl_nv12_layout *s,uint32_t plane,uint8_t *dst,size_t size)
++{
++ if(plane>1 || !dst || !s->base || s->allocation>UINTPTR_MAX-s->base)return false;
++ const struct sgl_nv12_plane *p=&s->planes[plane];
++ if(!p->width || !p->height || !p->bpe || p->width>SIZE_MAX/p->bpe)return false;
++ size_t row=p->width*p->bpe;
++ if(!p->pitch || p->pitch<row || p->offset>s->allocation || p->height>(s->allocation-p->offset)/p->pitch ||
++    p->height>SGL_NV12_COPY_MAX/row || size<row*p->height)return false;
++ for(size_t y=0;y<p->height;y++)memcpy(dst+y*row,(const void *)(s->base+p->offset+y*p->pitch),row);
++ return true;
++}
++#endif
