@@ -463,9 +463,26 @@ Built a separate signed SpringBoard probe for those stages. It shares the
 scanout sampler's continuous time, stores up to 64 rows through device
 second 480, and writes a small private file after capture. The host
 fixture passed and the dylib compiled for iOS arm64. No kernel, fit or
-touch changes ran. A verified diagnostic load path and hardware coverage
-remain open. Analysis and decision paths are in the milestone's
-`outputs/river-home-wallpaper-timing.md`.
+touch changes ran.
+
+The 0369 Home timing image now packages the probe at the existing
+SpringBoard UI library path. Relinking the original retained objects
+reproduced the signed no-probe library byte for byte. The candidate
+retains both initializers, appends the gated probe, and preserves exports
+and dependency paths. The kernel, trust policy, boot arguments, launchd
+and other RiverFiles entries are identical to 0369. The UI library is the
+only payload replacement. Candidate SHA-256
+`eb210a4aae318fa1bdcf5f55ab113f1fa324921798724d8c9ecfcb4b16eb1d1d`.
+Verified 0369 restores its original UI library. The existing 0358 fallback
+also verified.
+
+The host mock paired launch increment was 0.150 ms at the median across
+80 trials per mode. The probe skips installation on a missing method or
+5 ms pre-install budget, and stops recording on overflow or at device
+second 480. Exact pixels, edge geometry, gated loading and scanout tests
+passed offline. Hardware initialization and overhead are unmeasured.
+No River activity ran. See `outputs/river-home-wallpaper-timing.md` for
+the candidate, verification, control and bounded trial conditions.
 
 ## 0357–0358 automatic audio startup (2026-11-20)
 

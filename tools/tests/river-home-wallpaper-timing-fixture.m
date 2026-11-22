@@ -47,9 +47,16 @@ int main(void)
 {
 	@autoreleasepool {
 		timebase = (mach_timebase_info_data_t){1, 1};
+		char armed[] = "rv=1 rws=1";
+		char missing[] = "rws=10";
+		char duplicate[] = "rws=1 rws=1";
+		assert(scanout_armed(armed) && !scanout_armed(missing) && !scanout_armed(duplicate));
 		assert(find_method("SBWallpaperController", "_activePostersDidChange:", 4) == NULL);
 		assert(find_method("SBWallpaperController", "description", 2) == NULL);
-		assert(install());
+		ticks = setup_budget_ns;
+		assert(install(0) == SETUP_BUDGET && count == 0 && !original_notice);
+		ticks = 0;
+		assert(install(0) == INSTALLED);
 		SBWallpaperController *controller = [SBWallpaperController new];
 		[controller _activePostersDidChange:[NSNotification notificationWithName:@"fixture" object:nil]];
 		assert(count == 1 && events[0].stage == PROBE_READY);
@@ -59,13 +66,14 @@ int main(void)
 		[controller _activePostersDidChange:note];
 		assert(count == 5);
 		for (size_t i = 1; i < count; i++) {
-			assert(events[i].stage == i + 1 && events[i].continuous_ns == i + 1);
+			assert(events[i].stage == i + 1 && events[i].continuous_ns == i + 2);
 			assert(events[i].on_main_thread && events[i].configuration == events[1].configuration);
 		}
 		ticks = cutoff_ns - 1;
 		[controller _activePostersDidChange:note];
 		assert(count == 5 && deliveries == 3 && updates == 3 && sets == 3);
 		ticks = 10;
+		atomic_store(&recording, true);
 		for (unsigned i = 0; i < 17; i++) {
 			[controller _activePostersDidChange:note];
 		}
