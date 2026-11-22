@@ -5,6 +5,47 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0370 AVPlayerLayer visible-proof package ready offline (2026-11-21 Eastern)
+
+Prepared a separate org.codex.river.player UIKit app using normal AVPlayer and
+AVPlayerLayer, with no custom decoder, UIImage presentation or VideoOutput copy.
+The original silent MP4 is bundled unchanged: H.264 Constrained Baseline Level3,
+320x180 yuv420p,24fps,96frames; SHA7e86aba0... . Existing verified RiverVideo
+software-demo archive remains unchanged (SHA55b0e411...).
+
+Private final package work/player-layer-app-proof uses token5e3843a0f8197b35.
+Archive SHA9a0ac6d88fe0e4c0d6662f8429ac3b6d095ddd99081764996bb71918a06610d1;
+executable SHAefadd332283c03b37f3da8936d6a4fd1b32908ccb11faa46aa8692344899087b;
+control SHA2a888abb5564576cb8343a2d92dc8a4081f075a58a6aea75a8859b33ec6f8986.
+Strict signatures and archive install permissions passed. Imports identify
+AVPlayer/Item/Layer and no custom/software decoder or UIImage/CGImage APIs.
+
+App startup is bounded25s, playback15s, hard exit60s. One app launch waits for
+item-ready, visible/frontmost app and a live PID/expiry marker; the compositor
+sampler must return its first valid readback before one exclusive gate arms
+playback. Three end-notification passes permit temporally separated screenshots.
+Sampler captures15s with18s hard cap; host capture deadline20s. Missing ready
+or readback never arms playback. Actual-subprocess gate tests passed. Candidate
+analysis uses the logged movie rectangle and requires normal backend/codec,
+playing/ready samples, colorful nonblank pixels and different movie-region
+hashes separated by at least0.4s. Actual-clip host fixtures pass; changing only
+status text does not create motion proof. Human visual review of actual device
+captures is still required before exporting proof.
+
+Private runner work/player-layer-0370-slot.py passes offline. Future execution
+requires a new explicit exclusive slot, exact accepted0370 boot record, current
+boot-time/arguments, original launchd hash, live alignment contract and unlocked
+Home. It verifies installed app/clip, collects only token-filtered own JSON,
+removes only this app/gates/staged tools, checks returned Home and unchanged
+service PIDs/audio/Wi-Fi. Uncertain cleanup or restart retains ownership for
+coordinated recovery. No automatic retry, reboot, Safari or HTTP.
+
+No River access or reservation acquisition during this preparation. Main
+confirmed the old0367 stderr diagnostic/return is complete. Device last verified
+on0370 with reservation released. No user tap/filming/boot should be needed if
+still unlocked Home; a locked preflight stops for coordinator-relayed unlock.
+Visible native AVPlayerLayer output remains unverified until the new slot.
+
 ## 0370 live contract and standalone local AVPlayer passed (2026-11-21 Eastern)
 
 Coordinator-authorized exact0370 temporary boot accepted; user Home/fit/USB

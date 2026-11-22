@@ -577,3 +577,17 @@ panel cadence. SpringBoard/media-service PIDs stayed26/28, audio/Wi-Fi healthy,
 all staged files removed and reservation released. No Safari/HTTP or visible
 app proof was performed in that slot. The earlier local-player abort is resolved
 for this reproducer; broader playback proof remains separately scoped.
+
+### Normal AVPlayerLayer proof package
+
+`build-player-app.py ORIGINAL.mp4 NEW_OUTPUT` builds the separate signed
+RiverPlayer UIKit app/control and records exact hashes and codec metadata.
+It uses AVPlayer/AVPlayerLayer with the unchanged original 96-frame MP4.
+`capture-player-ready.py` launches once, waits for app readiness, then requires
+a valid compositor readback before arming the one-shot gate.
+`test-capture-player-ready.py SCRATCH` exercises real subprocess ordering and
+refusal paths. `test-player-capture-analysis.py ORIGINAL.mp4` checks movie-region
+motion selection and rejects changing status text over a static movie.
+`analyze-player-capture.py --help` describes private candidate extraction.
+Candidates require visual review; host fixtures are not device proof.
+Future device execution needs a fresh coordinator slot and exact0370 identity.
