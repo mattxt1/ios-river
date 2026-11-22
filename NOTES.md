@@ -5,6 +5,29 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## NV12 isolated candidate PASS on current0370; cleaned and released (2026-11-21 Eastern)
+
+One fresh exclusive compressed slot verified exact boot/Home/baseline, staged
+receiverd34e71bd, reconstructed candidate68caaa22 from gzip4370433B to20091616B,
+independent hash/size+quiescence passed before probe. Signedprobe457ec128 invoked
+once, consumed marker recorded. Exact hash/loadedUUID/dispatch/symbol/FD506
+identity passed. RGBA/BGRA controls and both NV12 LA/RG mappings PASS,14 exact
+four-quadrant offscreen readbacks withzero mismatches/GLerrors. Same-texture
+Y-only and UV-only seed updates preserve the other plane, both mappings. Actual
+Yoffset64/UV32832,pitch128/bpe1,2 (rootpitch196), allocation65536 verified.
+
+This fixes the isolated NV12 rejection found with originalp0340. Scope is CPU
+producer offscreen component samples; no AVPlayer/scanout/visible moving-video
+or decoded GPU producer synchronization claim. No system renderer replacement,
+playback, boot or retry. Private work/candidate-plane-0370-20261122T021327861735Z.
+Full result mesa/candidates/river-video-nv12-live-result.md and output report.
+
+All6 exact staged files removed, final/.rput/.rvz absence twice, originals renderer
+and launchd hashes unchanged aftercleanup, unlockedHome, SpringBoard26/media28
+stable, audio/Wi-Fi healthy, no owned writer/probe. Reservation RELEASED. Main
+notified immediately. Current0370 remains globalp0340. Further visible playback
+needs a separate reviewed deployment/test plan and fresh exclusive authorization.
+
 ## Compressed receiver signed and full guard qualified offline (2026-11-21 Eastern)
 
 Implemented pinned single-member gzip receiver: exact compressed/output size+SHA,
