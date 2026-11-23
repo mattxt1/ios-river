@@ -565,6 +565,26 @@ status verified. Owned paths were removed and the reservation was
 released on 0370 at 14:40:55.428 EST. See the milestone's
 `outputs/river-0370-screen-off-wake-result.md`.
 
+### USB reachability after the 0370 wake
+
+The saved host route and ARP cache after two USB timeouts showed an
+interface and cached peer. The later no-route error had no concurrent
+host USB registry or device link snapshot. Same-boot Wi-Fi SSH proves
+the system and SSH service were reachable on that transport. Exact
+0370 display power changes do not call the polled USB gadget.
+
+Stock and Lineage USB paths have explicit low-power and link lifecycle
+handling. River's reset/disconnect path leaves TX busy and queued
+state to the existing completion path, and bulk start errors are
+logged without clearing the busy flag. Neither signature was captured
+in this run. No driver change was justified.
+
+Prepared a passive Mac registry/route/interface snapshot and signed
+River ue0 counter snapshot. Host fixtures verified filtering by CDC
+identity, interface renumbering, missing routes, and the 64-bit stats
+readback. No River access ran. See
+`outputs/river-0370-usb-after-wake-audit.md`.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
