@@ -545,6 +545,26 @@ clocks, service status and gauge readings before and after. Device
 validation is pending. Video owns River and no device access ran.
 See `outputs/river-power-sleep-audit.md`.
 
+### First filmed 0370 screen-off and wake (2026-11-23)
+
+Trusted USB verified the original 0370 Bluetooth return, unlocked Home
+and healthy baseline. The awake sampler exited before the 14:34:56.743
+EST filming cue. The original video places first darkness at 4.270 s,
+first clear panel light at 68.030 s, readable lock clock at 68.238 s and
+settled Home at 75.928 s. The bezel press is obscured. No polling ran
+during filming.
+
+Post-film USB timed out twice before authentication and then reported
+no route. The single separately authorized trusted Wi-Fi continuation
+verified the same boot and received a delayed endpoint at 14:40:51.756
+EST. The 355.035471 s endpoint interval has no detectable difference
+between continuous and absolute clocks (within 625 ns). Both readings
+show external power and 0 mA. This is not a battery drain measurement.
+Home, original hashes, service PIDs, Wi-Fi association and audio
+status verified. Owned paths were removed and the reservation was
+released on 0370 at 14:40:55.428 EST. See the milestone's
+`outputs/river-0370-screen-off-wake-result.md`.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
