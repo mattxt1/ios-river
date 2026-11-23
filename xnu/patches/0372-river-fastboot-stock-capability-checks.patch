@@ -1,0 +1,183 @@
+Subject: [PATCH] river: diagnose fastboot preflight and follow stock reset capabilities
+
+--- a/bsd/dev/river_fastboot.h
++++ b/bsd/dev/river_fastboot.h
+@@ -23,18 +23,25 @@
+ static struct river_fastboot_pon river_fastboot_main, river_fastboot_secondary;
+ static vm_offset_t river_fastboot_imem, river_fastboot_ps_hold;
+ static int river_fastboot_map_state;
+-static bool river_fastboot_scm_ps_hold;
++static bool river_fastboot_scm_ps_hold, river_fastboot_scm_arbiter;
++static const char *river_fastboot_map_failure;
+ static enum { RIVER_DLOAD_NONE, RIVER_DLOAD_BOOT, RIVER_DLOAD_TCSR } river_fastboot_dload;
+ 
+ int river_fastboot_prepare(void);
+ int river_fastboot_reset(void);
+ 
+-static bool
++/* Check the stock SIP ID and the SMC64 encoding already used by River PAS.
++ * Keep a firmware lookup error distinct from an explicit unsupported reply. */
++static int
+ river_fastboot_scm_has(unsigned service, unsigned command)
+ {
++ uint64_t function = 0x02000000 | (service << 8) | command;
+  uint64_t available = 0;
+- return river_scm(6, 1, 1, 0x02000000 | (service << 8) | command, 0, 0,
+-     &available) == 0 && available == 1;
++ int64_t stock = river_scm(6, 1, 1, function, 0, 0, &available);
++ if (stock == 0 && available > 0) return 1;
++ int64_t smc64 = river_scm(6, 1, 1, function | 0x40000000, 0, 0, &available);
++ if (smc64 == 0 && available > 0) return 1;
++ return stock == 0 || smc64 == 0 ? 0 : -1;
+ }
+ 
+ static bool
+@@ -48,29 +55,34 @@
+ }
+ 
+ static bool
+-river_fastboot_identify(struct river_fastboot_pon *pon, bool primary, bool *timeout)
++river_fastboot_identify(struct river_fastboot_pon *pon, bool *timeout)
+ {
+  uint8_t type, subtype, revision;
+  if (!river_fastboot_read(pon, 4, &type, timeout) || type != 1 ||
+      !river_fastboot_read(pon, 5, &subtype, timeout) ||
+      !river_fastboot_read(pon, 1, &revision, timeout)) return false;
+- if (primary && subtype != 1 && subtype != 4) return false;
+- if (!primary && subtype != 2 && subtype != 5) return false;
+- pon->enable_reg = subtype < 4 && revision == 0 ? RIVER_PON_PS_HOLD : RIVER_PON_PS_HOLD + 1;
++ /* Motorola's driver treats subtype 3 (PON_1REG) as Gen1 V2. The
++  * DTS selects each PMIC's reset role independently of its subtype. */
++ if (subtype < 1 || subtype > 5) return false;
++ bool gen1_v1 = (subtype == 1 || subtype == 2) && revision == 0;
++ pon->enable_reg = gen1_v1 ? RIVER_PON_PS_HOLD : RIVER_PON_PS_HOLD + 1;
+  pon->reason_shift = subtype < 4 ? 2 : 1;
+  return true;
+ }
+ 
+-int
+-river_fastboot_prepare(void)
++static int
++river_fastboot_check(const char **reason)
+ {
+  int enabled = 0;
++ *reason = "boot-opt-in-missing";
+  if (!PE_parse_boot_argn("rfast", &enabled, sizeof(enabled)) || enabled != 1) return ENOTSUP;
+  int state = __atomic_load_n(&river_fastboot_map_state, __ATOMIC_ACQUIRE);
+  if (state == 0) {
++  *reason = "setup-busy";
+   if (!__atomic_compare_exchange_n(&river_fastboot_map_state, &state, 1, false,
+       __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return EBUSY;
+   vm_offset_t core = ri_map(0x0200f000);
++  river_fastboot_map_failure = "spmi-controller";
+   if (core && ri_rd(core, 0) >= 0x20010000 && ri_rd(core, 0) < 0x50000000) {
+    river_fastboot_main.observer = ri_spmi_obs(core, 0x008);
+    river_fastboot_main.channel = ri_spmi_chnl(core, 0x008);
+@@ -78,27 +90,58 @@
+    river_fastboot_secondary.channel = ri_spmi_chnl(core, 0x208);
+    river_fastboot_imem = ri_map(RIVER_FASTBOOT_IMEM);
+    river_fastboot_ps_hold = ri_map(RIVER_FASTBOOT_PS_HOLD);
+-   river_fastboot_scm_ps_hold = river_fastboot_scm_has(9, 2);
+-   if (river_fastboot_scm_has(2, 0x10)) {
++   int arbiter = river_fastboot_scm_has(9, 1);
++   river_fastboot_scm_arbiter = arbiter > 0;
++   river_fastboot_scm_ps_hold = river_fastboot_scm_has(9, 2) > 0;
++   if (river_fastboot_scm_has(2, 0x10) > 0) {
+     river_fastboot_dload = RIVER_DLOAD_BOOT;
+-   } else if (river_fastboot_scm_has(5, 2)) {
++   } else if (river_fastboot_scm_has(5, 2) > 0) {
+     river_fastboot_dload = RIVER_DLOAD_TCSR;
+    }
++   if (!river_fastboot_main.observer || !river_fastboot_main.channel) {
++    river_fastboot_map_failure = "pm8953-apid";
++   } else if (!river_fastboot_secondary.observer || !river_fastboot_secondary.channel) {
++    river_fastboot_map_failure = "pmi632-apid";
++   } else if (!river_fastboot_imem || !river_fastboot_ps_hold) {
++    river_fastboot_map_failure = "reset-mmio-map";
++   } else if (river_fastboot_dload == RIVER_DLOAD_NONE) {
++    river_fastboot_map_failure = "dload-clear-unavailable";
++   } else if (arbiter < 0) {
++    river_fastboot_map_failure = "arbiter-query-failed";
++   } else {
++    river_fastboot_map_failure = NULL;
++   }
+   }
+-  /* Require the firmware services needed to clear DLOAD and quiesce SPMI. */
+-  state = river_fastboot_main.observer && river_fastboot_main.channel &&
+-      river_fastboot_secondary.observer && river_fastboot_secondary.channel &&
+-      river_fastboot_imem && river_fastboot_ps_hold && river_fastboot_dload != RIVER_DLOAD_NONE &&
+-      river_fastboot_scm_has(9, 1) ? 2 : -1;
++  state = river_fastboot_map_failure ? -1 : 2;
+   __atomic_store_n(&river_fastboot_map_state, state, __ATOMIC_RELEASE);
+  }
+- if (state != 2) return state == 1 ? EBUSY : ENOTSUP;
++ if (state == 1) {
++  *reason = "setup-busy";
++  return EBUSY;
++ }
++ if (state != 2) {
++  *reason = river_fastboot_map_failure;
++  return ENOTSUP;
++ }
++ *reason = "spmi-busy-or-poisoned";
+  if (!ri_spmi_acquire()) return EBUSY;
+  bool timeout = false;
+- bool valid = river_fastboot_identify(&river_fastboot_main, true, &timeout) &&
+-     river_fastboot_identify(&river_fastboot_secondary, false, &timeout);
++ *reason = "pm8953-identity";
++ bool valid = river_fastboot_identify(&river_fastboot_main, &timeout);
++ if (valid) {
++  *reason = "pmi632-identity";
++  valid = river_fastboot_identify(&river_fastboot_secondary, &timeout);
++ }
+  ri_spmi_release(timeout);
++ if (valid) *reason = "ready";
+  return valid ? 0 : EIO;
++}
++
++int
++river_fastboot_prepare(void)
++{
++ const char *reason = NULL;
++ return river_fastboot_check(&reason);
+ }
+ 
+ static int
+@@ -113,6 +156,22 @@
+ }
+ SYSCTL_PROC(_debug, OID_AUTO, river_fastboot_protocol, CTLTYPE_INT | CTLFLAG_RD | CTLFLAG_LOCKED,
+     NULL, 0, river_fastboot_status_sysctl, "I", "River fastboot reboot protocol when ready");
++
++static int
++river_fastboot_detail_sysctl(struct sysctl_oid *oidp, void *arg1, int arg2,
++    struct sysctl_req *req)
++{
++ (void)arg1;
++ (void)arg2;
++ if (!kauth_cred_issuser(kauth_cred_get())) return EPERM;
++ const char *reason = NULL;
++ int error = river_fastboot_check(&reason);
++ char detail[96];
++ snprintf(detail, sizeof(detail), "stage=%s error=%d", reason, error);
++ return sysctl_handle_string(oidp, detail, 0, req);
++}
++SYSCTL_PROC(_debug, OID_AUTO, river_fastboot_detail, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED,
++    NULL, 0, river_fastboot_detail_sysctl, "A", "River fastboot reset preflight gate");
+ 
+ struct river_fastboot_change {
+  const struct river_fastboot_pon *pon;
+@@ -180,9 +239,11 @@
+  if (ri_rd(river_fastboot_imem, 0) != RIVER_FASTBOOT_REASON) goto failed;
+  /* The stock driver makes the SDI request best-effort. */
+  (void)river_scm_atomic(2, 9, 2, 1, 0);
+- if (river_scm_atomic(9, 1, 1, 0, 0) != 0) goto failed;
+-
+- /* After quiescing SPMI no further PMIC transfer is safe. */
++ /* Stock skips the secure arbiter call when its availability query says
++  * unsupported. Our AP's SPMI gate remains held through the reset in either case. */
++ if (river_fastboot_scm_arbiter && river_scm_atomic(9, 1, 1, 0, 0) != 0) goto failed;
++
++ /* Once PS_HOLD is lowered no further PMIC transfer is safe. */
+  if (river_fastboot_scm_ps_hold) (void)river_scm_atomic(9, 2, 1, 0, 0);
+  ri_wr(river_fastboot_ps_hold, 0, 0);
+  delay(100000);
