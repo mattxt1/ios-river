@@ -5,6 +5,17 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Visible video corroborated; original0370 restored and reservation released (2026-11-22 Eastern)
+
+User observed moving colored video on the physical panel. Normal AVPlayerLayer
+advanced14 samples, completed first4s item and entered loop2. Arm acknowledged but
+host command timed out10s; full3pass/hardware decode remain unproved. Owned app
+cleanup/Home/health passed. Original0370 returned once; separately authorized USB
+split-status verification and exact ten-file cleanup passed all original loaded
+path/UUID/candidate-exclusion/health/quiescence/absence gates. Reservation released.
+See [closed report](mesa/candidates/river-video-continuation-closed.md). Historical
+parent records and failures remain preserved, not current ownership assertions.
+
 ## Fresh retained-stage continuation qualified offline (2026-11-22 Eastern)
 
 Fresh guard and signed read-only access25 helper qualified; ready manifest
