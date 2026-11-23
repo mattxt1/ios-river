@@ -1,0 +1,145 @@
+diff --git a/iokit/Kernel/arm/SweetFramebuffer.cpp b/iokit/Kernel/arm/SweetFramebuffer.cpp
+--- a/iokit/Kernel/arm/SweetFramebuffer.cpp
++++ b/iokit/Kernel/arm/SweetFramebuffer.cpp
+@@ -142,6 +142,7 @@
+ #include <sys/proc.h>
+ #if defined(RIVER)
+ #include "river_frame_clock.h"
++#include "river_dark_idle.h"
+ #include "river_display_fit.h"
+ #endif
+ 
+@@ -198,9 +199,13 @@
+ #if defined(RIVER)
+ 	struct river_frame_clock fFrameClock;
+ 	bool fFixedVsync;
++	struct river_dark_idle fDarkIdle;
+ #endif
+ 
+ public:
++#if defined(RIVER)
++	void wakeVsyncLocked(void);
++#endif
+ 	uint64_t      fPhys;
+ 	uint32_t      fWidth, fHeight, fRowBytes;
+ 	uint32_t      fLogicalW, fLogicalH;     /* size reported to userland */
+@@ -514,6 +519,12 @@
+ 	uint32_t fixedVsync = 1;
+ 	PE_parse_boot_argn("riverframeclock", &fixedVsync, sizeof(fixedVsync));
+ 	fFixedVsync = fixedVsync != 0;
++	bzero(&fDarkIdle, sizeof(fDarkIdle));
++	uint32_t darkIdle = 0; /* Opt-in only; no change without rdi=1. */
++	PE_parse_boot_argn("rdi", &darkIdle, sizeof(darkIdle));
++	fDarkIdle.enabled = darkIdle == 1;
++	IOLog("RIVER FB IDLE: enabled %u dark_interval_us 1000000 wake_rearm_us 1; screen-off only\n",
++	    fDarkIdle.enabled);
+ 	IOLog("RIVER FB: vsync clock %s; present and surface ownership unchanged\n",
+ 	    fFixedVsync ? "fixed-deadline" : "relative-legacy");
+ #endif
+@@ -549,22 +560,54 @@
+ AppleCLCD::armVsync(IOTimerEventSource *sender)
+ {
+ #if defined(RIVER)
+-	if (fFixedVsync) {
+-		sender->wakeAtTime(river_frame_clock_arm(&fFrameClock, mach_absolute_time()));
+-		return;
+-	}
+-#endif
++	/* Schedule while holding the same lock as RequestPowerChange. A stale
++	 * dark callback cannot overwrite an on request with a one-second arm. */
++	IOLockLock(fLock);
++	uint32_t fadeLimit = fFadeOrig != NULL ? SWEET_FB_FADE_STEPS : 6;
++	bool slow = river_dark_idle_slow(&fDarkIdle, fPowerOff, fFadeStep, fadeLimit);
++	if (slow) {
++		if (!fDarkIdle.slow) {
++			fDarkIdle.entries++;
++			IOLog("RIVER FB IDLE: enter entries %llu callbacks %llu fade_step %u\n",
++			    fDarkIdle.entries, fDarkIdle.callbacks, fFadeStep);
++		}
++		fDarkIdle.slow = true;
++		sender->setTimeoutUS(1000000);
++	} else {
++		if (fDarkIdle.slow) fFrameClock.due = mach_absolute_time();
++		fDarkIdle.slow = false;
++		if (fFixedVsync)
++			sender->wakeAtTime(river_frame_clock_arm(&fFrameClock, mach_absolute_time()));
++		else
++			sender->setTimeoutUS(SWEET_FB_VSYNC_US);
++	}
++	IOLockUnlock(fLock);
++#else
+ 	sender->setTimeoutUS(SWEET_FB_VSYNC_US);
+-}
++#endif
++}
++
++#if defined(RIVER)
++void
++AppleCLCD::wakeVsyncLocked(void)
++{
++	/* Caller holds fLock after publishing display-on. Keep a timer even in
++	 * dark idle, and explicitly rearm on wake; never depend on a dark tick. */
++	if (!fDarkIdle.enabled) return;
++	fDarkIdle.slow = false;
++	fDarkIdle.wake_rearms++;
++	fFrameClock.due = mach_absolute_time(); /* no dark-interval catch-up */
++	fVsync->setTimeoutUS(1);
++	IOLog("RIVER FB IDLE: wake entries %llu dark_callbacks %llu rearms %llu\n",
++	    fDarkIdle.entries, fDarkIdle.callbacks, fDarkIdle.wake_rearms);
++}
++#endif
+ 
+ void
+ AppleCLCD::vsyncFired(OSObject *owner, IOTimerEventSource *sender)
+ {
+ 	AppleCLCD *fb = (AppleCLCD *)owner;
+ 	uint64_t now = mach_absolute_time();
+-#if defined(RIVER)
+-	if (fb->fFixedVsync) river_frame_clock_fire(&fb->fFrameClock, now);
+-#endif
+ 	uint64_t count = ++fb->fVsyncCount;
+ 	uint64_t values[6] = {
+ 		(uint32_t)count, (uint32_t)(count >> 32),
+@@ -573,6 +616,12 @@
+ 	};
+ 
+ 	IOLockLock(fb->fLock);
++#if defined(RIVER)
++	/* Frame-clock writes and wake resets share fLock. Dark ticks are not
++	 * late 60 Hz callbacks and must not inflate cadence lateness. */
++	if (fb->fDarkIdle.slow) fb->fDarkIdle.callbacks++;
++	else if (fb->fFixedVsync) river_frame_clock_fire(&fb->fFrameClock, now);
++#endif
+ 	for (unsigned int i = 0; i < fb->fClients->getCount(); i++) {
+ 		IOMobileFramebufferUserClient *client =
+ 		    (IOMobileFramebufferUserClient *)fb->fClients->getObject(i);
+@@ -2109,6 +2158,9 @@
+ 				sweet_fb_off = off;
+ 				fFB->fFadeStep = 0;
+ 				fFB->fDirty = true;     /* on: redraw the latest frame */
++#if defined(RIVER)
++				if (!off) fFB->wakeVsyncLocked();
++#endif
+ 			}
+ 			uint32_t level = fFB->fBlLevel;
+ 			IOLockUnlock(fFB->fLock);
+diff --git a/iokit/Kernel/arm/river_dark_idle.h b/iokit/Kernel/arm/river_dark_idle.h
+--- /dev/null
++++ b/iokit/Kernel/arm/river_dark_idle.h
+@@ -0,0 +1,16 @@
++/* River screen-off timer policy only. Does not suspend CPUs or devices.
++ * Keep the existing fade at normal cadence, then one callback per second.
++ * Selector 12 display-on must explicitly rearm under the scheduling lock. */
++#ifndef RIVER_DARK_IDLE_H
++#define RIVER_DARK_IDLE_H
++struct river_dark_idle {
++ bool enabled, slow;
++ uint64_t entries, callbacks, wake_rearms;
++};
++static bool
++river_dark_idle_slow(const struct river_dark_idle *idle, bool off,
++    uint32_t fade_step, uint32_t fade_limit)
++{
++ return idle->enabled && off && fade_step > fade_limit;
++}
++#endif
