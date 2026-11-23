@@ -5,6 +5,22 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Offline NV12 source handoff and runner-v2 qualified (2026-11-22 Eastern)
+
+Closed-session physical video and exact0370 restoration remain preserved. New
+capture-player-ready-v2.py leaves historical runner/guards unchanged. One consumed
+arm attempt accepts exact ACK/exit0; timeout acceptance additionally requires one
+bounded current PID/token log proving ordered launch/backend/ready/play-start and
+an advancing layer-ready sample. No rearm/relaunch on consumed attempt.21 actual
+subprocess/saved-log cases passed. This is host qualification, no River access.
+
+Offline release-handoff-v1 manifest e7d2bb88fcdf37cb0d3dcfa441a2d85c98e63b916702c730d7f2ad57ac96958d
+pins29 River source files, ordered patches, build settings/license, exact artifacts
+and closure evidence. Zero-fuzz reverse/forward patch equivalence passed. Temporary
+candidate image still requires pre-staging; persistence remains separately reviewed
+work. Safari/hardware/full3pass/sustained behavior remain unqualified. See
+[release handoff](mesa/candidates/river-video-release-handoff.md).
+
 ## Visible video corroborated; original0370 restored and reservation released (2026-11-22 Eastern)
 
 User observed moving colored video on the physical panel. Normal AVPlayerLayer
