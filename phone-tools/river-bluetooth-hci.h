@@ -76,22 +76,34 @@ river_hci_read_exact(int fd, uint8_t *bytes, unsigned length, uint64_t deadline)
     return true;
 }
 
+static inline bool
+river_hci_read_event(int fd, uint8_t frame[RIVER_HCI_EVENT_FRAME_MAX], uint64_t deadline)
+{
+    if (!river_hci_read_exact(fd, frame, 1, deadline)) return false;
+    if (frame[0] != 4) {
+        errno = EPROTO;
+        return false;
+    }
+    /* A timeout between header and payload leaves the stream out of sync. */
+    if (river_hci_read_exact(fd, frame + 1, 2, deadline) &&
+        river_hci_read_exact(fd, frame + 3, frame[2], deadline)) return true;
+    if (errno == ETIMEDOUT) errno = EPROTO;
+    return false;
+}
+
 /* Return the matching H4 event without discarding the status or parameters. */
 static inline bool
-river_hci_command_reply(int fd, unsigned opcode, uint8_t frame[RIVER_HCI_EVENT_FRAME_MAX],
+river_hci_command_with_parameters(int fd, unsigned opcode, const uint8_t *parameters,
+    uint8_t parameter_count, uint8_t frame[RIVER_HCI_EVENT_FRAME_MAX],
     unsigned *length, bool accept_failure_status)
 {
-    uint8_t command[] = { 1, opcode & 255, opcode >> 8, 0 };
+    uint8_t command[] = { 1, opcode & 255, opcode >> 8, parameter_count };
     /* Split the H4 type from its command header across two writes. */
     if (write(fd, command, 1) != 1 || write(fd, command + 1, 3) != 3) return false;
+    if (parameter_count && write(fd, parameters, parameter_count) != parameter_count) return false;
     uint64_t deadline = river_hci_now_ms() + 2000;
-    for (unsigned i = 0; i < 8; i++) {
-        if (!river_hci_read_exact(fd, frame, 3, deadline)) return false;
-        if (frame[0] != 4) {
-            errno = EPROTO;
-            return false;
-        }
-        if (!river_hci_read_exact(fd, frame + 3, frame[2], deadline)) return false;
+    for (unsigned i = 0; i < 64; i++) {
+        if (!river_hci_read_event(fd, frame, deadline)) return false;
         bool complete = frame[1] == 0x0e && frame[2] >= 3 && river_hci_le16(frame + 4) == opcode;
         bool refused = accept_failure_status && frame[1] == 0x0f && frame[2] == 4 &&
             frame[3] != 0 && river_hci_le16(frame + 5) == opcode;
@@ -101,6 +113,13 @@ river_hci_command_reply(int fd, unsigned opcode, uint8_t frame[RIVER_HCI_EVENT_F
     }
     errno = EPROTO;
     return false;
+}
+
+static inline bool
+river_hci_command_reply(int fd, unsigned opcode, uint8_t frame[RIVER_HCI_EVENT_FRAME_MAX],
+    unsigned *length, bool accept_failure_status)
+{
+    return river_hci_command_with_parameters(fd, opcode, NULL, 0, frame, length, accept_failure_status);
 }
 
 static inline bool
