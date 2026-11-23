@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Build/sign fresh attempt; preserve parent records and bytes. No River access."""
+from pathlib import Path
+import argparse,hashlib,json,secrets,shutil,subprocess
+p=argparse.ArgumentParser();p.add_argument('work',type=Path);p.add_argument('--finalize',action='store_true');a=p.parse_args();w=a.work.resolve();repo=w/'ios-river';parent=w/'renderer-nv12-v1/onscreen-v2';folder=parent/'continuation-v1';sha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest();base=json.loads((parent/'ready-manifest.json').read_text());state=json.loads((parent/'device-state.json').read_text());image=json.loads((parent/'manifest.json').read_text());app=json.loads((parent/'player/manifest.json').read_text());report_path=w/'renderer-nv12-v1/access-resume-host/report.json';report=json.loads(report_path.read_text());source=repo/'phone-tools/river-video-access-resume.c'
+assert state['staged'] and not state.get('boot-rollback-attempted') and not state.get('boot-rollback') and not state.get('app_owned')
+if a.finalize:
+ draft=json.loads((folder/'draft-manifest.json').read_text());assert sha(parent/'device-state.json')==draft['files'][str(parent/'device-state.json')]['sha256'],'Parent changed during qualification'
+assert sha(parent/'ready-manifest.json')=='b2c75db82ade213aa62ff89709773faece185436bc864798340f000bc1c7defe' and state['boot-candidate-attempted'] and not state.get('playback_attempted') and not state.get('restore-cleanup') and len(state['paths'])==9
+assert report['source_sha256']==sha(source) and len(report['cases'])==21 and all(c['passed'] for c in report['cases']) and not report['device_access']
+for path,record in base['files'].items():assert sha(path)==record['sha256']
+if not a.finalize:
+ folder.mkdir();(folder/'attempt-definition.json').write_text(json.dumps({'session_nonce':secrets.token_hex(16),'playback_nonce':secrets.token_hex(16),'parent_session_nonce':state['session_nonce'],'old_candidate_proof_reusable':False},indent=2))
+ binary=folder/'river-video-access25';subprocess.run(['xcrun','--sdk','iphoneos','clang','-arch','arm64','-mios-version-min=16.0','-O2','-Wall','-Wextra','-Werror','-Wno-deprecated-declarations',str(source),'-o',str(binary)],check=True);binary.chmod(0o700);subprocess.run(['codesign','-s','-','-f',str(binary)],check=True)
+ subprocess.run(['xcrun','clang','-O1','-g','-Wall','-Wextra','-Werror','-Wno-deprecated-declarations','-DACCESS_HOST_TEST','-fsanitize=address,undefined',str(source),'-o',str(folder/'access25-host')],check=True)
+binary=folder/'river-video-access25';subprocess.run(['codesign','--verify','--strict',str(binary)],check=True);attempt=json.loads((folder/'attempt-definition.json').read_text());inherited={key:state[key] for key in ['paths','tag','identity','home','contract','rx','access','loaded','archive','sampler']}
+assert not any(key in inherited for key in ['loaded_proofs','boot-candidate','candidate_identity_verified','verify-candidate','playback_consumed'])
+reports=[report_path]
+if a.finalize:
+ for name,fault in [('gates','gates'),('flow','none'),('bad-identity','loaded-identity'),('bad-access','access-failure'),('stale-lease','lease-expired'),('bad-rollback','rollback-identity'),('bad-retained','retained-hash'),('changed-file','file-changed'),('expired-arm','expired-before-arm')]:
+  path=folder/name/'report.json';r=json.loads(path.read_text());assert r['fault']==fault and r['passed'] and not r['device_access'];assert r['guard_sha256']==sha(repo/'tools/river-video/video-continuation.py');assert r['test_sha256']==sha(repo/'tools/river-video'/('test-video-continuation-gates.py' if fault=='gates' else 'test-video-continuation.py'));reports.append(path)
+ common={'schema':1,'session_nonce':attempt['session_nonce'],'ready_manifest_sha256':'FILL_CONTINUATION_MANIFEST_SHA','operator_chat_id':'01a1fb1a-1451-7d41-880b-86d5de6b4bae','operator_ready':False,'issued_at_epoch':None,'expires_epoch':None,'candidate_image_sha256':image['image_sha256']}
+ (folder/'operator.template.json').write_text(json.dumps(dict(common,phase='FILL_PHASE',rollback_image_sha256=image['rollback_sha256']),indent=2));(folder/'panel.template.json').write_text(json.dumps(dict(common,playback_nonce=attempt['playback_nonce'],app_token=app['token'],candidate_boot_record_sha256='FILL_NEW_BOOT_RECORD_SHA',panel_observer_ready=False,fit_confirmed=False,touch_confirmed=False,left_edge_confirmed=False,right_edge_confirmed=False),indent=2))
+files=[source,repo/'tools/river-video/video-continuation.py',repo/'tools/river-video/build-video-continuation.py',repo/'tools/river-video/test-access-resume.py',repo/'tools/river-video/test-video-continuation.py',repo/'tools/river-video/test-video-continuation-gates.py',parent/'device-state.json',parent/'ready-manifest.json',folder/'attempt-definition.json',binary,folder/'access25-host',*reports,*[Path(path) for path in base['files']]]
+if a.finalize:files.extend([folder/'operator.template.json',folder/'panel.template.json'])
+files=[path for path in files if path.is_file()]
+signed=[str(binary),*base['signed_paths']]
+for path in signed:subprocess.run(['codesign','--verify','--strict',path],check=True)
+m={'qualification_complete':a.finalize,'session_nonce':attempt['session_nonce'],'parent_session_nonce':state['session_nonce'],'playback_nonce':attempt['playback_nonce'],'parent_candidate_proof_reusable':False,'parent_manifest_sha256':sha(parent/'ready-manifest.json'),'inherited_stage':inherited,'image':image,'app':app,'guard_sha256':sha(repo/'tools/river-video/video-continuation.py'),'access_helper_path':str(binary),'access_helper_sha256':sha(binary),'access_helper_bytes':binary.stat().st_size,'access_native_seconds':25,'access_host_seconds':35,'metadata_native_seconds':5,'metadata_host_seconds':8,'identity_image_limit':640,'identity_helper_sha256':'870d60ee9adf64e5dd81b1b00407bbe37ebf81d9b046ca3ab0ffcde4632a33d5','proof_lease_seconds':300,'files':{str(path):{'sha256':sha(path),'bytes':path.stat().st_size} for path in files},'signed_paths':signed,'old_markers_unchanged':True,'one_new_candidate_boot_only':True,'fresh_postboot_all_inherited_hashes_required':True,'device_access':False,'candidate_live_identity_verified':False,'visible_playback_verified':False}
+name='ready-manifest.json' if a.finalize else 'draft-manifest.json'
+with (folder/name).open('x') as f:json.dump(m,f,indent=2)
+print(name,sha(folder/name));print('continuation_nonce',attempt['session_nonce']);print('access_helper',sha(binary),binary.stat().st_size)

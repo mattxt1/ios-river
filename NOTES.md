@@ -5,6 +5,18 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Fresh retained-stage continuation qualified offline (2026-11-22 Eastern)
+
+Fresh guard and signed read-only access25 helper qualified; ready manifest
+SHA256 8bd66482cc0b0fa48941dfda35e682ee719ba6299cd285bb20203eef092a0f1c,
+new attempt 02a1bb20c1563b38ce2cffa1341a9766. Parent state and consumed markers
+unchanged. Prior live proof is stale after fastboot; new attempt imports only
+retained stage paths and requires fresh boot/runtime/loaded identity/full hash.
+21 C cases, 32 protocol cases and eight modeled phase/fault flows passed. No
+actual device or visible playback result claimed. Reservation retained. Main
+notified readiness; separate phase grant required before device access. See
+[continuation protocol](mesa/candidates/river-video-fresh-continuation.md).
+
 ## V2 candidate loadedidentity PASS; final accessgate deadline holds (2026-11-22 Eastern)
 
 Main separately authorized one trustedWi-Fi VERIFY continuation, freshtruthful
