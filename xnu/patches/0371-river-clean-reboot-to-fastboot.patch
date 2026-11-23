@@ -264,7 +264,7 @@ Subject: [PATCH] river: add opt-in synced bootloader reboot
  PEHaltRestart(unsigned int type)
 --- /dev/null
 +++ b/bsd/dev/river_fastboot.h
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,207 @@
 +/*
 + * Moto G7 River stock reset sequence, Motorola kernel 18d8f30408af1e77a1c5bb15e422c97a2b54d0c1.
 + * Included by sweet_keys.c to share its SPMI ownership and SCM transport.
@@ -272,6 +272,7 @@ Subject: [PATCH] river: add opt-in synced bootloader reboot
 +#define RIVER_FASTBOOT_PROTOCOL 1
 +#define RIVER_FASTBOOT_IMEM 0x0860065c
 +#define RIVER_FASTBOOT_PS_HOLD 0x004ab000
++#define RIVER_FASTBOOT_TCSR_BOOT_MISC 0x0193d100
 +#define RIVER_FASTBOOT_REASON 0x77665500
 +#define RIVER_PON_ENABLE 0x80
 +#define RIVER_PON_PS_HOLD 0x5a
@@ -290,6 +291,7 @@ Subject: [PATCH] river: add opt-in synced bootloader reboot
 +static vm_offset_t river_fastboot_imem, river_fastboot_ps_hold;
 +static int river_fastboot_map_state;
 +static bool river_fastboot_scm_ps_hold;
++static enum { RIVER_DLOAD_NONE, RIVER_DLOAD_BOOT, RIVER_DLOAD_TCSR } river_fastboot_dload;
 +
 +int river_fastboot_prepare(void);
 +int river_fastboot_reset(void);
@@ -344,11 +346,16 @@ Subject: [PATCH] river: add opt-in synced bootloader reboot
 +   river_fastboot_imem = ri_map(RIVER_FASTBOOT_IMEM);
 +   river_fastboot_ps_hold = ri_map(RIVER_FASTBOOT_PS_HOLD);
 +   river_fastboot_scm_ps_hold = river_fastboot_scm_has(9, 2);
++   if (river_fastboot_scm_has(2, 0x10)) {
++    river_fastboot_dload = RIVER_DLOAD_BOOT;
++   } else if (river_fastboot_scm_has(5, 2)) {
++    river_fastboot_dload = RIVER_DLOAD_TCSR;
++   }
 +  }
 +  /* Require the firmware services needed to clear DLOAD and quiesce SPMI. */
 +  state = river_fastboot_main.observer && river_fastboot_main.channel &&
 +      river_fastboot_secondary.observer && river_fastboot_secondary.channel &&
-+      river_fastboot_imem && river_fastboot_ps_hold && river_fastboot_scm_has(2, 0x10) &&
++      river_fastboot_imem && river_fastboot_ps_hold && river_fastboot_dload != RIVER_DLOAD_NONE &&
 +      river_fastboot_scm_has(9, 1) ? 2 : -1;
 +  __atomic_store_n(&river_fastboot_map_state, state, __ATOMIC_RELEASE);
 + }
@@ -418,7 +425,10 @@ Subject: [PATCH] river: add opt-in synced bootloader reboot
 + bool imem_changed = false;
 + uint8_t shift = main->reason_shift;
 +
-+ if (river_scm_atomic(2, 0x10, 2, 0, 0) != 0 ||
++ int64_t dload_result = river_fastboot_dload == RIVER_DLOAD_BOOT ?
++     river_scm_atomic(2, 0x10, 2, 0, 0) :
++     river_scm_atomic(5, 2, 2, RIVER_FASTBOOT_TCSR_BOOT_MISC, 0);
++ if (dload_result != 0 ||
 +     !river_fastboot_change(changes, &count, main, RIVER_PON_SOFT_SPARE,
 +         (uint8_t)(0xff << shift), 2 << shift, &timeout) ||
 +     !river_fastboot_change(changes, &count, main, RIVER_PON_DVDD_SPARE, 4, 4, &timeout) ||
@@ -434,9 +444,10 @@ Subject: [PATCH] river: add opt-in synced bootloader reboot
 + /* River's PMI632 DTS explicitly disables its PS_HOLD hard-reset reaction. */
 + imem_changed = true;
 + ri_wr(river_fastboot_imem, 0, RIVER_FASTBOOT_REASON);
-+ if (ri_rd(river_fastboot_imem, 0) != RIVER_FASTBOOT_REASON ||
-+     river_scm_atomic(2, 9, 2, 1, 0) != 0 ||
-+     river_scm_atomic(9, 1, 1, 0, 0) != 0) goto failed;
++ if (ri_rd(river_fastboot_imem, 0) != RIVER_FASTBOOT_REASON) goto failed;
++ /* The stock driver makes the SDI request best-effort. */
++ (void)river_scm_atomic(2, 9, 2, 1, 0);
++ if (river_scm_atomic(9, 1, 1, 0, 0) != 0) goto failed;
 +
 + /* After quiescing SPMI no further PMIC transfer is safe. */
 + if (river_fastboot_scm_ps_hold) (void)river_scm_atomic(9, 2, 1, 0, 0);
