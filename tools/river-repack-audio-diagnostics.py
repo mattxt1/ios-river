@@ -21,6 +21,7 @@ import adt
 import mkpayload
 from river_camera_service import validate_capture_removal
 
+FASTBOOT_HELPER_PATH = b'/usr/local/bin/river-reboot-fastboot'
 WIFI_AUTOJOIN_PATH = b'/usr/local/bin/river-wifi-autojoin'
 ADSP_HELPER_PATH = b'/usr/local/bin/river-adsp-status'
 AUDIO_METADATA_PATH = b'/usr/local/share/river-audio/adsp.mdt'
@@ -131,7 +132,7 @@ def validate_mediaserver_stderr(original, replacement):
 
 def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, network_state=None,
                    ipconfig=None, wifi_check=None, launchd=None, ui_library=None, wifi_autojoin=None,
-                   haptic_settings=None, audio_boot=None, media_stderr=None):
+                   haptic_settings=None, audio_boot=None, media_stderr=None, fastboot_helper=None):
     require(blob[:8] == b'RIVFILES', 'Invalid RiverFiles magic')
     count, = struct.unpack_from('<I', blob, 8)
     require(count <= 64 and 12 + count * 128 <= len(blob), 'Invalid file table')
@@ -203,6 +204,10 @@ def replace_helper(blob, replacement, adsp=None, wifi_monitor=None, net=None, ne
         require(not any(name.split(b'\0')[0] == WIFI_AUTOJOIN_PATH for name, _, _, _ in entries),
                 'Wi-Fi auto-join helper is already present')
         entries.append((WIFI_AUTOJOIN_PATH, 0o755, wifi_autojoin, 0))
+    if fastboot_helper is not None:
+        require(not any(name.split(b'\0')[0] == FASTBOOT_HELPER_PATH for name, _, _, _ in entries),
+                'Fastboot helper is already present')
+        entries.append((FASTBOOT_HELPER_PATH, 0o755, fastboot_helper, 0))
     require(adsp_found <= 1, 'Duplicate ADSP helper')
     if adsp is not None and not adsp_found:
         entries.append((ADSP_HELPER_PATH, 0o755, adsp, 0))
@@ -269,6 +274,8 @@ def main():
     ap.add_argument('--wifi-monitor-helper', type=Path, help='Optional bounded read-only Wi-Fi monitor diagnostics')
     ap.add_argument('--msgbuf-bytes', type=int, choices=(131072, 262144, 1048576),
                     help='Optional bounded kernel log buffer for temporary diagnostics')
+    ap.add_argument('--river-fastboot-helper', type=Path, help='Install the signed River fastboot reboot helper and enable rfast=1')
+    ap.add_argument('--river-fastboot-helper-sha256', help='Exact fingerprint of the signed fastboot helper')
     ap.add_argument('--output', type=Path, required=True)
     args = ap.parse_args()
     require(not args.output.exists(), 'Refusing to overwrite output')
@@ -290,6 +297,18 @@ def main():
         require(size <= vs and off + size <= len(prior), 'Invalid payload segment')
     cmdline = prior[0x48:0x2a8].split(b'\0')[0]
     require(len(cmdline) < 608 and b'rd=emmc0s64' in cmdline, 'Unexpected command line')
+    require(bool(args.river_fastboot_helper) == bool(args.river_fastboot_helper_sha256),
+            'Fastboot helper and fingerprint must be supplied together')
+    fastboot_helper = None
+    if args.river_fastboot_helper is not None:
+        fastboot_helper = args.river_fastboot_helper.read_bytes()
+        require(len(fastboot_helper) >= 32 and fastboot_helper[:8] == bytes.fromhex('cffaedfe0c000001') and
+                struct.unpack_from('<I', fastboot_helper, 12)[0] == 2, 'Expected arm64 Mach-O executable')
+        require(digest(fastboot_helper) == args.river_fastboot_helper_sha256.lower(), 'Fastboot helper fingerprint mismatch')
+        require(not any(token.partition(b'=')[0] == b'rfast' for token in cmdline.split()),
+                'Fastboot boot argument already present')
+        cmdline += b' rfast=1'
+        require(len(cmdline) < 608, 'Fastboot command line exceeds fixed field')
     if args.native_feedback:
         require(args.ui_library is not None, 'Native feedback requires the combined UI/bridge library')
         cmdline = select_native_feedback(cmdline)
@@ -364,7 +383,7 @@ def main():
                          args.boot_audio_image, args.wifi_monitor_helper, args.net_helper,
                          args.network_state_helper, args.ipconfig_helper, args.wifi_check_helper,
                          args.renderer_library_name, args.native_feedback, args.rgb_display_fit,
-                         args.msgbuf_bytes is not None]), 'Media stderr diagnostic cannot combine changes')
+                         args.msgbuf_bytes is not None, fastboot_helper]), 'Media stderr diagnostic cannot combine changes')
         require(digest(replacement) == '7e099daeb1e11a947b1c7360ac1a96eddad9e8b4d29e876ce525ff631cdfe482',
                 'Media stderr diagnostic must preserve clock helper')
     prior_files = blobs['RiverFiles']
@@ -390,7 +409,7 @@ def main():
                 struct.unpack_from('<I', haptic_settings, 12)[0] == 6, 'Expected arm64 haptic Settings dylib')
     blobs['RiverFiles'] = replace_helper(prior_files, replacement, adsp_helper, wifi_helper,
                                        net_helper, network_state, ipconfig, wifi_check, launchd,
-                                       ui_library, wifi_autojoin, haptic_settings, audio_boot, media_stderr)
+                                       ui_library, wifi_autojoin, haptic_settings, audio_boot, media_stderr, fastboot_helper)
     # Compare the actual containers: every unrelated file and metadata survives.
     def files(blob):
         result = {}
@@ -402,6 +421,10 @@ def main():
         return result
     before, after = files(prior_files), files(blobs['RiverFiles'])
     changed = {b'/usr/local/bin/river-codec-clock': replacement}
+    if fastboot_helper is not None:
+        require(before[b'/usr/local/bin/river-codec-clock'][2] == replacement, 'Fastboot candidate must preserve clock helper')
+        require(after[FASTBOOT_HELPER_PATH][:2] == (0o755, 0), 'Unexpected fastboot helper metadata')
+        changed[FASTBOOT_HELPER_PATH] = fastboot_helper
     if launchd is not None or wifi_autojoin is not None or audio_boot is not None or media_stderr is not None:
         updated_jobs = media_stderr if media_stderr is not None else (launchd if launchd is not None else before[LAUNCHD_PATH][2])
         if wifi_autojoin is not None:
@@ -476,6 +499,11 @@ def main():
                     cmdline_bytes=len(cmdline), kernel_payload_segments_verified=True,
                     clock_helper_sha256=digest(replacement), temporary_boot_only=True)
     manifest['unrelated_riverfiles_verified'] = True
+    if fastboot_helper is not None:
+        manifest['protocol'] = 1
+        manifest['helper_sha256'] = digest(fastboot_helper)
+        manifest['helper_path'] = FASTBOOT_HELPER_PATH.decode('ascii')
+        manifest['boot_opt_in'] = 'rfast=1'
     manifest['native_hardware_bridge_opt_in'] = any(t in cmdline.split() for t in (b'riverfeedback=1', b'riverfeedback=2'))
     if haptic_settings is not None:
         manifest['haptic_settings_library_sha256'] = digest(haptic_settings)
