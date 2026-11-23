@@ -522,6 +522,29 @@ and automatic audio status. River was released on 0370 at 21:27:03.860
 EST, without a reboot. Evidence is in the milestone's
 `work/0370-spotlight-20261122T022610008161Z`.
 
+### Power and sleep audit (2026-11-22)
+
+Exact 0370 retains panel video mode and rearms vsync while the DSI
+backlight is off. The polled PON/touch path can wake the screen while
+the CPU is running. SweetCPU's quiesce and suspend paths are still
+unimplemented. The saved 0349 log confirms a touch-generated
+display-on event, and its USB-connected battery series gives no
+battery-only standby measurement.
+
+Audited the exact Motorola River Android 9 release, pinned LineageOS
+SDM632, ios-sweet/Topaz and UniXNU Sheng. Stock and LineageOS separate
+CPU idle-level selection from platform suspend and arm PON wake.
+Sheng provides a different-platform example of explicit wake and
+restore. There is no justified driver transplant yet.
+
+Prepared a signed read-only endpoint sampler and tested the interval
+analyzer offline. The first guarded test is 60 seconds of ordinary
+dark idle and one button wake with USB unchanged, filmed, with no
+polling during the dark interval. Compare absolute and continuous
+clocks, service status and gauge readings before and after. Device
+validation is pending. Video owns River and no device access ran.
+See `outputs/river-power-sleep-audit.md`.
+
 ## 0357–0358 automatic audio startup (2026-11-20)
 
 0356 booted with the standard audio coordinator disabled and DSP startup
