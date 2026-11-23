@@ -1,0 +1,457 @@
+Subject: [PATCH] river: add opt-in synced bootloader reboot
+
+--- a/bsd/dev/sweet_keys.c
++++ b/bsd/dev/sweet_keys.c
+@@ -6,6 +6,7 @@
+ #include <sys/param.h>
+ #include "river_battery.h"
+ #include <sys/sysctl.h>
++#include <sys/kauth.h>
+ #include <sys/random.h>
+ #include <kern/locks.h>
+ #include <sys/kpi_mbuf.h>
+@@ -449,12 +450,11 @@
+  * the original x1..x5 inputs must be resent on every retry.
+  */
+ static int64_t
+-river_scm(uint32_t svc, uint32_t cmd, uint64_t arginfo, uint64_t a0, uint64_t a1,
+-    uint64_t a2, uint64_t *r1)
+-{
+- uint64_t call = 0x42000000ULL | ((svc & 0xff) << 8) | (cmd & 0xff);
++river_scm_call(uint64_t call, unsigned limit, uint64_t arginfo, uint64_t a0,
++    uint64_t a1, uint64_t a2, uint64_t *r1)
++{
+  uint64_t quirk_x6 = 0;
+- for (unsigned retry = 0; retry < 1024; retry++) {
++ for (unsigned retry = 0; retry < limit; retry++) {
+   register uint64_t x0 __asm__("x0") = call;
+   register uint64_t x1 __asm__("x1") = arginfo;
+   register uint64_t x2 __asm__("x2") = a0;
+@@ -478,6 +478,21 @@
+  if (r1) *r1 = 0;
+  printf("RIVER SCM: interrupted call %#x/%#x exceeded retry limit\n", svc, cmd);
+  return -1;
++}
++
++static int64_t
++river_scm(uint32_t svc, uint32_t cmd, uint64_t arginfo, uint64_t a0, uint64_t a1,
++    uint64_t a2, uint64_t *r1)
++{
++ return river_scm_call(0x42000000ULL | ((svc & 0xff) << 8) | (cmd & 0xff),
++     1024, arginfo, a0, a1, a2, r1);
++}
++
++static int64_t
++river_scm_atomic(uint32_t svc, uint32_t cmd, uint64_t arginfo, uint64_t a0, uint64_t a1)
++{
++ return river_scm_call(0xc2000000ULL | ((svc & 0xff) << 8) | (cmd & 0xff),
++     8, arginfo, a0, a1, 0, NULL);
+ }
+ 
+ /* Read-only first gate for River's distinct WCNSS/Pronto WLAN subsystem.
+@@ -3411,17 +3426,27 @@
+  * SPMI observer channel of the RTC_RW peripheral (PPID 0x060). Boot-arg
+  * riverrtcoff=N adds N seconds (the RTC may count from another epoch). */
+ static bool
+-ri_spmi_read(vm_offset_t obs, unsigned addr, unsigned count, uint32_t *v)
+-{
+- if (!obs || !v || !count || count>4 || !ri_spmi_acquire()) return false;
+- bool ok=false, timeout=true;
++ri_spmi_read_locked(vm_offset_t obs, unsigned addr, unsigned count, uint32_t *v, bool *timeout)
++{
++ bool ok=false;
++ *timeout=true;
+  ri_wr(obs, 0, (1u << 27) | ((addr & 0xff) << 4) | ((count - 1) & 7));
+  for (unsigned i = 0; i < 1000; i++) {
+   unsigned st = ri_rd(obs, 8);
+-  if (st & 1) { timeout=false; if (!(st & 14)) { *v = ri_rd(obs, 0x18); ok=true; } break; }
++  if (st & 1) { *timeout=false; if (!(st & 14)) { *v = ri_rd(obs, 0x18); ok=true; } break; }
+   delay(1);
+  }
+- ri_spmi_release(timeout); return ok;
++ return ok;
++}
++
++static bool
++ri_spmi_read(vm_offset_t obs, unsigned addr, unsigned count, uint32_t *v)
++{
++ if (!obs || !v || !count || count>4 || !ri_spmi_acquire()) return false;
++ bool timeout;
++ bool ok = ri_spmi_read_locked(obs, addr, count, v, &timeout);
++ ri_spmi_release(timeout);
++ return ok;
+ }
+ 
+ bool river_rtc_utc(clock_sec_t *out);
+@@ -4044,21 +4069,32 @@
+  return 0; /* Never write an unrelated APID when lookup fails. */
+ }
+ static bool
+-ri_spmi_write(vm_offset_t chnl, unsigned addr, uint8_t val)
+-{
+- if (!chnl || !ri_spmi_acquire()) return false;
+- bool ok=false,timeout=true; uint32_t status=0;
++ri_spmi_write_locked(vm_offset_t chnl, unsigned addr, uint8_t val, bool *timeout)
++{
++ *timeout=true;
+  ri_wr(chnl, 0x10, (uint32_t)val);
+  ri_wr(chnl, 0x00, (addr & 0xff) << 4);
+  for (unsigned i=0;i<2000;i++) {
+-  status=ri_rd(chnl,0x08);
+-  if (status & 1u) { timeout=false; ok=!(status & 14u); break; }
++  uint32_t status=ri_rd(chnl,0x08);
++  if (status & 1u) { *timeout=false; return !(status & 14u); }
+   delay(1);
+  }
++ return false;
++}
++
++static bool
++ri_spmi_write(vm_offset_t chnl, unsigned addr, uint8_t val)
++{
++ if (!chnl || !ri_spmi_acquire()) return false;
++ bool timeout;
++ bool ok = ri_spmi_write_locked(chnl, addr, val, &timeout);
++ uint32_t status = ok ? 0 : ri_rd(chnl, 0x08);
+  ri_spmi_release(timeout);
+  if (!ok) printf("RIVER HAPTICS: SPMI write reg=%#x status=%#x%s\n",addr,status,timeout?" timeout":" error");
+  return ok;
+ }
++
++#include "river_fastboot.h"
+ 
+ /* Read back every reset configuration write through the observer channel. */
+ static bool
+--- a/bsd/kern/kern_shutdown.c
++++ b/bsd/kern/kern_shutdown.c
+@@ -173,11 +173,32 @@
+ extern int vm_swapfile_gc_thread_running;
+ extern uint32_t cl_sparse_push_error;
+ 
++#if defined(RIVER)
++#define RB_RIVER_FASTBOOT 0x40000000
++extern int river_fastboot_prepare(void);
++extern int PEHaltRestartRiverFastboot(void);
++#endif
++
+ int
+ reboot_kernel(int howto, char *message)
+ {
+ 	int hostboot_option = 0;
+ 	uint64_t startTime;
++
++#if defined(RIVER)
++	bool river_fastboot = (howto & RB_RIVER_FASTBOOT) != 0;
++	bool river_fastboot_buffers_clean = false;
++	if (river_fastboot) {
++		if (howto != RB_RIVER_FASTBOOT) {
++			return EINVAL;
++		}
++		int error = river_fastboot_prepare();
++		if (error) {
++			return error;
++		}
++		howto = RB_AUTOBOOT;
++	}
++#endif
+ 
+ 	if ((howto & (RB_PANIC | RB_QUICK)) == (RB_PANIC | RB_QUICK)) {
+ 		panic_kernel(howto, message);
+@@ -305,6 +326,9 @@
+ 		} else {
+ 			printf("done\n");
+ 		}
++#if defined(RIVER)
++		river_fastboot_buffers_clean = nbusy == 0;
++#endif
+ 		halt_log_enter("bufferclean", 0, mach_absolute_time() - startTime);
+ 	}
+ #if NETWORKING
+@@ -338,6 +362,15 @@
+ 		hostboot_option = HOST_REBOOT_UPSDELAY;
+ 	}
+ 
++#if defined(RIVER)
++	if (river_fastboot) {
++		if (!river_fastboot_buffers_clean) {
++			printf("RIVER FASTBOOT: reset withheld because buffers remain busy\n");
++			return EIO;
++		}
++		return PEHaltRestartRiverFastboot();
++	}
++#endif
+ 	host_reboot(host_priv_self(), hostboot_option);
+ 	/*
+ 	 * should not be reached
+--- a/bsd/kern/kern_xxx.c
++++ b/bsd/kern/kern_xxx.c
+@@ -110,6 +110,12 @@
+ #endif
+ 
+ 	AUDIT_ARG(cmd, uap->opt);
++#if defined(RIVER)
++	/* A private development request cannot opt into a panic or quick reboot. */
++	if ((uap->opt & 0x40000000) && uap->opt != 0x40000000) {
++		return EINVAL;
++	}
++#endif
+ 
+ 	if ((error = suser(kauth_cred_get(), &p->p_acflag))) {
+ #if (DEVELOPMENT || DEBUG)
+--- a/iokit/Kernel/IOPlatformExpert.cpp
++++ b/iokit/Kernel/IOPlatformExpert.cpp
+@@ -981,6 +981,12 @@
+ #endif // defined(__arm64__)
+ }
+ 
++#if defined(RIVER)
++extern "C" int river_fastboot_reset(void);
++extern "C" int PEHaltRestartRiverFastboot(void);
++static const uint32_t kRiverFastbootDetail = 0x52464231;
++#endif
++
+ int
+ PEHaltRestartInternal(unsigned int type, uint32_t details)
+ {
+@@ -1041,6 +1047,15 @@
+ 		}
+ 
+ 		pmRootDomain->handlePlatformHaltRestart(type);
++#if defined(RIVER)
++		if (type == kPERestartCPU && details == kRiverFastbootDetail) {
++			if (timeout) {
++				thread_call_cancel_wait(shutdown_hang);
++				thread_call_free(shutdown_hang);
++			}
++			return river_fastboot_reset();
++		}
++#endif
+ 		/* This notification should have few clients who all do
+ 		 *  their work synchronously.
+ 		 *
+@@ -1092,6 +1107,11 @@
+ 	}
+ 
+ skip_to_haltRestart:
++#if defined(RIVER)
++	if (type == kPERestartCPU && details == kRiverFastbootDetail) {
++		return EBUSY;
++	}
++#endif
+ 	if (gIOPlatform) {
+ 		// note that this will not necessarily halt or restart the system...
+ 		// Implementors of this function will check the type and take action accordingly
+@@ -1100,6 +1120,14 @@
+ 		return -1;
+ 	}
+ }
++
++#if defined(RIVER)
++int
++PEHaltRestartRiverFastboot(void)
++{
++	return PEHaltRestartInternal(kPERestartCPU, kRiverFastbootDetail);
++}
++#endif
+ 
+ int
+ PEHaltRestart(unsigned int type)
+--- /dev/null
++++ b/bsd/dev/river_fastboot.h
+@@ -0,0 +1,196 @@
++/*
++ * Moto G7 River stock reset sequence, Motorola kernel 18d8f30408af1e77a1c5bb15e422c97a2b54d0c1.
++ * Included by sweet_keys.c to share its SPMI ownership and SCM transport.
++ */
++#define RIVER_FASTBOOT_PROTOCOL 1
++#define RIVER_FASTBOOT_IMEM 0x0860065c
++#define RIVER_FASTBOOT_PS_HOLD 0x004ab000
++#define RIVER_FASTBOOT_REASON 0x77665500
++#define RIVER_PON_ENABLE 0x80
++#define RIVER_PON_PS_HOLD 0x5a
++#define RIVER_PON_HARD_RESET 0x07
++#define RIVER_PON_DVDD_SPARE 0x8d
++#define RIVER_PON_SOFT_SPARE 0x8f
++
++struct river_fastboot_pon {
++ vm_offset_t observer;
++ vm_offset_t channel;
++ uint8_t enable_reg;
++ uint8_t reason_shift;
++};
++
++static struct river_fastboot_pon river_fastboot_main, river_fastboot_secondary;
++static vm_offset_t river_fastboot_imem, river_fastboot_ps_hold;
++static int river_fastboot_map_state;
++static bool river_fastboot_scm_ps_hold;
++
++int river_fastboot_prepare(void);
++int river_fastboot_reset(void);
++
++static bool
++river_fastboot_scm_has(unsigned service, unsigned command)
++{
++ uint64_t available = 0;
++ return river_scm(6, 1, 1, 0x02000000 | (service << 8) | command, 0, 0,
++     &available) == 0 && available == 1;
++}
++
++static bool
++river_fastboot_read(const struct river_fastboot_pon *pon, unsigned reg,
++    uint8_t *value, bool *timeout)
++{
++ uint32_t data;
++ if (!ri_spmi_read_locked(pon->observer, reg, 1, &data, timeout)) return false;
++ *value = data & 0xff;
++ return true;
++}
++
++static bool
++river_fastboot_identify(struct river_fastboot_pon *pon, bool primary, bool *timeout)
++{
++ uint8_t type, subtype, revision;
++ if (!river_fastboot_read(pon, 4, &type, timeout) || type != 1 ||
++     !river_fastboot_read(pon, 5, &subtype, timeout) ||
++     !river_fastboot_read(pon, 1, &revision, timeout)) return false;
++ if (primary && subtype != 1 && subtype != 4) return false;
++ if (!primary && subtype != 2 && subtype != 5) return false;
++ pon->enable_reg = subtype < 4 && revision == 0 ? RIVER_PON_PS_HOLD : RIVER_PON_PS_HOLD + 1;
++ pon->reason_shift = subtype < 4 ? 2 : 1;
++ return true;
++}
++
++int
++river_fastboot_prepare(void)
++{
++ int enabled = 0;
++ if (!PE_parse_boot_argn("rfast", &enabled, sizeof(enabled)) || enabled != 1) return ENOTSUP;
++ int state = __atomic_load_n(&river_fastboot_map_state, __ATOMIC_ACQUIRE);
++ if (state == 0) {
++  if (!__atomic_compare_exchange_n(&river_fastboot_map_state, &state, 1, false,
++      __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return EBUSY;
++  vm_offset_t core = ri_map(0x0200f000);
++  if (core && ri_rd(core, 0) >= 0x20010000 && ri_rd(core, 0) < 0x50000000) {
++   river_fastboot_main.observer = ri_spmi_obs(core, 0x008);
++   river_fastboot_main.channel = ri_spmi_chnl(core, 0x008);
++   river_fastboot_secondary.observer = ri_spmi_obs(core, 0x208);
++   river_fastboot_secondary.channel = ri_spmi_chnl(core, 0x208);
++   river_fastboot_imem = ri_map(RIVER_FASTBOOT_IMEM);
++   river_fastboot_ps_hold = ri_map(RIVER_FASTBOOT_PS_HOLD);
++   river_fastboot_scm_ps_hold = river_fastboot_scm_has(9, 2);
++  }
++  /* Require the firmware services needed to clear DLOAD and quiesce SPMI. */
++  state = river_fastboot_main.observer && river_fastboot_main.channel &&
++      river_fastboot_secondary.observer && river_fastboot_secondary.channel &&
++      river_fastboot_imem && river_fastboot_ps_hold && river_fastboot_scm_has(2, 0x10) &&
++      river_fastboot_scm_has(9, 1) ? 2 : -1;
++  __atomic_store_n(&river_fastboot_map_state, state, __ATOMIC_RELEASE);
++ }
++ if (state != 2) return state == 1 ? EBUSY : ENOTSUP;
++ if (!ri_spmi_acquire()) return EBUSY;
++ bool timeout = false;
++ bool valid = river_fastboot_identify(&river_fastboot_main, true, &timeout) &&
++     river_fastboot_identify(&river_fastboot_secondary, false, &timeout);
++ ri_spmi_release(timeout);
++ return valid ? 0 : EIO;
++}
++
++static int
++river_fastboot_status_sysctl(struct sysctl_oid *oidp, void *arg1, int arg2,
++    struct sysctl_req *req)
++{
++ (void)arg1;
++ (void)arg2;
++ if (!kauth_cred_issuser(kauth_cred_get())) return EPERM;
++ int protocol = river_fastboot_prepare() == 0 ? RIVER_FASTBOOT_PROTOCOL : 0;
++ return sysctl_handle_int(oidp, &protocol, 0, req);
++}
++SYSCTL_PROC(_debug, OID_AUTO, river_fastboot_protocol, CTLTYPE_INT | CTLFLAG_RD | CTLFLAG_LOCKED,
++    NULL, 0, river_fastboot_status_sysctl, "I", "River fastboot reboot protocol when ready");
++
++struct river_fastboot_change {
++ const struct river_fastboot_pon *pon;
++ uint8_t reg;
++ uint8_t previous;
++};
++
++static bool
++river_fastboot_write(const struct river_fastboot_pon *pon, unsigned reg,
++    uint8_t value, bool *timeout)
++{
++ uint8_t readback;
++ return ri_spmi_write_locked(pon->channel, reg, value, timeout) &&
++     river_fastboot_read(pon, reg, &readback, timeout) && readback == value;
++}
++
++static bool
++river_fastboot_change(struct river_fastboot_change *changes, unsigned *count,
++    const struct river_fastboot_pon *pon, uint8_t reg, uint8_t mask,
++    uint8_t value, bool *timeout)
++{
++ uint8_t previous;
++ if (!river_fastboot_read(pon, reg, &previous, timeout)) return false;
++ value = (previous & ~mask) | (value & mask);
++ if (previous == value) return true;
++ changes[(*count)++] = (struct river_fastboot_change){pon, reg, previous};
++ return river_fastboot_write(pon, reg, value, timeout);
++}
++
++/* Called once, after ordinary BSD and IOKit shutdown, with the SPMI bus idle. */
++int
++river_fastboot_reset(void)
++{
++ if (__atomic_load_n(&river_fastboot_map_state, __ATOMIC_ACQUIRE) != 2 ||
++     !ri_spmi_acquire()) return EBUSY;
++
++ bool timeout = false, restored = true;
++ unsigned count = 0;
++ struct river_fastboot_change changes[6];
++ const struct river_fastboot_pon *main = &river_fastboot_main;
++ const struct river_fastboot_pon *secondary = &river_fastboot_secondary;
++ uint32_t imem_before = ri_rd(river_fastboot_imem, 0);
++ bool imem_changed = false;
++ uint8_t shift = main->reason_shift;
++
++ if (river_scm_atomic(2, 0x10, 2, 0, 0) != 0 ||
++     !river_fastboot_change(changes, &count, main, RIVER_PON_SOFT_SPARE,
++         (uint8_t)(0xff << shift), 2 << shift, &timeout) ||
++     !river_fastboot_change(changes, &count, main, RIVER_PON_DVDD_SPARE, 4, 4, &timeout) ||
++     !river_fastboot_change(changes, &count, main, main->enable_reg,
++         RIVER_PON_ENABLE, 0, &timeout)) goto failed;
++ delay(500); /* PM8953 requires ten sleep-clock cycles with tolerance. */
++ if (!river_fastboot_change(changes, &count, main, RIVER_PON_PS_HOLD, 0x0f,
++         RIVER_PON_HARD_RESET, &timeout) ||
++     !river_fastboot_change(changes, &count, main, main->enable_reg,
++         RIVER_PON_ENABLE, RIVER_PON_ENABLE, &timeout) ||
++     !river_fastboot_change(changes, &count, secondary, secondary->enable_reg,
++         RIVER_PON_ENABLE, 0, &timeout)) goto failed;
++ /* River's PMI632 DTS explicitly disables its PS_HOLD hard-reset reaction. */
++ imem_changed = true;
++ ri_wr(river_fastboot_imem, 0, RIVER_FASTBOOT_REASON);
++ if (ri_rd(river_fastboot_imem, 0) != RIVER_FASTBOOT_REASON ||
++     river_scm_atomic(2, 9, 2, 1, 0) != 0 ||
++     river_scm_atomic(9, 1, 1, 0, 0) != 0) goto failed;
++
++ /* After quiescing SPMI no further PMIC transfer is safe. */
++ if (river_fastboot_scm_ps_hold) (void)river_scm_atomic(9, 2, 1, 0, 0);
++ ri_wr(river_fastboot_ps_hold, 0, 0);
++ delay(100000);
++ ri_wr(river_fastboot_imem, 0, imem_before);
++ ri_spmi_release(true);
++ printf("RIVER FASTBOOT: PS_HOLD returned after quiescing SPMI; physical recovery required\n");
++ return EIO;
++
++failed:
++ if (imem_changed) ri_wr(river_fastboot_imem, 0, imem_before);
++ while (count > 0 && !timeout) {
++  const struct river_fastboot_change *change = &changes[--count];
++  if (!river_fastboot_write(change->pon, change->reg, change->previous, &timeout)) {
++   restored = false;
++  }
++  if (change->reg == change->pon->enable_reg) delay(500);
++ }
++ ri_spmi_release(timeout);
++ printf("RIVER FASTBOOT: reset withheld; PMIC rollback %s\n",
++     restored && !timeout ? "verified" : "incomplete");
++ return EIO;
++}
