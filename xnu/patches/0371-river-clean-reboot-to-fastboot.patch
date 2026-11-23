@@ -18,18 +18,24 @@ Subject: [PATCH] river: add opt-in synced bootloader reboot
 -    uint64_t a2, uint64_t *r1)
 -{
 - uint64_t call = 0x42000000ULL | ((svc & 0xff) << 8) | (cmd & 0xff);
-+river_scm_call(uint64_t call, unsigned limit, uint64_t arginfo, uint64_t a0,
+- uint64_t quirk_x6 = 0;
+- for (unsigned retry = 0; retry < 1024; retry++) {
++river_scm_call(uint64_t function, unsigned limit, uint64_t arginfo, uint64_t a0,
 +    uint64_t a1, uint64_t a2, uint64_t *r1)
 +{
-  uint64_t quirk_x6 = 0;
-- for (unsigned retry = 0; retry < 1024; retry++) {
++ uint64_t call = function, quirk_x6 = 0;
 + for (unsigned retry = 0; retry < limit; retry++) {
    register uint64_t x0 __asm__("x0") = call;
    register uint64_t x1 __asm__("x1") = arginfo;
    register uint64_t x2 __asm__("x2") = a0;
-@@ -478,6 +478,21 @@
+@@ -476,8 +476,25 @@
+   call = 1;
+  }
   if (r1) *r1 = 0;
-  printf("RIVER SCM: interrupted call %#x/%#x exceeded retry limit\n", svc, cmd);
+- printf("RIVER SCM: interrupted call %#x/%#x exceeded retry limit\n", svc, cmd);
++ if (!(function & 0x80000000ULL)) {
++  printf("RIVER SCM: interrupted call %#llx exceeded retry limit\n", function);
++ }
   return -1;
 +}
 +
@@ -49,7 +55,7 @@ Subject: [PATCH] river: add opt-in synced bootloader reboot
  }
  
  /* Read-only first gate for River's distinct WCNSS/Pronto WLAN subsystem.
-@@ -3411,17 +3426,27 @@
+@@ -3411,17 +3428,27 @@
   * SPMI observer channel of the RTC_RW peripheral (PPID 0x060). Boot-arg
   * riverrtcoff=N adds N seconds (the RTC may count from another epoch). */
  static bool
@@ -83,7 +89,7 @@ Subject: [PATCH] river: add opt-in synced bootloader reboot
  }
  
  bool river_rtc_utc(clock_sec_t *out);
-@@ -4044,21 +4069,32 @@
+@@ -4044,21 +4071,32 @@
   return 0; /* Never write an unrelated APID when lookup fails. */
  }
  static bool
