@@ -11620,3 +11620,32 @@ on primary rank/default NWI/resolver service lifetime, not WPA retries.
 Private evidence work/wifi-checkmark/*-checkmark.txt and capture-manifest.json;
 raw network addresses/logs outside Git. Preserve this useful live0320 state
 until next audio image is concrete and user ready; no spontaneous reboot.
+
+## River reboot-to-fastboot, offline 2026-11-23
+
+The River-only 0371 patch starts from the exact original video 0370 kernel
+source. The development command is `/usr/local/bin/river-reboot-fastboot`.
+Use `--status` for the root-only readiness and boot identity probe and
+`--reboot-to-bootloader` for the single action. The temporary image must
+explicitly opt in with `rfast=1`. Match the SHA-256 and running kernel UUID
+against the candidate manifest, and bind the action to the selected boot
+session UUID. See the local milestone `outputs/river-fastboot/contract.md`.
+
+XNU retains its existing root, MACF and shutdown checks. The private flag
+requires normal BSD process shutdown, unmount and buffer cleaning followed by
+IOKit restart notifications. The fixed River backend then clears the secure
+download mode, verifies the PMIC and IMEM writes, quiesces the SPMI arbiter
+and drops PS_HOLD. On an error before SPMI quiescence it stops the reset
+and attempts bounded restoration. A post-shutdown error can leave the handset
+without SSH and may need physical recovery. Host mocks exercise normal,
+unavailable, busy, readback failure and PMIC timeout paths. Live boot,
+PS_HOLD behavior and USB fastboot enumeration remain unverified.
+
+Native source `1fab6d70fd0ce43a4d9f92c2a341c727ddb2bf64` built successfully.
+The 33,103,872-byte temporary image has SHA-256
+`3eba57b5cf4774d62da1de5d18de4c22d8208fae0a2b11ec3919570e00b03012`.
+The candidate UUID is `437CA56C-CBBE-365F-BE82-7AFD75465AC2`. Offline payload
+comparison verified original 0370's shim, firmware and existing RiverFiles.
+The candidate adds the signed helper and `rfast=1`, bringing the command line
+to 607 bytes. Image and identity manifest are in the milestone's
+`outputs/river-fastboot` directory. The handset was not accessed.
