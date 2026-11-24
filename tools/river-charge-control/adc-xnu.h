@@ -229,8 +229,8 @@ ri_pack_adc_route(struct ri_pack_adc *adc)
 static bool
 ri_pack_adc_opted_in(void)
 {
-    SecureDTEntry root;
-    void *property;
+    DTEntry root;
+    const void *property;
     unsigned size;
     return SecureDTLookupEntry(NULL, "/", &root) == kSuccess &&
         SecureDTGetProperty(root, "river-battery-profile", &property, &size) == kSuccess &&
