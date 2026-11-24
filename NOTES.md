@@ -5,6 +5,17 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Venus hardware decode intake progressed offline (2026-11-24 Eastern)
+
+Added tools/river-venus-intake pure HFI3xx ring bounds planner and metadata-only
+ELF32 MDT/split verifier.401036 ring cases pass ASan/UBSan against exact extracted
+stock vidc_3x queue routines;619 synthetic loader-contract cases pass. No firmware
+signature/PAS result, hardware decode, Safari behavior or new device observation
+is established. No native build, archive download or device action occurred.
+Signed River firmware intake and reserved-memory/power/IRQ/IOMMU ownership remain
+required before any main-coordinated PAS9 test slot. See the component README;
+charging/device reservation stays entirely with the main chat.
+
 ## Offline NV12 source handoff and runner-v2 qualified (2026-11-22 Eastern)
 
 Closed-session physical video and exact0370 restoration remain preserved. New
