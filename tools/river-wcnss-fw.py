@@ -23,7 +23,11 @@ def main():
     parser.add_argument('--stage', type=Path, metavar='PRIVATE_DIR')
     parser.add_argument('--compare', type=Path, metavar='BOOT_MANIFEST',
                         help='Compare metadata, relocated image and NV hashes without writing firmware')
+    parser.add_argument('--controller-only', action='store_true',
+                        help='Compare only controller code and metadata without vendor NV')
     args = parser.parse_args()
+    if args.controller_only and (not args.compare or args.stage):
+        parser.error('--controller-only requires --compare and cannot stage firmware')
     root = args.firmware
     mdt = (root / 'wcnss.mdt').read_bytes()
     if len(mdt) < 52 or mdt[:4] != b'\x7fELF' or mdt[4] != 1 or mdt[5] != 1:
@@ -73,12 +77,12 @@ def main():
     if hi + slide > CARVEOUT + CARVEOUT_SIZE:
         raise ValueError('relocated firmware exceeds reserved WCNSS carveout')
     nv = root / 'WCNSS_qcom_wlan_nv.bin'
-    if not nv.is_file() or nv.stat().st_size == 0:
+    if not args.controller_only and (not nv.is_file() or nv.stat().st_size == 0):
         raise ValueError('missing River WLAN NV file')
     print(f'WCNSS: {len(segments)} loadable segments, hash index {hashes[0]}; file digests match')
     print(f'firmware address {lo:#x}..{hi:#x}; relocate by {slide:#x}')
     print(f'relocated address {lo+slide:#x}..{hi+slide:#x} within {CARVEOUT:#x}+{CARVEOUT_SIZE:#x}')
-    print(f'WLAN NV: {nv.stat().st_size} bytes')
+    print('WLAN NV: excluded from comparison' if args.controller_only else f'WLAN NV: {nv.stat().st_size} bytes')
 
     if args.stage or args.compare:
         occupied = []
@@ -99,8 +103,10 @@ def main():
         metadata = mdt[:header_size] + hash_data
         if args.compare:
             reference = json.loads(args.compare.read_text())['stock_wcnss_sha256']
-            for name, data in (('RiverWCNSSMeta', metadata), ('RiverWCNSSImage', image),
-                               ('RiverWCNSSNV', nv.read_bytes())):
+            inputs = [('RiverWCNSSMeta', metadata), ('RiverWCNSSImage', image)]
+            if not args.controller_only:
+                inputs.append(('RiverWCNSSNV', nv.read_bytes()))
+            for name, data in inputs:
                 observed = hashlib.sha256(data).hexdigest()
                 expected = reference[name]
                 if len(expected) != 64 or any(c not in '0123456789abcdef' for c in expected):
