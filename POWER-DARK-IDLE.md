@@ -162,3 +162,14 @@ host-tested from the exact0372 source; it is not inferred from a shell parser.
 Rollback is the unchanged original0372 image/hash and does not depend on rebuilding
 or removing the opt-in from a generated image. Temporary boot only; no deployment
 authorization or River access is implied by this package.
+
+
+0377 native packaging completed offline: imageSHA256
+7d1d76f1abc47a8e2cdab7aafaa956a84a44fc7f3b4cbf7c751211af4a31da65,
+33122304bytes/607args; kernel2a4c29da90a280513c29e79ed19d8ec8a5cc18f29eaceff6b3c404f0941a019f,
+UUID F297B3D3-620F-3681-8E5F-29A5F5A1BAA7. Native reset source matches0372;
+actual reset-header fault model passed ASan/UBSan. Symbols and native framebuffer
+disassembly contain dark scheduler/wake code; packed kernel segments independently
+match. Firmware/RiverFiles/shim/ADT configuration are exact0372. The exact boot
+parser numeric equivalence passed ASan/UBSan. Live validation remains pending.
+The one cloned incremental job reused existing ccache; remaining disk8.7GiB.
