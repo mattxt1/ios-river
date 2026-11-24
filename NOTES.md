@@ -5,6 +5,19 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## 0377 live result relayed; read-only wake readiness prepared (2026-11-23)
+
+Coordinator reports55 dark callbacks/55.33811s,1wake rearm, physicalPower/readable
+LockScreen/sameboot/firstpostwakeUSBpass; noDarwin-accountedsleep within−156..417ns.
+This is screen-off work reduction, not proven hardware residency/suspend.
+
+New separatepatch0374 adds fixed4-read mappedGPIO65/IRQconfig+existingPONcounter
+snapshot, rootonly/read-only, noSPMIcommand/map/write/ack/routing/suspend. Signed
+3sone-shothelper pairs with clocks/CPU scheduler ticks.261actualhandlerASan/UBSan
+cases and7endpointcases pass; nativehelperbuild/signing passes. No newkernelbuild,
+image, River/OBSaccess. See[diagnostic](POWER-WAKE-READINESS.md); coordinator owns
+all deviceinteraction. Enabledbit alone is not GICdelivery/wake proof.
+
 ## 0370 display-alignment contract fix ready for native build (2026-11-21)
 
 Coordinator assigned0370. River now publishes DisplayPipePlaneBaseAlignment as
