@@ -92,3 +92,42 @@ boot mismatch, reversed intervals, invalid timebase/GPIO and extra output. The
 native iOS helper compiled warnings-as-errors and passed strict signing. No full
 new kernel compile/link or live diagnostic was performed. Source/header identity,
 helper hash and tests are pinned in the local diagnostic manifest.
+
+## Native diagnostic artifact completed
+
+The exact523c0d1 source compiled/linked successfully from oneAPFSclone of verified
+0377, with sharedcache. Temporary descriptive test image (no newly reserved image
+number) SHA256d93496d81bdff9148cdc3ae1177fc5557203a049df35a6e79ea6288522bce937,
+33122304bytes/607args, kernelUUID741EA8A5-D8E3-3C7B-ACBF-625885E3736D,
+kernelSHA6094ee77e0e0a50970d342060d79a7f5c51d4329514ddae9f38d2ac76ae2b664.
+Packedkernelsegments independently match; original0377 bootargs/firmware/RiverFiles/
+shim/ADTconfiguration remain exact. Dark-idle/reset sources remain exact0377;
+linked diagnostic/reset/wake symbols and inputobject disassembly were verified.
+The signedhelper is bundled alongside PAIRING.md and analyze.py in local outputs/
+river-wake-readiness-test. No live diagnostic, River or OBS action occurred.
+
+## Separate Mac-driven wake investigation
+
+Existing phone-tools/wake_display.c calls framebuffer selector12 with value1.
+That is idempotent at the framebuffer state level, but it bypasses system power/
+LockScreen policy and alone cannot prove a proper UI wake. It is not selected as
+the coordinator command. Raw touch replay guards against locked targets and is
+also not selected: replay would be downstream of the physical touch-to-wake hook.
+
+The installed SDK's local IOPMLib.h documents IOPMAssertionDeclareUserActivity as
+a display-power-on activity declaration; the installed iPhoneOS IOKit.tbd exports
+that symbol and IOPMAssertionRelease. This is a concrete existing API lead, not
+proof of its behavior or policy on River's iOS userland. Its header documentation
+is macOS-facing. No new kernel hook is justified before testing that existing
+power-manager path in isolation. Caller location (local versus remote), assertion
+lifetime/release, iOS error behavior and whether it notifies the native Lock Screen
+need qualification. A display-on request must not be treated as authentication.
+
+The next command prototype should make one bounded activity declaration, accept
+only known return codes, never fall back to Power-toggle/rawHID/framebuffer-only
+writes, preserve the lock state, and avoid repeated assertions or an indefinite
+prevent-sleep hold. Host mocks should prove one call/no retry/timeout cleanup and
+already-awake non-toggle behavior at the command boundary. A separately authorized
+live one-shot test must compare locked/awake state and visible LockScreen before
+claiming support; static export/header evidence cannot prove those UI semantics.
+This investigation made no live call or new kernel wake hook.

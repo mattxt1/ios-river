@@ -5,6 +5,17 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Wake diagnostic native image packaged offline (2026-11-23)
+
+Native523c0d1 build passed; descriptive river-wake-readiness-test image SHA
+ d93496d81bdff9148cdc3ae1177fc5557203a049df35a6e79ea6288522bce937,
+UUID741EA8A5-D8E3-3C7B-ACBF-625885E3736D. Exact0377dark/reset sources/args/
+payload preserved, independentlycheckedkernelsegments andcompiledsymbols. Signed
+helper+PAIRING/analyzer bundled; oneawake+onepostwake endpoint plan. NoRiver/OBS
+access; coordinator owns all user/device interaction. Rollback unchangedverified
+0377, ultimate0372retained. SeePOWER-WAKE-READINESS.md for exactlimits and separate
+Macwake investigation: exporteduseractivity APIlead, no proveniOSwake command yet.
+
 ## 0377 live result relayed; read-only wake readiness prepared (2026-11-23)
 
 Coordinator reports55 dark callbacks/55.33811s,1wake rearm, physicalPower/readable
