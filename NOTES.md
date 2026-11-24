@@ -5,6 +5,19 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Venus ABL qualification source ready; reservation remains inactive (2026-11-24 Eastern)
+
+Prepared separate read-only ABL FDT shim and zero64-byte chosen ADT result slot,
+with unchanged-kernel scope and one-property readback helper source.326809 host
+FDT/ADT cases pass ASan/UBSan; no proposed-RAM/PAS/IRQ/IOMMU operation occurs.
+Paired inactive XNU/shim exclusion proposes0x80000000..0x80800000;408 FDT/source
+and639 actual-shim-preflight/header cases pass, including unchanged0377 payload.
+Base FDT memory is0/0 and dynamic Venus is unassigned: final ABL qualification
+is required. Source/hash manifests are in outputs; no target build or device
+action by worker. Main owns any packaging/slot/return. Retail embedded segment
+hashes now match at40+32*i;627 synthetic metadata checks pass, PAS still untested.
+See tools/river-venus-intake/ABL-QUALIFICATION.md and RESERVATION.md.
+
 ## Real retail Venus set structurally verified; PAS9 lifecycle prepared offline (2026-11-24 Eastern)
 
 Coordinator's bounded RETUS QPUS30.52-23-13-4 intake passes independent per-file

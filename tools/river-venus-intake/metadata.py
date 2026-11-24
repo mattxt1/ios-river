@@ -105,6 +105,19 @@ def check_stock_bundle(mdt, blobs):
         raise ValueError('metadata container header sizes/roles disagree')
     required={name:data for name,data in blobs.items() if name not in {'venus.b00','venus.b01'}}
     result=check_bundle(mdt,required)
+    # Exact observed SHA256 table convention also used by river-wcnss-fw.py.
+    # This proves internal integrity only; an attacker can rewrite an unsigned
+    # table, so PAS/trust-root verification remains mandatory.
+    if len(tail)<40+32*count:raise ValueError('truncated embedded digest table')
+    digests={}
+    for name,data in blobs.items():
+        if name=='venus.b01':continue
+        index=int(name.removeprefix('venus.b'))
+        expected=tail[40+32*index:40+32*(index+1)]
+        if hashlib.sha256(data).digest()!=expected:raise ValueError('embedded segment digest mismatch')
+        digests[name]={'program_index':index,'digest_offset':40+32*index,'matches':True}
+    result['embedded_segment_hashes_verified']=digests
+    result['internal_integrity_verified']=True
     result['container_duplicates_proven']=True
     result['container_files']={name:{'bytes':len(blobs[name]),'sha256':hashlib.sha256(blobs[name]).hexdigest()}
                                for name in ['venus.b00','venus.b01']}

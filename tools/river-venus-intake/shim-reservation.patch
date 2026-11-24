@@ -1,0 +1,72 @@
+diff --git a/shim-river/loader.c b/shim-river/loader.c
+--- a/shim-river/loader.c
++++ b/shim-river/loader.c
+@@ -14,6 +14,7 @@
+ #include "console.h"
+ #include "../shim/fdt.h"
+ #include "loader.h"
++#include "venus_reservation.h"
+ 
+ #define BOOT_LINE_LENGTH	608
+ #define PAGE_16K		0x4000UL
+@@ -116,6 +117,7 @@
+ 
+ const char *loader_boot(uintptr_t rd_start, uintptr_t rd_end)
+ {
++	if (rd_end<=rd_start || rd_end-rd_start<sizeof(struct payload)) return "short payload";
+ 	const struct payload *p = (const struct payload *)rd_start;
+ 	if (p->version != 1 || (p->adt_off & 7) || p->nsegs == 0 || p->nsegs > 64)
+ 		return "bad payload header";
+@@ -129,6 +131,17 @@
+ 
+ 	/* Validate everything before the first write. */
+ 	uint64_t len = rd_end - rd_start;
++	if (p->nsegs>(len-sizeof(struct payload))/sizeof(struct payload_seg)) return "short segment table";
++	if (p->adt_off>len || p->adt_size>UINT64_MAX-7 || ((p->adt_size+7)&~UINT64_C(7))>len-p->adt_off) return "short ADT copy";
++	for (uint32_t i=0;i<p->nsegs;i++) {
++		const struct payload_seg *s=&p->segs[i];
++		if (s->vmaddr<p->virt_base || s->vmaddr-p->virt_base>RIVER_RAM_HI-p->phys_base ||
++		    (s->vmaddr&7) || (s->vmsize&7) || (s->file_off&7) || s->file_size>UINT64_MAX-7 ||
++		    s->file_off>len || ((s->file_size+7)&~UINT64_C(7))>len-s->file_off ||
++		    !rv_payload_range(p->phys_base+(s->vmaddr-p->virt_base),s->vmsize)) return "reserved payload destination";
++	}
++	if (p->kernel_end<p->virt_base || p->kernel_end-p->virt_base>RIVER_RAM_HI-p->phys_base ||
++	    p->entry_va<p->virt_base || p->entry_va-p->virt_base>RIVER_RAM_HI-p->phys_base) return "bad reserved address";
+ 	if (p->adt_off + p->adt_size > len)
+ 		return "ADT outside payload";
+ 	for (uint32_t i = 0; i < p->nsegs; i++) {
+@@ -141,7 +154,8 @@
+ 	uintptr_t ba_pa = (adt_pa + p->adt_size + PAGE_16K - 1) & ~(PAGE_16K - 1);
+ 	uintptr_t top = ba_pa + PAGE_16K;
+ 	uintptr_t entry_pa = p->entry_va + pa_of_va_base;
+-	if (!in_window(adt_pa, top - adt_pa) || !in_window(entry_pa, 4))
++	if (!in_window(adt_pa, top - adt_pa) || !in_window(entry_pa, 4) ||
++	    top<adt_pa || !rv_payload_range(adt_pa,top-adt_pa) || !rv_payload_range(entry_pa,4))
+ 		return "ADT/boot_args outside window";
+ 
+ 	for (uint32_t i = 0; i < p->nsegs; i++) {
+diff --git a/shim-river/venus_reservation.h b/shim-river/venus_reservation.h
+--- /dev/null
++++ b/shim-river/venus_reservation.h
+@@ -0,0 +1,21 @@
++/* Proposed boot-lifetime exclusion; not authority to map/write this RAM. */
++#ifndef RIVER_VENUS_RESERVATION_H
++#define RIVER_VENUS_RESERVATION_H
++#include <stdint.h>
++#include <stdbool.h>
++#define RV_VENUS_BASE UINT64_C(0x80000000)
++#define RV_VENUS_SIZE UINT64_C(0x00800000)
++#define RV_VENUS_END (RV_VENUS_BASE+RV_VENUS_SIZE)
++static inline bool rv_overlap(uint64_t a,uint64_t bytes,uint64_t lo,uint64_t hi)
++{ return bytes && a<hi && (a>=lo || bytes>lo-a); }
++/* No overflow, known firmware hole or new Venus exclusion may be a payload
++ * destination. Memory descriptors still describe the full XNU RAM window. */
++static inline bool rv_payload_range(uint64_t start,uint64_t bytes)
++{
++ if (!bytes || start<UINT64_C(0x18000000) || start>=UINT64_C(0x100000000) ||
++     bytes>UINT64_C(0x100000000)-start) return false;
++ return !rv_overlap(start,bytes,RV_VENUS_BASE,RV_VENUS_END) &&
++        !rv_overlap(start,bytes,UINT64_C(0x81800000),UINT64_C(0x91400000)) &&
++        !rv_overlap(start,bytes,UINT64_C(0xeefa0000),UINT64_C(0xef0c0000));
++}
++#endif

@@ -40,3 +40,9 @@ No device test slot is ready yet. The first useful future slot is an independent
 ## Explicit stock container mode and lifecycle component
 
 `check_stock_bundle` accepts b00/b01 only when their concatenation exactly equals the MDT, b00 is precisely the full header/program table, and their sizes/roles agree with phdr0/phdr1. They are metadata duplicates, not loaded splits. All originals are retained. CLI `--stock-container` requires `--split-directory` and validates both. `staging_plan` adds a source-ordered relative plan with no physical base or execution permission. The metadata suite now has625 synthetic cases. `pas9_policy.h` and `test_pas9.py` add556 host-only lifecycle cases; see PAS9-DIAGNOSTIC.md for quarantine and resource/memory limits.
+
+## Live ABL qualification and explicit exclusion candidates
+
+See `ABL-QUALIFICATION.md` for the independently useful read-only qualification shim, added zero ADT slot, one-property readback source, and unchanged-kernel slot request.326809 actual/synthetic/truncated FDT/ADT cases pass ASan/UBSan. The helper has host syntax qualification only; main must target-build/sign it and the tiny shim. This candidate accesses no proposed RAM and performs no PAS/IRQ/IOMMU work.
+
+See `RESERVATION.md` for the separate inactive paired kernel/boot-chain8MiB exclusion, deterministic source/FDT/payload comparator,408 FDT/source checks and639 C preflight/header cases. Base FDT is not final ABL evidence; native and device reservation remain unverified. Firmware stock-container mode now also checks SHA256 table entries at `40+32*program_index`, matching the four real nonhash files.627 synthetic metadata cases pass; internal integrity and signature/PAS authentication remain separate.
