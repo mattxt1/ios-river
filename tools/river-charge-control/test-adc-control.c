@@ -1,4 +1,5 @@
 #include "adc-control.h"
+#include "adc-spmi-v2.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -25,8 +26,8 @@ struct adc_fixture {
     bool configuration_changed;
 };
 
-static const uint8_t idle_configuration[6] = {0xf7, 0xff, 6, 0xff, 0x01, 0x02};
-static const uint8_t pack_configuration[6] = {0x9b, 0xf8, 0x4a, 0xf0, 0x81, 0x82};
+static const uint8_t idle_configuration[6] = {0xf7, 0xff, 6, 0xff, 0, 0x02};
+static const uint8_t pack_configuration[6] = {0x9b, 0xf8, 0x4a, 0xf0, 0x80, 0x82};
 
 static struct adc_fixture make_fixture(void)
 {
@@ -133,8 +134,25 @@ static void expect(struct adc_fixture *fixture, uint64_t deadline, enum river_ad
     }
 }
 
+static void check_spmi_frames(void)
+{
+    struct river_adc_spmi_frame frame;
+    assert(river_adc_spmi_frame(RIVER_ADC_START, pack_configuration, &frame));
+    assert(frame.command == 0x425 && frame.data0 == 0xf04af89b &&
+        frame.data1 == 0x8280 && frame.uses_data1);
+    assert(river_adc_spmi_frame(RIVER_ADC_RESTORE, idle_configuration, &frame));
+    assert(frame.command == 0x423 && frame.data0 == 0xff06fff7 && !frame.uses_data1);
+    assert(river_adc_spmi_frame(RIVER_ADC_DISABLE, NULL, &frame));
+    assert(frame.command == 0x460 && frame.data0 == 0 && !frame.uses_data1);
+    assert(!river_adc_spmi_frame(RIVER_ADC_START, idle_configuration, &frame));
+    assert(!river_adc_spmi_frame(RIVER_ADC_RESTORE, pack_configuration, &frame));
+    assert(!river_adc_spmi_frame(RIVER_ADC_DISABLE, NULL, NULL));
+    assert(!river_adc_spmi_frame(3, NULL, &frame) && frame.command == 0x460);
+}
+
 int main(void)
 {
+    check_spmi_frames();
     struct adc_fixture fixture = make_fixture();
     expect(&fixture, 500000, RIVER_ADC_COMPLETE, 1);
     unsigned full_reads = fixture.reads;

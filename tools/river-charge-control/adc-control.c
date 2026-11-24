@@ -84,7 +84,7 @@ river_adc_read_pack(const struct river_adc_io *io, void *context, uint64_t deadl
     }
     if (!io->read(context, RIVER_HC_CONFIG, previous, 6, deadline_us) ||
         !io->read(context, RIVER_HC_STATUS, &status, 1, deadline_us) ||
-        (status & HC_REQUEST_PENDING) || (previous[4] & HC_ENABLE) || (previous[5] & HC_REQUEST) ||
+        (status & HC_REQUEST_PENDING) || previous[4] != 0 || (previous[5] & HC_REQUEST) ||
         io->now_us(context) >= deadline_us) {
         io->release(context, false);
         return RIVER_ADC_UNAVAILABLE;

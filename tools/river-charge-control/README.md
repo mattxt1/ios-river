@@ -32,7 +32,7 @@ the portable controller. It preserves the stock configuration masks, rejects
 a busy or already enabled bank, and requires a pending-to-EOC transition
 after its own request. It publishes the result only after verifying channel
 and status and completing the backend's cleanup. The backend must verify
-USR ownership, prove coexistence with PPC and thermal requesters, and provide
+USR ownership, prove coexistence with firmware and thermal requesters, and provide
 bounded cancellation and restoration. An unconfirmed finish makes that
 ADC ownership session unusable. The portable code does not map or write
 device registers.
@@ -44,6 +44,6 @@ clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
     charge-control.c thermistor.c test.c -o /absolute/local/workspace/river-charge-control-test
 /absolute/local/workspace/river-charge-control-test
 clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
-    adc-control.c test-adc-control.c -o /absolute/local/workspace/river-adc-control-test
+    adc-control.c adc-spmi-v2.c test-adc-control.c -o /absolute/local/workspace/river-adc-control-test
 /absolute/local/workspace/river-adc-control-test
 ```
