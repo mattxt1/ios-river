@@ -86,13 +86,66 @@ def check_bundle(mdt, blobs):
     return result
 
 
+def check_stock_bundle(mdt, blobs):
+    """Accept the observed stock b00/b01 duplicates only after exact proof.
+
+    Keep all source files. These duplicates are metadata containers, never load
+    splits or an independent signature/authentication result.
+    """
+    result=layout(mdt)
+    if type(blobs) is not dict or not {'venus.b00','venus.b01'} <= set(blobs):
+        raise ValueError('both explicit metadata container duplicates required')
+    prefix,tail=blobs['venus.b00'],blobs['venus.b01']
+    count=E.unpack_from(mdt)[10];table_end=E.size+count*P.size
+    if (type(prefix) is not bytes or type(tail) is not bytes
+            or len(prefix)!=table_end or prefix+tail!=mdt):
+        raise ValueError('MDT must equal exact contiguous b00+b01')
+    p0=P.unpack_from(mdt,E.size);p1=P.unpack_from(mdt,E.size+P.size)
+    if p0[0]==1 or p0[4]!=len(prefix) or 1 not in result['hash_program_indices'] or p1[4]!=len(tail):
+        raise ValueError('metadata container header sizes/roles disagree')
+    required={name:data for name,data in blobs.items() if name not in {'venus.b00','venus.b01'}}
+    result=check_bundle(mdt,required)
+    result['container_duplicates_proven']=True
+    result['container_files']={name:{'bytes':len(blobs[name]),'sha256':hashlib.sha256(blobs[name]).hexdigest()}
+                               for name in ['venus.b00','venus.b01']}
+    return result
+
+
+def staging_plan(mdt, blobs):
+    """Source-ordered relative plan only; no physical address/reservation claim."""
+    result=check_stock_bundle(mdt,blobs)
+    base=result['logical_base']
+    copies=[]
+    for segment in result['segments']:
+        offset=segment['paddr']-base
+        if segment['filesz']:
+            copies.append({'kind':'split_copy','file':segment['file'],'offset':offset,
+                           'bytes':segment['filesz']})
+        if segment['zero_fill_bytes']:
+            copies.append({'kind':'zero_fill','offset':offset+segment['filesz'],
+                           'bytes':segment['zero_fill_bytes']})
+    result['relative_staging_plan']={
+        'reservation_bytes_required':MAX_SPAN,'reservation_alignment_required':4*1024*1024,
+        'physical_base':None,'reservation_verified':False,
+        'metadata_copy_before_init':{'file':'venus.mdt','offset':0,'bytes':len(mdt)},
+        'PAS_id':9,'PAS_mem_setup_extent':result['page_rounded_span'],
+        'after_mem_setup':copies,'entry_offset':result['entry_raw']-base,
+        'order':['reserve_and_acquire','stage_full_MDT','trusted_init_image',
+                 'trusted_mem_setup','map_stage_splits_and_zero_fill','cache_visibility',
+                 'trusted_auth_reset','trusted_shutdown','confirm_memory_access',
+                 'clear_owned_staging','release_owned_resources_keep_RAM_reservation'],
+        'execution_enabled':False}
+    return result
+
+
 if __name__=='__main__':
     import argparse,json
     from pathlib import Path
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('mdt',type=Path);p.add_argument('--split-directory',type=Path);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('mdt',type=Path);p.add_argument('--split-directory',type=Path);p.add_argument('--stock-container',action='store_true');a=p.parse_args()
     if a.mdt.is_symlink():raise ValueError('symlink MDT refused')
     with a.mdt.open('rb') as stream:mdt=stream.read(MAX_MDT+1)
     result=layout(mdt)
+    if a.stock_container and not a.split_directory:raise ValueError('stock containers need split-directory')
     if a.split_directory:
         blobs={}
         for segment in result['segments']:
@@ -101,5 +154,10 @@ if __name__=='__main__':
             path=a.split_directory/name
             if path.is_symlink():raise ValueError('symlink split refused')
             with path.open('rb') as stream:blobs[name]=stream.read(segment['filesz']+1)
-        result=check_bundle(mdt,blobs)
+        if a.stock_container:
+            for name in ['venus.b00','venus.b01']:
+                path=a.split_directory/name
+                if path.is_symlink():raise ValueError('symlink metadata container refused')
+                with path.open('rb') as stream:blobs[name]=stream.read(MAX_MDT+1)
+        result=check_stock_bundle(mdt,blobs) if a.stock_container else check_bundle(mdt,blobs)
     print(json.dumps(result,indent=2))

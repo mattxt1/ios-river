@@ -5,6 +5,19 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Real retail Venus set structurally verified; PAS9 lifecycle prepared offline (2026-11-24 Eastern)
+
+Coordinator's bounded RETUS QPUS30.52-23-13-4 intake passes independent per-file
+hash/length checks and exact MDT=b00+b01 proof. b02–04 describe a5MiB relocatable
+image with4,099,312bytes b03 zero-fill. Stock8MiB/4MiB-aligned reservation still
+needs explicit boot-chain exclusion; existing firmware holes are not free RAM.
+Added relative staging plan and unwired portable PAS9 one-attempt lifecycle policy
+with556 ASan/UBSan cases; metadata625 synthetic cases plus actual file intake pass.
+Unknown secure completion/failed shutdown quarantines, never retries or frees.
+No PAS call/native build/device action or hardware-decode claim. No live slot ready
+until reservation, resource/cache/IOMMU/IRQ and SCM recovery adapters are reviewed.
+See tools/river-venus-intake/PAS9-DIAGNOSTIC.md. Main owns current Bluetooth/charging.
+
 ## Venus hardware decode intake progressed offline (2026-11-24 Eastern)
 
 Added tools/river-venus-intake pure HFI3xx ring bounds planner and metadata-only

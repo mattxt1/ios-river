@@ -68,6 +68,14 @@ for line in oracle.stdout.splitlines():
  except ValueError:assert not (load and reloc)
  else:assert load and reloc and r['segments'][0]['program_index']==2
  cases+=1
+# Explicit observed stock-container mode; no generic ignored extras.
+ps=copy.deepcopy(ph);ps[0][4]=52+4*32;ps[1][4]=len(b'opaque synthetic not a signature');mdt=fixture(ps=ps)
+containers={'venus.b00':mdt[:180],'venus.b01':mdt[180:],'venus.b02':b'12345678'}
+assert m.check_stock_bundle(mdt,containers)['container_duplicates_proven'];cases+=1
+plan=m.staging_plan(mdt,containers)['relative_staging_plan'];assert plan['physical_base'] is None and not plan['execution_enabled'] and plan['PAS_id']==9 and plan['metadata_copy_before_init']['bytes']==len(mdt);cases+=1
+for bad in [dict(containers,**{'venus.b00':b'x'+mdt[1:180]}),dict(containers,**{'venus.b01':mdt[180:]+b'x'}),{'venus.b02':b'12345678'},dict(containers,**{'venus.b09':b'x'})]:
+ try:m.check_stock_bundle(mdt,bad);raise AssertionError('accepted wrong containers')
+ except ValueError:cases+=1
 (a.output/'synthetic-layout.json').write_text(json.dumps(result,indent=2)+'\n')
 report={'passed':True,'cases':cases,'stock_commit':'18d8f30408af1e77a1c5bb15e422c97a2b54d0c1','stock_C_flag_cases':256,'oracle_sanitizers':['address','undefined'],'real_firmware_tested':False,'signature_verified':False,'device_access':False,'native_build':False,'files':{str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in [f/'metadata.py',Path(__file__),a.stock/'peripheral-loader.c',a.stock/'peripheral-loader.h',a.stock/'subsys-pil-tz.c',a.stock/'msm8953.dtsi']}}
 (a.output/'report.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps({'passed':True,'cases':cases}))
