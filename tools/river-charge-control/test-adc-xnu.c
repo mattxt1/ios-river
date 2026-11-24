@@ -240,13 +240,16 @@ int main(void)
 
     reset();
     wrong_owner = true;
-    assert(ri_pack_adc_sysctl(NULL, &req) == 0 && !io_commands);
+    assert(ri_pack_adc_sysctl(NULL, &req) == 0 && !io_commands &&
+        strstr(buffer, "route=write_owner start=0 ack=0"));
     reset();
     duplicate_adc = true;
-    assert(ri_pack_adc_sysctl(NULL, &req) == 0 && !io_commands);
+    assert(ri_pack_adc_sysctl(NULL, &req) == 0 && !io_commands &&
+        strstr(buffer, "route=peripheral_map start=0 ack=0"));
     reset();
     charge_enabled = true;
-    assert(ri_pack_adc_sysctl(NULL, &req) == 0 && !io_commands);
+    assert(ri_pack_adc_sysctl(NULL, &req) == 0 && !io_commands &&
+        strstr(buffer, "route=charger_state start=0 ack=0"));
     reset();
     assert(ri_pack_adc_sysctl(NULL, &req) == 0 && strstr(buffer, "outcome=completed"));
     assert(io_commands == 3 && commands[0] == 0x425 && commands[1] == 0x460 && commands[2] == 0x423);
@@ -256,7 +259,7 @@ int main(void)
 
     reset();
     start_timeout = true;
-    assert(ri_pack_adc_sysctl(NULL, &req) == 0 && strstr(buffer, "reason=2"));
+    assert(ri_pack_adc_sysctl(NULL, &req) == 0 && strstr(buffer, "reason=2 route=ready start=1 ack=0"));
     assert(poisoned && io_commands == 1 && commands[0] == 0x425 && !lock_held && !ri_power_busy);
     puts("XNU ADC adapter permission, fixed register, cache and timeout tests passed.");
 }
