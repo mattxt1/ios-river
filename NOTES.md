@@ -5,6 +5,22 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Venus live geometry qualified; passive GCC candidate ready (2026-11-24 Eastern)
+
+Main reports final ABL FDT covers proposed80000000..80800000 with zero fixed
+collisions; paired XNU/shim reservation native build is main-owned and pending.
+New inactive `river-venus-prereq-observe.patch` is one include/private header,
+root-only explicit fixed512-byte query, three GCC maps/30 passive reads max,
+immutable first result/errno and copyout replay. No bootargs/init/PAS/GDSC/IRQ/
+IOMMU/control changes.126 actual-handler mock cases ASan/UBSan pass;136 separate
+unwired resource lease cases pass. Exact Motorola source audit pins all15
+registers and normal read paths. New included GDSC DTS resolves parent184c018
+and core0184c028, deliberately not sampled. Ownership, bus and reset remain
+unverified; raw clock bits cannot qualify authentication. See
+`tools/river-venus-intake/PREREQUISITES.md` for phase evidence, missing provider/
+bus/secure ownership contract and main's bounded reservation+read/replay slot.
+No device, native build or camera action by this worker. Main owns all access.
+
 ## Venus ABL qualification source ready; reservation remains inactive (2026-11-24 Eastern)
 
 Prepared separate read-only ABL FDT shim and zero64-byte chosen ADT result slot,
