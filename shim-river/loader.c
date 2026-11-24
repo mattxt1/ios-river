@@ -11,6 +11,7 @@
  * carve-outs, so a wrong payload cannot write over modem/TZ memory.
  */
 #include <stdint.h>
+#include "battery-profile.h"
 #include "console.h"
 #include "../shim/fdt.h"
 #include "loader.h"
@@ -27,6 +28,8 @@
  */
 #define RIVER_RAM_LO		0x18000000UL
 #define RIVER_RAM_HI		0x100000000UL
+#define RIVER_ABL_RAM_LO	0x10000000UL
+#define RIVER_ABL_RAM_HI	0x16000000UL
 
 struct payload_seg {
 	uint64_t vmaddr, vmsize, file_off, file_size;
@@ -114,7 +117,7 @@ const char *loader_find(uintptr_t dtb, uintptr_t *start, uintptr_t *end)
 	return 0;
 }
 
-const char *loader_boot(uintptr_t rd_start, uintptr_t rd_end)
+const char *loader_boot(uintptr_t rd_start, uintptr_t rd_end, uintptr_t dtb)
 {
 	const struct payload *p = (const struct payload *)rd_start;
 	if (p->version != 1 || (p->adt_off & 7) || p->nsegs == 0 || p->nsegs > 64)
@@ -155,6 +158,17 @@ const char *loader_boot(uintptr_t rd_start, uintptr_t rd_end)
 
 	/* ADT, then boot_args, behind the kernel; everything below topOfKernelData is ours. */
 	copy64(adt_pa, rd_start + p->adt_off, p->adt_size);
+	size_t profile_offset = river_adt_battery_profile_offset((const volatile uint8_t *)adt_pa,
+	    p->adt_size);
+	if (profile_offset && dtb >= RIVER_ABL_RAM_LO && dtb < RIVER_ABL_RAM_HI) {
+		size_t available = RIVER_ABL_RAM_HI - dtb;
+		if (available > 1024 * 1024)
+			available = 1024 * 1024;
+		enum river_battery_profile profile = river_fdt_battery_profile((const volatile uint8_t *)dtb,
+		    available);
+		/* The slot is a little-endian u32 initialized to zero. */
+		*(volatile uint8_t *)(adt_pa + profile_offset) = (uint8_t)profile;
+	}
 	zero64(ba_pa, PAGE_16K);
 	volatile struct boot_args *ba = (volatile struct boot_args *)ba_pa;
 	ba->Revision = 2;

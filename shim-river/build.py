@@ -16,7 +16,7 @@ ignored). Nothing here talks to adb/fastboot.
 import argparse, gzip, hashlib, io, os, shutil, struct, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRCS = ['../shim/start.S', 'river.c', 'console.c', 'loader.c', '../shim/fdt.c']
+SRCS = ['../shim/start.S', 'river.c', 'console.c', 'loader.c', 'battery-profile.c', '../shim/fdt.c']
 CFLAGS = ['--target=aarch64-none-elf', '-O2', '-ffreestanding', '-nostdlib', '-fno-pic',
           '-mgeneral-regs-only', '-mstrict-align', '-fno-stack-protector', '-Wall', '-Wextra',
           '-Werror', '-mcpu=cortex-a53']

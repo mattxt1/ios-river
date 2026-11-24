@@ -289,7 +289,7 @@ void secondary_main(uint64_t idx)
 	if (!rd_lo)
 		hold_and_reset("no payload: shim-only test done");
 	stage = "loader";
-	hold_and_reset(loader_boot(rd_lo, rd_hi));
+	hold_and_reset(loader_boot(rd_lo, rd_hi, gold_dtb));
 }
 
 /* Silver boot CPU, from start.S _start (x0 = DTB from ABL). */

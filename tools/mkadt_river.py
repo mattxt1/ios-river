@@ -121,11 +121,16 @@ def main():
     parser.add_argument('--dump', action='store_true')
     parser.add_argument('--full-ram', action='store_true',
                         help='RAM to 4 GiB around the firmware holes (kernel 0205+)')
+    parser.add_argument('--battery-profile-handoff', action='store_true',
+                        help='Reserve a slot for the ABL battery-profile category')
     args = parser.parse_args()
     global MEM_SIZE
     if args.full_ram:
         MEM_SIZE = MEM_SIZE_FULL
-    blob = adt.serialize(make_tree())
+    root = make_tree()
+    if args.battery_profile_handoff:
+        root.props.append(('river-battery-profile', 0, mkadt.u32(0)))
+    blob = adt.serialize(root)
     parsed, end = adt.parse(blob)
     assert end == len(blob)
     assert child(parsed, 'chosen').prop('mac-address-wifi0') == bytes.fromhex('025249564501')
