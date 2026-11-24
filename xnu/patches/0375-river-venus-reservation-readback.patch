@@ -1,0 +1,35 @@
+--- a/bsd/dev/sweet_keys.c
++++ b/bsd/dev/sweet_keys.c
+@@ -4096,6 +4096,32 @@
+  return ok;
+ }
+ 
++
++/* Check the pmap view of the explicit Venus reservation without mapping it. */
++static int
++ri_venus_reservation_sysctl SYSCTL_HANDLER_ARGS
++{
++    if (req->newptr || !kauth_cred_issuser(kauth_cred_get())) {
++        return EPERM;
++    }
++    const ppnum_t start = 0x80000000ULL >> PAGE_SHIFT;
++    const ppnum_t end = 0x80800000ULL >> PAGE_SHIFT;
++    unsigned valid = 0;
++    unsigned reserved = 0;
++    for (ppnum_t page = start; page < end; page++) {
++        valid += pmap_valid_page(page) != 0;
++        reserved += pmap_is_bad_ram(page);
++    }
++    char result[192];
++    snprintf(result, sizeof(result),
++        "base=0x80000000 bytes=8388608 pages=%u valid=%u excluded=%u before_valid=%u after_valid=%u",
++        (unsigned)(end - start), valid, reserved, pmap_valid_page(start - 1) != 0,
++        pmap_valid_page(end) != 0);
++    return sysctl_handle_string(oidp, result, 0, req);
++}
++SYSCTL_PROC(_debug, OID_AUTO, river_venus_reservation, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED,
++    NULL, 0, ri_venus_reservation_sysctl, "River Venus reserved-memory pmap readback");
++
+ #include "river_fastboot.h"
+ 
+ /* Read back every reset configuration write through the observer channel. */

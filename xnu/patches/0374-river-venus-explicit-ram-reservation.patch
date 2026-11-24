@@ -1,0 +1,18 @@
+diff --git a/osfmk/arm64/river_phys.h b/osfmk/arm64/river_phys.h
+--- a/osfmk/arm64/river_phys.h
++++ b/osfmk/arm64/river_phys.h
+@@ -21,11 +21,13 @@
+ #include <stdint.h>
+ #include <stdbool.h>
+ 
+-#define RIVER_PHYS_HOLES 2
++#define RIVER_PHYS_HOLES 3
+ 
+ static const struct {
+ 	uint64_t start, end;
+ } river_phys_holes[RIVER_PHYS_HOLES] = {
++	/* Explicit Venus diagnostic reservation; never borrowed firmware RAM. */
++	{ 0x80000000ULL, 0x80800000ULL },
+ 	{ 0x81800000ULL, 0x91400000ULL },
+ 	{ 0xeefa0000ULL, 0xef0c0000ULL },
+ };
