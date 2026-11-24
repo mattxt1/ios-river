@@ -1,4 +1,5 @@
 #include "charge-control.h"
+#include "thermistor.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -113,8 +114,27 @@ static void expect(struct mock *mock, struct river_charge_control *control,
     }
 }
 
+static void check_thermistor(void)
+{
+    unsigned converted = 0;
+    int previous = 10000;
+    for (unsigned code = 0; code <= UINT16_MAX; code++) {
+        int value = 10001;
+        if (river_pack_temperature_decic((uint16_t)code, &value)) {
+            assert(value <= previous);
+            previous = value;
+            converted++;
+        } else {
+            assert(value == 10001);
+        }
+    }
+    assert(converted == 26326 && previous == -400);
+    assert(!river_pack_temperature_decic(0, NULL));
+}
+
 int main(void)
 {
+    check_thermistor();
     struct river_charge_control control = {0};
     struct mock mock = { .output.source_generation = 7 };
     struct river_charge_permit next = first;
@@ -167,5 +187,5 @@ int main(void)
     next = first;
     next.expires_ms++;
     expect(&mock, &control, &next, RIVER_CHARGE_FAULT_OFF, "D");
-    puts("River charger control ordering, cutoff and failure-path tests passed.");
+    puts("River charger control and pack thermistor tests passed.");
 }

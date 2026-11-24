@@ -23,10 +23,14 @@ not acquire thermistor data, establish the USB input budget or determine
 whether the installed pack may be charged. A portable fixture supplies
 these conditions. No hardware adapter is registered by these files.
 
+`thermistor.c` converts an already qualified PMI632 HC `0x4a` sample using
+the Motorola B4250 table and integer interpolation. It refuses out-of-table
+voltages and invalid ADC codes. The conversion never supplies a permit.
+
 Host qualification from this directory:
 
 ```sh
 clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
-    charge-control.c test.c -o /absolute/local/workspace/river-charge-control-test
+    charge-control.c thermistor.c test.c -o /absolute/local/workspace/river-charge-control-test
 /absolute/local/workspace/river-charge-control-test
 ```
