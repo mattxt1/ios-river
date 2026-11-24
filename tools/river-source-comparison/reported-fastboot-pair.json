@@ -1,0 +1,126 @@
+[
+  {
+    "label": "Apple 30 W USB-C brick and cable",
+    "runtime": "fastboot",
+    "boot_id": null,
+    "cable_id": null,
+    "device_port_id": null,
+    "source_port_id": null,
+    "observation": {
+      "kind": "user_report",
+      "indicator": "battery_ok_without_charging_indication",
+      "reference": "Coordinator relayed user fastboot observation, 2026-11-24; no raw current measurement supplied"
+    },
+    "passive_snapshot": {
+      "schema": 1,
+      "context": {
+        "identity": "unavailable",
+        "stable": null
+      },
+      "registers": {
+        "apsd_result": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "apsd_status": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "batif_rt": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "icl_max_status": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "icl_status": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "jeita_cfg": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "qg_status1": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "typec_misc": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "typec_snk": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "usb_icl_cfg": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        }
+      }
+    }
+  },
+  {
+    "label": "Mac USB connection",
+    "runtime": "fastboot",
+    "boot_id": null,
+    "cable_id": null,
+    "device_port_id": null,
+    "source_port_id": null,
+    "observation": {
+      "kind": "user_report",
+      "indicator": "charging_indication",
+      "reference": "Coordinator relayed user fastboot observation, 2026-11-24; no raw current measurement supplied"
+    },
+    "passive_snapshot": {
+      "schema": 1,
+      "context": {
+        "identity": "unavailable",
+        "stable": null
+      },
+      "registers": {
+        "apsd_result": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "apsd_status": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "batif_rt": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "icl_max_status": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "icl_status": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "jeita_cfg": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "qg_status1": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "typec_misc": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "typec_snk": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        },
+        "usb_icl_cfg": {
+          "state": "unavailable",
+          "reason": "not_collected"
+        }
+      }
+    }
+  }
+]
