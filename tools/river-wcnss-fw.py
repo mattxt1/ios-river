@@ -21,6 +21,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('firmware', type=Path)
     parser.add_argument('--stage', type=Path, metavar='PRIVATE_DIR')
+    parser.add_argument('--compare', type=Path, metavar='BOOT_MANIFEST',
+                        help='Compare metadata, relocated image and NV hashes without writing firmware')
     args = parser.parse_args()
     root = args.firmware
     mdt = (root / 'wcnss.mdt').read_bytes()
@@ -78,7 +80,7 @@ def main():
     print(f'relocated address {lo+slide:#x}..{hi+slide:#x} within {CARVEOUT:#x}+{CARVEOUT_SIZE:#x}')
     print(f'WLAN NV: {nv.stat().st_size} bytes')
 
-    if args.stage:
+    if args.stage or args.compare:
         occupied = []
         image = bytearray(CARVEOUT_SIZE)
         records = []
@@ -95,6 +97,19 @@ def main():
             records.append({'index': index, 'physical': CARVEOUT + start,
                             'file_size': filesz, 'memory_size': memsz})
         metadata = mdt[:header_size] + hash_data
+        if args.compare:
+            reference = json.loads(args.compare.read_text())['stock_wcnss_sha256']
+            for name, data in (('RiverWCNSSMeta', metadata), ('RiverWCNSSImage', image),
+                               ('RiverWCNSSNV', nv.read_bytes())):
+                observed = hashlib.sha256(data).hexdigest()
+                expected = reference[name]
+                if len(expected) != 64 or any(c not in '0123456789abcdef' for c in expected):
+                    raise ValueError(f'{name}: invalid reference SHA-256')
+                print(f'{name}: {"identical" if observed == expected else "different"} '
+                      f'{observed} (reference {expected})')
+            print('File comparison only. PAS authentication and HCI behavior require separate evidence.')
+
+    if args.stage:
         args.stage.mkdir(parents=True, exist_ok=True)
         (args.stage / 'wcnss-pas-metadata.bin').write_bytes(metadata)
         (args.stage / 'wcnss-carveout.bin').write_bytes(image)
