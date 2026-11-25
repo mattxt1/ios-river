@@ -1,3 +1,17 @@
+## 2026-11-25: Shortest real PAS-to-HFI dependency handoff
+
+FIRST-HFI-DEPENDENCIES.md separates PAS authentication from real SYS_INIT/version
+ring DMA and later decoder-frame DMA. First missing native call is the actual
+PAS9Transport invoke binding with typed returned-versus-resume-exhausted SCM
+completion; first held-resource gap is current SCM crypto clocks/crypto route,
+distinct from Venus's own fabric lease. Reuse existing lifecycle, request,
+layout, queue/boot/handshake components. Dedicated static NS context +3MiB HFI
+mapping/cache/TLB owner is needed for initial firmware reply, not only frames.
+Proposed smallest delta is typed SCM sibling preserving current callers plus
+fixed PAS/staging/cache adapter; future HFI DMA owner follows. No new tests of
+unchanged models, hardware, observer, native build or coordinator-source edits.
+Source hashes saved outside Git in outputs/venus-first-hfi-dependencies.json.
+
 ## 2026-11-25: Bounded stock boot audit supports practical AP-only MODE profile
 
 Exact matching SBL/ABL audit found no positive ordinary competing Venus
