@@ -3,8 +3,16 @@ struct ri_veto_case {
     struct ri_chgr_port port;
     uint64_t temperature_ms;
     bool qualified_temp;
+    unsigned gate;
+    uint32_t apsd, kind, configured, settled, maximum, gauge, gauge_repeat;
 };
 static bool ri_veto_consumed;
+static bool ri_veto_observed;
+
+enum {
+    VetoGateRoute = 1, VetoGateInput, VetoGateAPSD, VetoGateLimit, VetoGateGauge,
+    VetoGateGaugeChanged, VetoGateCharger, VetoGateBracket, VetoGateInvalidGauge,
+};
 
 static uint64_t ri_veto_time(void *context)
 {
@@ -14,24 +22,44 @@ static uint64_t ri_veto_time(void *context)
 static bool ri_veto_read_locked(struct ri_veto_case *test, struct river_veto_reading *reading, bool *timeout)
 {
     struct ri_chgr_port *port = &test->port;
-    if (!ri_chgr_port_valid(port) || !ri_power_qg || !ri_chgr_inputs_locked(port, timeout)) {
+    test->gate = VetoGateRoute;
+    if (!ri_chgr_port_valid(port) || !ri_power_qg) {
+        return false;
+    }
+    test->gate = VetoGateInput;
+    if (!ri_chgr_inputs_locked(port, timeout)) {
         return false;
     }
     const vm_offset_t *banks = port->platform->observer;
     vm_offset_t charger = banks[RI_WDOG_CHGR];
     vm_offset_t usb = banks[RI_WDOG_USBIN];
     vm_offset_t dcdc = banks[RI_WDOG_DCDC];
-    uint32_t apsd, kind, configured, settled, maximum, present, data, again;
-    if (!ri_spmi_read_locked(usb, 0x07, 1, &apsd, timeout) || (apsd & 0x1f) != 0x11 ||
-        !ri_spmi_read_locked(usb, 0x08, 1, &kind, timeout) || (kind & 0x7f) != 1 ||
-        !ri_spmi_read_locked(usb, 0x70, 1, &configured, timeout) || configured != 10 ||
-        !ri_spmi_read_locked(dcdc, 0x07, 1, &settled, timeout) || settled != 10 ||
-        !ri_spmi_read_locked(dcdc, 0x06, 1, &maximum, timeout) || maximum != 10 ||
-        !ri_spmi_read_locked(ri_power_qg, 0x08, 1, &present, timeout) || !(present & 1) ||
-        !ri_spmi_read_locked(ri_power_qg, 0xc0, 4, &data, timeout) ||
-        !ri_spmi_read_locked(ri_power_qg, 0xc0, 4, &again, timeout) || data != again) {
+    test->gate = VetoGateAPSD;
+    if (!ri_spmi_read_locked(usb, 0x07, 1, &test->apsd, timeout) ||
+        !ri_spmi_read_locked(usb, 0x08, 1, &test->kind, timeout) ||
+        (test->apsd & 0x1f) != 0x11 || (test->kind & 0x7f) != 1) {
         return false;
     }
+    test->gate = VetoGateLimit;
+    if (!ri_spmi_read_locked(usb, 0x70, 1, &test->configured, timeout) ||
+        !ri_spmi_read_locked(dcdc, 0x07, 1, &test->settled, timeout) ||
+        !ri_spmi_read_locked(dcdc, 0x06, 1, &test->maximum, timeout) ||
+        test->configured != 10 || test->settled != 10 || test->maximum != 10) {
+        return false;
+    }
+    test->gate = VetoGateGauge;
+    uint32_t present;
+    if (!ri_spmi_read_locked(ri_power_qg, 0x08, 1, &present, timeout) || !(present & 1) ||
+        !ri_spmi_read_locked(ri_power_qg, 0xc0, 4, &test->gauge, timeout) ||
+        !ri_spmi_read_locked(ri_power_qg, 0xc0, 4, &test->gauge_repeat, timeout)) {
+        return false;
+    }
+    test->gate = VetoGateGaugeChanged;
+    if (test->gauge != test->gauge_repeat) {
+        return false;
+    }
+    uint32_t data = test->gauge;
+    test->gate = VetoGateCharger;
     static const unsigned offsets[] = {0x42, 0x06, 0x07, 0x0d, 0x90, 0x98, 0x99, 0x9a, 0x9b};
     uint32_t v[9], command, state;
     for (unsigned i = 0; i < sizeof(offsets) / sizeof(*offsets); i++) {
@@ -39,6 +67,7 @@ static bool ri_veto_read_locked(struct ri_veto_case *test, struct river_veto_rea
             return false;
         }
     }
+    test->gate = VetoGateBracket;
     if (v[0] > 1 || (v[2] & 2) || !ri_spmi_read_locked(charger, 0x42, 1, &command, timeout) ||
         command != v[0] || !ri_spmi_read_locked(charger, 0x06, 1, &state, timeout) || state != v[1] ||
         !ri_chgr_inputs_locked(port, timeout) || !ri_chgr_port_valid(port)) {
@@ -46,6 +75,7 @@ static bool ri_veto_read_locked(struct ri_veto_case *test, struct river_veto_rea
     }
     uint32_t voltage = data & 0xffff;
     int32_t current = (int32_t)(data >> 16);
+    test->gate = VetoGateInvalidGauge;
     if (current == 0x8000 || !voltage || voltage == 0x8000) {
         return false;
     }
@@ -59,6 +89,7 @@ static bool ri_veto_read_locked(struct ri_veto_case *test, struct river_veto_rea
         .voltage_uv = (uint32_t)(194637ULL * voltage / 1000),
         .command = command, .source_confirmed = true,
     };
+    test->gate = 0;
     return true;
 }
 
@@ -221,3 +252,39 @@ ri_veto_sysctl SYSCTL_HANDLER_ARGS
 
 SYSCTL_PROC(_debug, OID_AUTO, river_charge_veto_test, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
     NULL, 0, ri_veto_sysctl, "A", "Explicit one-shot supervised charge and thermal veto test");
+
+static int
+ri_veto_observe_sysctl SYSCTL_HANDLER_ARGS
+{
+    if (!kauth_cred_issuser(kauth_cred_get()) || req->newptr) {
+        return EPERM;
+    }
+    if (!req->oldptr || req->oldlen < 256 || !__atomic_load_n(&ri_power_ready, __ATOMIC_ACQUIRE)) {
+        return EINVAL;
+    }
+    int expected = 0;
+    if (!__atomic_compare_exchange_n(&ri_power_busy, &expected, 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        return EBUSY;
+    }
+    if (ri_veto_observed) {
+        __atomic_store_n(&ri_power_busy, 0, __ATOMIC_RELEASE);
+        return EALREADY;
+    }
+    ri_veto_observed = true;
+    struct ri_wdog_probe platform = {0};
+    struct ri_veto_case test = {.gate = VetoGateRoute};
+    struct river_veto_reading record = {0};
+    platform.routed = ri_wdog_route(&platform);
+    bool observed = platform.routed && ri_chgr_port_bind(&test.port, &platform) && ri_veto_read(&test, &record);
+    ri_jeita_comparator_unmap(&platform, &test.port);
+    __atomic_store_n(&ri_power_busy, 0, __ATOMIC_RELEASE);
+    char output[256];
+    snprintf(output, sizeof(output), "observed=%u gate=%u apsd=%#x kind=%#x configured=%#x settled=%#x max=%#x "
+        "qg=%#x qg_repeat=%#x uv=%u ua=%d command=%u state=%u writes=0", observed, test.gate,
+        test.apsd, test.kind, test.configured, test.settled, test.maximum, test.gauge, test.gauge_repeat,
+        record.voltage_uv, record.current_ua, record.command, record.thermal.charge_state);
+    return SYSCTL_OUT(req, output, strlen(output) + 1);
+}
+
+SYSCTL_PROC(_debug, OID_AUTO, river_charge_veto_observe, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED,
+    NULL, 0, ri_veto_observe_sysctl, "A", "Read-only exact supervised charger input admission");
