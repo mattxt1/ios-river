@@ -1,0 +1,220 @@
+--- a/bsd/dev/river_venus_fabric_test.h
++++ b/bsd/dev/river_venus_fabric_test.h
+@@ -355,3 +355,6 @@
+ 
+ #include "river_venus_pas_native.h"
+ #include "river_venus_execution_hold.h"
++#include "scm_crypto_path.h"
++#include "river_scm_crypto_path_xnu.h"
++#include "river_venus_pas_preflight.h"
+--- /dev/null
++++ b/bsd/dev/scm_crypto_path.h
+@@ -0,0 +1,71 @@
++/* Fixed passive SCM crypto-route observation. No clock/QoS/RPM writes. */
++#ifndef RIVER_SCM_CRYPTO_PATH_H
++#define RIVER_SCM_CRYPTO_PATH_H
++#ifndef KERNEL
++#include <stdint.h>
++#include <stdbool.h>
++#endif
++enum vcp_register {VCP_PCMD,VCP_PCFG,VCP_PCBCR,VCP_SCMD,VCP_SCFG,VCP_SCBCR,
++ VCP_BCMD,VCP_BCFG,VCP_BCBCR,VCP_CCMD,VCP_CCFG,VCP_CCORE,VCP_CAXI,VCP_CAHB,
++ VCP_APVOTE,VCP_PLL,VCP_PLLVOTE,VCP_PQOSCLK,VCP_CPRIO,VCP_CMODE,VCP_SPRIO,VCP_SMODE,VCP_BKE,VCP_COUNT};
++static const uint32_t vcp_pa[VCP_COUNT]={
++ 0x01827000,0x01827004,0x0182701c,0x01826004,0x01826008,0x01826020,
++ 0x01832024,0x01832028,0x01832034,0x01816004,0x01816008,0x0181601c,0x01816020,0x01816024,
++ 0x01845004,0x01821000,0x01845000,0x0183f038,0x00507008,0x0050700c,0x0058c008,0x0058c00c,0x0041c300};
++enum vcp_phase {VCP_FRESH,VCP_OWNER_GATED,VCP_READ_FAILED,VCP_CLOCK_GATED,
++ VCP_CRYPTO_VOTE_MISSING,VCP_CRYPTO_CONFIG_UNSUPPORTED,VCP_MODE_UNSUPPORTED,VCP_BKE_ACTIVE,VCP_CHANGED,VCP_BORROWABLE};
++struct vcp_snapshot {uint32_t value[VCP_COUNT];};
++struct vcp_record {enum vcp_phase phase;unsigned reads,owner_checks;uint32_t missing_crypto_votes;struct vcp_snapshot first,last;};
++struct vcp_io {void*context;bool(*held)(void*);bool(*read)(void*,enum vcp_register,uint32_t*);};
++static inline bool vcp_branch_on(uint32_t value){unsigned s=value>>28;return s==0||s==2;}
++static inline bool vcp_root_on(uint32_t cmd,uint32_t cfg,uint32_t cbcr,unsigned muxes)
++{
++ unsigned mux=(cfg>>8)&7u;
++ return !(cmd&0x800000f1u)&&!(cfg&0x3000u)&&vcp_branch_on(cbcr)&&(muxes&(1u<<mux));
++}
++static inline enum vcp_phase vcp_clocks(const struct vcp_snapshot*s)
++{
++ const uint32_t*v=s->value;
++ if(!vcp_root_on(v[0],v[1],v[2],0x1f)||!vcp_root_on(v[3],v[4],v[5],0xf)||
++  !vcp_root_on(v[6],v[7],v[8],0x1b)||!vcp_branch_on(v[VCP_PQOSCLK])||
++  !vcp_branch_on(v[VCP_CCORE])||!vcp_branch_on(v[VCP_CAXI])||!vcp_branch_on(v[VCP_CAHB])||
++  (v[VCP_CCMD]&0x800000f1u)||!(v[VCP_PLL]&(1u<<30)))return VCP_CLOCK_GATED;
++ if((v[VCP_APVOTE]&7u)!=7u)return VCP_CRYPTO_VOTE_MISSING;
++ /* Exact four stock HID-only configs; no forced80MHz or rate inference. */
++ uint32_t cfg=v[VCP_CCFG]&0x371fu;
++ if(cfg!=0x413u&&cfg!=0x113u&&cfg!=0x10fu&&cfg!=0x109u)return VCP_CRYPTO_CONFIG_UNSUPPORTED;
++ return VCP_BORROWABLE;
++}
++static inline enum vcp_phase vcp_qos(const struct vcp_snapshot*s)
++{
++ uint32_t c=s->value[VCP_CMODE]&3u,b=s->value[VCP_SMODE]&3u;
++ /* Fixed mode has no limiter; all priority encodings0..3 are valid.
++  * Stock crypto priority1/1 is reported, not a hypothetical liveness gate. */
++ if((c!=0&&c!=2)||(b!=0&&b!=2))return VCP_MODE_UNSUPPORTED;
++ if(s->value[VCP_BKE]&1u)return VCP_BKE_ACTIVE;
++ return VCP_BORROWABLE;
++}
++static inline bool vcp_owned(struct vcp_record*r,const struct vcp_io*io)
++{r->owner_checks++;return io&&io->held&&io->read&&io->held(io->context);}
++static inline bool vcp_read_range(struct vcp_record*r,const struct vcp_io*io,struct vcp_snapshot*s,unsigned lo,unsigned hi)
++{for(unsigned i=lo;i<hi;i++){r->reads++;if(!io->read(io->context,(enum vcp_register)i,&s->value[i]))return false;}return true;}
++static inline struct vcp_record vcp_observe(const struct vcp_io*io)
++{
++ struct vcp_record r={0};r.phase=VCP_OWNER_GATED;
++ if(!vcp_owned(&r,io))return r;
++ r.phase=VCP_READ_FAILED;if(!vcp_read_range(&r,io,&r.first,0,VCP_CPRIO))return r;
++ r.missing_crypto_votes=(~r.first.value[VCP_APVOTE])&7u;
++ r.phase=vcp_clocks(&r.first);if(r.phase!=VCP_BORROWABLE)return r;
++ r.phase=VCP_OWNER_GATED;if(!vcp_owned(&r,io))return r;
++ r.phase=VCP_READ_FAILED;if(!vcp_read_range(&r,io,&r.first,VCP_CPRIO,VCP_COUNT))return r;
++ r.phase=vcp_qos(&r.first);if(r.phase!=VCP_BORROWABLE)return r;
++ r.phase=VCP_OWNER_GATED;if(!vcp_owned(&r,io))return r;
++ r.phase=VCP_READ_FAILED;if(!vcp_read_range(&r,io,&r.last,0,VCP_CPRIO))return r;
++ r.missing_crypto_votes=(~r.last.value[VCP_APVOTE])&7u;
++ r.phase=vcp_clocks(&r.last);if(r.phase!=VCP_BORROWABLE)return r;
++ r.phase=VCP_READ_FAILED;if(!vcp_read_range(&r,io,&r.last,VCP_CPRIO,VCP_COUNT))return r;
++ r.phase=VCP_OWNER_GATED;if(!vcp_owned(&r,io))return r;
++ r.phase=VCP_CHANGED;for(unsigned i=0;i<VCP_COUNT;i++)if(r.first.value[i]!=r.last.value[i])return r;
++ r.phase=vcp_qos(&r.last);return r;
++}
++#endif
+--- /dev/null
++++ b/bsd/dev/river_scm_crypto_path_xnu.h
+@@ -0,0 +1,44 @@
++/* Include after the fixed crypto path core, ri_map/ri_rd and both locks.
++ * No registration, trigger, RPM request, writes or auto-repeat installed.
++ * Caller wraps cache read in its existing root-only fixed-buffer sysctl.
++ */
++#ifndef RIVER_SCM_CRYPTO_PATH_XNU_H
++#define RIVER_SCM_CRYPTO_PATH_XNU_H
++struct ri_vcp_port {void*context;bool(*current_pas_window_locked)(void*);vm_offset_t pages[9];unsigned maps;};
++static const uint32_t ri_vcp_pages[9]={0x01824000,0x01830000,0x01814000,0x01844000,0x01820000,0x0183c000,0x00504000,0x0058c000,0x0041c000};
++static struct vcp_record ri_vcp_record;
++static int ri_vcp_state;
++static bool ri_vcp_held(void*arg)
++{
++ struct ri_vcp_port*p=arg;
++ lck_mtx_assert(&ri_adsp_lock,LCK_MTX_ASSERT_OWNED);lck_mtx_assert(&ri_rpm_lock,LCK_MTX_ASSERT_OWNED);
++ return p&&p->current_pas_window_locked&&p->current_pas_window_locked(p->context);
++}
++static bool ri_vcp_read(void*arg,enum vcp_register reg,uint32_t*out)
++{
++ struct ri_vcp_port*p=arg;if(!out||(unsigned)reg>=VCP_COUNT)return false;
++ uint32_t pa=vcp_pa[reg],base=pa&~0x3fffu;
++ for(unsigned i=0;i<9;i++)if(ri_vcp_pages[i]==base){
++  if(!p->pages[i]){p->maps++;p->pages[i]=ri_map(base);if(!p->pages[i])return false;}
++  *out=ri_rd(p->pages[i],pa-base);return true;
++ }
++ return false;
++}
++static inline int ri_scm_crypto_path_capture_locked(struct ri_vcp_port*p)
++{
++ lck_mtx_assert(&ri_adsp_lock,LCK_MTX_ASSERT_OWNED);lck_mtx_assert(&ri_rpm_lock,LCK_MTX_ASSERT_OWNED);
++ int state=__atomic_load_n(&ri_vcp_state,__ATOMIC_ACQUIRE);if(state==2)return ri_vcp_record.phase;if(state==1)return VCP_OWNER_GATED;
++ int expected=0;if(!__atomic_compare_exchange_n(&ri_vcp_state,&expected,1,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))return VCP_OWNER_GATED;
++ const struct vcp_io io={p,ri_vcp_held,ri_vcp_read};ri_vcp_record=vcp_observe(&io);
++ __atomic_store_n(&ri_vcp_state,2,__ATOMIC_RELEASE);return ri_vcp_record.phase;
++}
++/* Immutable binary record <512 bytes. No re-observation on copyout retry.
++ * Only an adjacent same-window use can borrow this observation. A later
++ * lifecycle must explicitly requalify with vcp_observe, not reuse this cache.
++ */
++static inline int ri_scm_crypto_path_cached(struct vcp_record*out)
++{
++ if(!out)return EINVAL;int state=__atomic_load_n(&ri_vcp_state,__ATOMIC_ACQUIRE);
++ if(!state)return ENOENT;if(state==1)return EBUSY;*out=ri_vcp_record;return 0;
++}
++#endif
+--- /dev/null
++++ b/bsd/dev/river_venus_pas_preflight.h
+@@ -0,0 +1,87 @@
++/* Temporary diagnostic: check the exact stock inputs and inherited SCM path.
++ * Does not acquire votes, change NoC settings, stage RAM or call PAS. */
++#ifndef RIVER_VENUS_PAS_PREFLIGHT_H
++#define RIVER_VENUS_PAS_PREFLIGHT_H
++
++static bool ri_venus_pas_preflight_done;
++static char ri_venus_pas_preflight_result[512];
++
++static bool
++ri_venus_pas_preflight_enabled(void)
++{
++    DTEntry root;
++    const void *property;
++    unsigned bytes;
++    return SecureDTLookupEntry(NULL, "/", &root) == kSuccess &&
++        SecureDTGetProperty(root, "river-venus-pas-preflight", &property, &bytes) == kSuccess &&
++        bytes == sizeof(uint32_t) && *(const uint32_t *)property == 1;
++}
++
++static bool
++ri_venus_pas_preflight_window_locked(void *context)
++{
++    lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
++    lck_mtx_assert(&ri_rpm_lock, LCK_MTX_ASSERT_OWNED);
++    return context && *(const bool *)context && ri_venus_pas_preflight_enabled();
++}
++
++static int
++ri_venus_pas_preflight_sysctl SYSCTL_HANDLER_ARGS
++{
++    if (!kauth_cred_issuser(kauth_cred_get())) {
++        return EPERM;
++    }
++    uint32_t operation;
++    if (!req->oldptr || req->oldlen < sizeof(ri_venus_pas_preflight_result) || !req->newptr ||
++        req->newlen != sizeof(operation) || SYSCTL_IN(req, &operation, sizeof(operation)) || operation != 1) {
++        return EINVAL;
++    }
++    if (!ri_venus_pas_preflight_enabled()) {
++        return ENOTSUP;
++    }
++    struct ri_venus_pas_inputs inputs = {0};
++    bool bundle = ri_venus_pas_prepare_inputs(&inputs);
++    if (!lck_mtx_try_lock(&ri_adsp_lock)) {
++        ri_venus_pas_free_inputs(&inputs);
++        return EBUSY;
++    }
++    if (!lck_mtx_try_lock(&ri_rpm_lock)) {
++        lck_mtx_unlock(&ri_adsp_lock);
++        ri_venus_pas_free_inputs(&inputs);
++        return EBUSY;
++    }
++    if (!ri_venus_pas_preflight_done) {
++        bool window = true;
++        struct ri_vcp_port port = { .context = &window,
++            .current_pas_window_locked = ri_venus_pas_preflight_window_locked };
++        (void)ri_scm_crypto_path_capture_locked(&port);
++        struct vcp_record result = {0};
++        (void)ri_scm_crypto_path_cached(&result);
++        const uint32_t *v = result.first.value;
++        snprintf(ri_venus_pas_preflight_result, sizeof(ri_venus_pas_preflight_result),
++            "protocol=1 bundle=%u crypto_phase=%u reads=%u checks=%u missing=%x "
++            "pcnoc=%08x/%08x/%08x snoc=%08x/%08x/%08x bimc=%08x/%08x/%08x "
++            "ce=%08x/%08x/%08x/%08x/%08x vote=%08x pll=%08x/%08x qos=%08x "
++            "master=%08x/%08x bridge=%08x/%08x bke=%08x writes=0 pas=0",
++            bundle, result.phase, result.reads, result.owner_checks, result.missing_crypto_votes,
++            v[VCP_PCMD], v[VCP_PCFG], v[VCP_PCBCR], v[VCP_SCMD], v[VCP_SCFG], v[VCP_SCBCR],
++            v[VCP_BCMD], v[VCP_BCFG], v[VCP_BCBCR], v[VCP_CCMD], v[VCP_CCFG], v[VCP_CCORE],
++            v[VCP_CAXI], v[VCP_CAHB], v[VCP_APVOTE], v[VCP_PLL], v[VCP_PLLVOTE], v[VCP_PQOSCLK],
++            v[VCP_CPRIO], v[VCP_CMODE], v[VCP_SPRIO], v[VCP_SMODE], v[VCP_BKE]);
++        for (unsigned i = 0; i < sizeof(port.pages) / sizeof(port.pages[0]); i++) {
++            if (port.pages[i]) {
++                ml_io_unmap(port.pages[i], 0x4000);
++            }
++        }
++        ri_venus_pas_preflight_done = true;
++    }
++    lck_mtx_unlock(&ri_rpm_lock);
++    lck_mtx_unlock(&ri_adsp_lock);
++    ri_venus_pas_free_inputs(&inputs);
++    return SYSCTL_OUT(req, ri_venus_pas_preflight_result, strlen(ri_venus_pas_preflight_result) + 1);
++}
++
++SYSCTL_PROC(_debug, OID_AUTO, river_venus_pas_preflight, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
++    NULL, 0, ri_venus_pas_preflight_sysctl, "A", "Verify Venus stock firmware input and inherited SCM crypto clocks");
++
++#endif
