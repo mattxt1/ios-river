@@ -65,5 +65,45 @@ int main(void)
     frame.width--;
     frame.presentationTime = kCMTimeInvalid;
     assert(RiverCreateNV12Sample(&frame, &rejected) == kCVReturnInvalidArgument && !rejected);
+
+    enum { venusStride = 128, lumaRows = 64, payloadOffset = 32,
+        venusBytes = venusStride * lumaRows + venusStride * (height / 2 - 1) + width };
+    uint8_t venus[payloadOffset + venusBytes];
+    memset(venus, 0xff, sizeof(venus));
+    for (unsigned row = 0; row < height; row++) {
+        memset(venus + payloadOffset + row * venusStride, row, width);
+    }
+    for (unsigned row = 0; row < height / 2; row++) {
+        memset(venus + payloadOffset + venusStride * (lumaRows + row), 64 + row, width);
+    }
+    struct RiverHFICompletedFrame completion = {.width = width, .height = height,
+        .offset = payloadOffset, .payloadBytes = venusBytes, .timestampUS = 500000};
+    CMSampleBufferRef decoded = NULL;
+    assert(RiverCreateVenusNV12Sample(&completion, venus, sizeof(venus), false, RiverYCbCrMatrix709,
+        CMTimeMake(1, 24), &decoded) == noErr && decoded);
+    assert(CMTimeCompare(CMSampleBufferGetPresentationTimeStamp(decoded), CMTimeMake(1, 2)) == 0);
+    CVPixelBufferRef image = CMSampleBufferGetImageBuffer(decoded);
+    assert(CVPixelBufferLockBaseAddress(image, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess);
+    for (size_t plane = 0; plane < 2; plane++) {
+        const uint8_t *base = CVPixelBufferGetBaseAddressOfPlane(image, plane);
+        size_t rowBytes = CVPixelBufferGetBytesPerRowOfPlane(image, plane);
+        for (size_t row = 0; row < CVPixelBufferGetHeightOfPlane(image, plane); row++) {
+            for (size_t col = 0; col < width; col++) {
+                assert(base[row * rowBytes + col] == row + 64 * plane);
+            }
+        }
+    }
+    assert(CVPixelBufferUnlockBaseAddress(image, kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess);
+    CFRelease(decoded);
+
+    assert(RiverCreateVenusNV12Sample(&completion, venus, sizeof(venus) - 1, false, RiverYCbCrMatrix709,
+        CMTimeMake(1, 24), &rejected) == kCVReturnInvalidArgument && !rejected);
+    completion.payloadBytes--;
+    assert(RiverCreateVenusNV12Sample(&completion, venus, sizeof(venus), false, RiverYCbCrMatrix709,
+        CMTimeMake(1, 24), &rejected) == kCVReturnInvalidSize && !rejected);
+    completion.payloadBytes++;
+    completion.timestampUS = UINT64_MAX;
+    assert(RiverCreateVenusNV12Sample(&completion, venus, sizeof(venus), false, RiverYCbCrMatrix709,
+        CMTimeMake(1, 24), &rejected) == kCVReturnInvalidArgument && !rejected);
     puts("River NV12 stride, extent, color-range and sample-timing tests passed.");
 }

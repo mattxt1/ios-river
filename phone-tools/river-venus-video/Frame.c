@@ -100,3 +100,38 @@ RiverCreateNV12Sample(const struct RiverNV12Frame *frame, CMSampleBufferRef *sam
     CFRelease(buffer);
     return result;
 }
+
+OSStatus
+RiverCreateVenusNV12Sample(const struct RiverHFICompletedFrame *frame, const uint8_t *buffer,
+    size_t capacity, bool fullRange, enum RiverYCbCrMatrix matrix, CMTime duration, CMSampleBufferRef *sample)
+{
+    if (!sample) {
+        return kCVReturnInvalidArgument;
+    }
+    *sample = NULL;
+    if (!frame || !buffer || frame->error || !frame->width || !frame->height ||
+        frame->width > 4096 || frame->height > 2176 || ((frame->width | frame->height) & 1) ||
+        frame->timestampUS > INT64_MAX || frame->offset > capacity ||
+        frame->payloadBytes > capacity - frame->offset) {
+        return kCVReturnInvalidArgument;
+    }
+
+    /* Motorola's msm_media_info.h uses 128-byte rows and 32-line luma
+     * alignment for linear NV12. The UV plane follows the padded luma. */
+    size_t width = frame->width, height = frame->height;
+    size_t stride = (width + 127) & ~(size_t)127;
+    size_t lumaBytes = stride * ((height + 31) & ~(size_t)31);
+    size_t visibleChromaBytes = stride * (height / 2 - 1) + width;
+    if (frame->payloadBytes < lumaBytes + visibleChromaBytes) {
+        return kCVReturnInvalidSize;
+    }
+    const uint8_t *pixels = buffer + frame->offset;
+    const struct RiverNV12Frame decoded = {
+        .width = width, .height = height,
+        .luma = {pixels, lumaBytes, stride},
+        .chroma = {pixels + lumaBytes, frame->payloadBytes - lumaBytes, stride},
+        .fullRange = fullRange, .matrix = matrix,
+        .presentationTime = CMTimeMake((int64_t)frame->timestampUS, 1000000), .duration = duration,
+    };
+    return RiverCreateNV12Sample(&decoded, sample);
+}
