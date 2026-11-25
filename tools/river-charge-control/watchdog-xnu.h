@@ -10,6 +10,8 @@ struct ri_wdog_probe {
     unsigned apid[RI_WDOG_BANKS];
     uint32_t owner;
     struct river_wdog state;
+    bool routed;
+    bool route_attempted;
     bool attempted;
     bool preparing;
 };
@@ -176,10 +178,14 @@ ri_wdog_probe_sysctl SYSCTL_HANDLER_ARGS
     }
     struct ri_wdog_probe *probe = &ri_wdog_probe;
     int error = ENOTSUP;
+    if (!probe->route_attempted) {
+        probe->route_attempted = true;
+        probe->routed = ri_wdog_route(probe);
+    }
     if (arg2 == 1 && !probe->attempted) {
         probe->attempted = true;
         uint32_t latch;
-        if (ri_wdog_route(probe) && ri_wdog_sample(probe, RI_WDOG_MISC, 0x18, &latch) && !(latch & 2)) {
+        if (probe->routed && ri_wdog_sample(probe, RI_WDOG_MISC, 0x18, &latch) && !(latch & 2)) {
             probe->preparing = true;
             bool prepared = river_wdog_prepare(&probe->state, &ri_wdog_io, probe);
             probe->preparing = false;
@@ -187,7 +193,7 @@ ri_wdog_probe_sysctl SYSCTL_HANDLER_ARGS
         }
     } else if (arg2 == 2 && probe->state.saved) {
         error = river_wdog_restore(&probe->state, &ri_wdog_io, probe) ? 0 : EIO;
-    } else if (arg2 == 0 && probe->state.configured) {
+    } else if (arg2 == 0 && probe->routed) {
         error = 0;
     }
     char result[256];
@@ -201,8 +207,9 @@ ri_wdog_probe_sysctl SYSCTL_HANDLER_ARGS
             error = EIO;
         } else {
             snprintf(result, sizeof(result), "configured=%u enable=%#x timing=%#x latch=%#x bark=%u "
-                "path=%#x charger_disabled=1 cutoff_verified=0", probe->state.configured, enable,
-                timing, latch, (latch >> 1) & 1, path);
+                "path=%#x charger_disabled=1 cutoff_verified=0 saved=%u fault=%u",
+                probe->state.configured, enable, timing, latch, (latch >> 1) & 1, path,
+                probe->state.saved, probe->state.fault);
         }
     }
     __atomic_store_n(&ri_power_busy, 0, __ATOMIC_RELEASE);

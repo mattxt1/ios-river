@@ -110,6 +110,10 @@ int main(void)
     banks[1][6] = 7;
     banks[4][0x53] = 0x8f;
     banks[3][0x0b] = 1;
+    request.newptr = NULL;
+    assert(ri_wdog_probe_sysctl(NULL, 0, &request) == 0 && !writes &&
+           strstr(response, "configured=0 enable=0 timing=0x8f"));
+    request.newptr = &command;
     assert(ri_wdog_probe_sysctl(NULL, 1, &request) == EIO && !writes);
     assert(ri_wdog_probe_sysctl(NULL, 1, &request) == ENOTSUP && !writes);
     ri_wdog_probe = (struct ri_wdog_probe){0};
