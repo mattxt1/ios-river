@@ -1,3 +1,16 @@
+## 2026-11-24: Exact RPM execution qualifies saturated rate selection
+
+Executed pinned RPM Thumb bytes offline: actual DAL resolves SYS400MHz/BIMC
+931.2MHz tables;288 apply/plugin/cap cases,16 ACTIVE/SLEEP dispatcher+KVP+
+descriptor/validation cases,48 full BIMC+coupled SYSMMNOC driver cases pass.
+KHz-only2147484 preserves inherited max/caps. Normal coherent selected rates
+hold/raise despite lower raw AP replacement; this supersedes loose uint32
+bound and unresolved compiled-table statements. Physical programming is
+intercepted. No effective minimum floor inferred from raw ACK, no active
+native adapter/device/native build. Concrete provider/access gate and retained
+owner handoff: tools/river-venus-intake/RPM-EFFECTIVE-CLOCK-QUALIFICATION.md.
+Report: outputs/venus-rpm-dispatch-final/report.json (outside git).
+
 ## 2026-11-24: Scion system-wide decoder bridge audit
 
 Pinned Scion public media sources05c5148b and device record077d97f. Fifteen
