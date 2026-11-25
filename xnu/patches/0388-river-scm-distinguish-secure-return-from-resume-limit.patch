@@ -1,0 +1,41 @@
+--- a/bsd/dev/sweet_keys.c
++++ b/bsd/dev/sweet_keys.c
+@@ -453,8 +453,11 @@
+  */
+ static int64_t
+ river_scm_call(uint64_t function, unsigned limit, uint64_t arginfo, uint64_t a0,
+-    uint64_t a1, uint64_t a2, uint64_t *r1)
+-{
++    uint64_t a1, uint64_t a2, uint64_t *r1, bool *returned)
++{
++ /* Expose completion separately from the numeric status for future PAS
++  * callers. Existing callers continue to receive their old -1 fallback. */
++ if (returned) *returned = false;
+  uint64_t call = function, quirk_x6 = 0;
+  for (unsigned retry = 0; retry < limit; retry++) {
+   register uint64_t x0 __asm__("x0") = call;
+@@ -473,6 +476,7 @@
+   quirk_x6 = x6;
+   if (x0 != 1) {
+    if (r1) *r1 = x1;
++   if (returned) *returned = true;
+    return (int64_t)x0;
+   }
+   call = 1;
+@@ -489,14 +493,14 @@
+     uint64_t a2, uint64_t *r1)
+ {
+  return river_scm_call(0x42000000ULL | ((svc & 0xff) << 8) | (cmd & 0xff),
+-     1024, arginfo, a0, a1, a2, r1);
++     1024, arginfo, a0, a1, a2, r1, NULL);
+ }
+ 
+ static int64_t
+ river_scm_atomic(uint32_t svc, uint32_t cmd, uint64_t arginfo, uint64_t a0, uint64_t a1)
+ {
+  return river_scm_call(0xc2000000ULL | ((svc & 0xff) << 8) | (cmd & 0xff),
+-     8, arginfo, a0, a1, 0, NULL);
++     8, arginfo, a0, a1, 0, NULL, NULL);
+ }
+ 
+ /* Read-only first gate for River's distinct WCNSS/Pronto WLAN subsystem.
