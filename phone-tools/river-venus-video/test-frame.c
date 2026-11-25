@@ -102,6 +102,14 @@ int main(void)
     assert(RiverCreateVenusNV12Sample(&completion, venus, sizeof(venus), false, RiverYCbCrMatrix709,
         CMTimeMake(1, 24), &rejected) == kCVReturnInvalidSize && !rejected);
     completion.payloadBytes++;
+    const uint32_t excluded[] = {RiverHFIOutputDecodeOnly, RiverHFIOutputCorrupt,
+        RiverHFIOutputCodecConfig, RiverHFIOutputTimestampInvalid, RiverHFIOutputDrop};
+    for (size_t i = 0; i < sizeof(excluded) / sizeof(*excluded); i++) {
+        completion.flags = excluded[i];
+        assert(RiverCreateVenusNV12Sample(&completion, venus, sizeof(venus), false, RiverYCbCrMatrix709,
+            CMTimeMake(1, 24), &rejected) == kCVReturnInvalidArgument && !rejected);
+    }
+    completion.flags = 0;
     completion.timestampUS = UINT64_MAX;
     assert(RiverCreateVenusNV12Sample(&completion, venus, sizeof(venus), false, RiverYCbCrMatrix709,
         CMTimeMake(1, 24), &rejected) == kCVReturnInvalidArgument && !rejected);

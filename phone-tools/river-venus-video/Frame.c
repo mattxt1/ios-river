@@ -111,7 +111,10 @@ RiverCreateVenusNV12Sample(const struct RiverHFICompletedFrame *frame, const uin
     }
     *sample = NULL;
     struct RiverVenusNV12Layout layout;
-    if (!frame || !buffer || frame->error || !RiverVenusNV12Layout(frame->width, frame->height, &layout) ||
+    const uint32_t excluded = RiverHFIOutputDecodeOnly | RiverHFIOutputCorrupt |
+        RiverHFIOutputCodecConfig | RiverHFIOutputTimestampInvalid | RiverHFIOutputDrop;
+    if (!frame || !buffer || frame->error || (frame->flags & excluded) ||
+        !RiverVenusNV12Layout(frame->width, frame->height, &layout) ||
         frame->timestampUS > INT64_MAX || frame->offset > capacity ||
         frame->payloadBytes > capacity - frame->offset) {
         return kCVReturnInvalidArgument;

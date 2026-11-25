@@ -34,6 +34,14 @@ struct RiverHFIDecodeBuffer {
     uint32_t iova, capacity, tag;
 };
 
+enum RiverHFIOutputFlag {
+    RiverHFIOutputDecodeOnly = 0x00000004,
+    RiverHFIOutputCorrupt = 0x00000008,
+    RiverHFIOutputCodecConfig = 0x00000080,
+    RiverHFIOutputTimestampInvalid = 0x00000100,
+    RiverHFIOutputDrop = 0x20000000,
+};
+
 struct RiverHFICompletedFrame {
     uint64_t timestampUS;
     uint32_t width, height, offset, payloadBytes, flags, error;
