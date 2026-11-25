@@ -1,0 +1,65 @@
+--- a/bsd/dev/river_bt_stream.h
++++ b/bsd/dev/river_bt_stream.h
+@@ -57,7 +57,7 @@
+  bool native;
+  bool trace;
+  bool reporting_mode;
+- bool vendor_completion_mode;
++ unsigned vendor_completion_mode;
+  bool reporting_owner;
+  struct river_bt_reporting reporting;
+  int trace_pid;
+@@ -484,10 +484,11 @@
+      command[1], command[2], 1};
+  unsigned opcode = command[1] | (unsigned)command[2] << 8;
+  bool shaped = river_bt.vendor_completion_mode && river_bt.reporting_owner &&
+-     river_bt_vendor_completion(opcode, command, size, event);
++     river_bt_vendor_completion(opcode, command, size, event,
++         river_bt.vendor_completion_mode == 7);
+  int error = ctl_enqueuedata(river_bt.control, river_bt.unit, event, shaped ? sizeof(event) : 7, 0);
+  if (!error && river_bt.rejected_vendor++ < 16)
+-  printf("RIVER BT: unsupported Apple vendor opcode=%#x extended_completion=%u\n", opcode, shaped);
++  printf("RIVER BT: unsupported Apple vendor opcode=%#x extended_completion=%u parameter_bytes=%u\n", opcode, shaped, command[3]);
+  return error;
+ }
+ 
+@@ -657,11 +658,11 @@
+ river_bt_register_stream(vm_offset_t smem, vm_offset_t ipc)
+ {
+  uint32_t mode = 0;
+- if (!PE_parse_boot_argn("rivbt", &mode, sizeof(mode)) || mode < 2 || mode > 6) return;
++ if (!PE_parse_boot_argn("rivbt", &mode, sizeof(mode)) || mode < 2 || mode > 7) return;
+  river_bt.native = mode >= 3;
+  river_bt.trace = mode >= 4;
+  river_bt.reporting_mode = mode >= 5;
+- river_bt.vendor_completion_mode = mode == 6;
++ river_bt.vendor_completion_mode = mode >= 6 ? mode : 0;
+  struct river_bt_smd_item items[5] = {};
+  if (!smem || !ipc || !river_bt_lookup(smem, items) ||
+      !river_bt_named_channel(smem, items[0].offset, 7, "APPS_RIVA_BT_CMD") ||
+--- a/bsd/dev/river_bt_reporting.h
++++ b/bsd/dev/river_bt_reporting.h
+@@ -63,9 +63,10 @@
+ /* The Apple vendor parser needs a return byte for its sub-opcode and
+  * a minimum response width to deliver completion. Keep Unknown HCI
+  * Command exactly as before; these bytes claim no vendor feature. Only
+- * shape the four selectors observed on River's stock startup trace. */
++ * echo sub-opcodes for the source-confirmed multiplexers. The uniform
++ * policy supplies a generic, zero-filled error envelope for other VSCs. */
+ static bool
+-river_bt_vendor_completion(unsigned opcode, const uint8_t *command, unsigned size, uint8_t event[15])
++river_bt_vendor_completion(unsigned opcode, const uint8_t *command, unsigned size, uint8_t event[15], bool uniform)
+ {
+  switch (opcode) {
+  case 0xfce2:
+@@ -78,7 +79,9 @@
+  case 0xfd48:
+   break;
+  default:
+-  return false;
++  if (!uniform)
++   return false;
++  break;
+  }
+  event[2] = 12;
+  return true;
