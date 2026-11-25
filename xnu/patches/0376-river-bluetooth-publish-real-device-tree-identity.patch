@@ -1,0 +1,100 @@
+--- a/bsd/dev/river_bt_stream.h
++++ b/bsd/dev/river_bt_stream.h
+@@ -11,7 +11,7 @@
+ #include "river_bt_h4.h"
+ #include "river_bt_reporting.h"
+ 
+-extern bool RiverBluetoothPublish(void);
++extern bool RiverBluetoothPublish(bool on_device_tree);
+ extern bool RiverBluetoothSetAddress(const uint8_t *address);
+ #define RIVER_BT_NATIVE_HELPER "/usr/local/bin/river-bluetooth-native"
+ 
+@@ -485,7 +485,7 @@
+  unsigned opcode = command[1] | (unsigned)command[2] << 8;
+  bool shaped = river_bt.vendor_completion_mode && river_bt.reporting_owner &&
+      river_bt_vendor_completion(opcode, command, size, event,
+-         river_bt.vendor_completion_mode == 7);
++         river_bt.vendor_completion_mode >= 7);
+  int error = ctl_enqueuedata(river_bt.control, river_bt.unit, event, shaped ? sizeof(event) : 7, 0);
+  if (!error && river_bt.rejected_vendor++ < 16)
+   printf("RIVER BT: unsupported Apple vendor opcode=%#x extended_completion=%u parameter_bytes=%u\n", opcode, shaped, (unsigned)command[3]);
+@@ -658,7 +658,7 @@
+ river_bt_register_stream(vm_offset_t smem, vm_offset_t ipc)
+ {
+  uint32_t mode = 0;
+- if (!PE_parse_boot_argn("rivbt", &mode, sizeof(mode)) || mode < 2 || mode > 7) return;
++ if (!PE_parse_boot_argn("rivbt", &mode, sizeof(mode)) || mode < 2 || mode > 8) return;
+  river_bt.native = mode >= 3;
+  river_bt.trace = mode >= 4;
+  river_bt.reporting_mode = mode >= 5;
+@@ -703,7 +703,7 @@
+  river_bt.available = true;
+  printf("RIVER BT: native POSIX H4 stream registered\n");
+  if (river_bt.trace) printf("RIVER BT: bounded stock startup metadata trace enabled\n");
+- if (river_bt.native && !RiverBluetoothPublish())
++ if (river_bt.native && !RiverBluetoothPublish(mode == 8))
+   printf("RIVER BT: failed to publish the iOS controller service\n");
+  lck_mtx_unlock(&river_bt_lock);
+ }
+--- a/iokit/Kernel/arm/RiverWLAN.cpp
++++ b/iokit/Kernel/arm/RiverWLAN.cpp
+@@ -6,6 +6,7 @@
+ #include <IOKit/IOLib.h>
+ #include <IOKit/IOPlatformExpert.h>
+ #include <IOKit/IOService.h>
++#include <IOKit/IODeviceTreeSupport.h>
+ #include <IOKit/IOUserClient.h>
+ #include <IOKit/IOKitKeys.h>
+ #include <libkern/c++/OSData.h>
+@@ -15,10 +16,11 @@
+ 
+ extern "C" void RiverWLANStart(const char * interface, const uint8_t * address);
+ extern "C" void MiniIONetworkStackStart(void);
+-extern "C" bool RiverBluetoothPublish(void);
++extern "C" bool RiverBluetoothPublish(bool onDeviceTree);
+ extern "C" bool RiverBluetoothSetAddress(const uint8_t *address);
+ 
+ static IOService *riverBluetoothService;
++static bool riverBluetoothOnDeviceTree;
+ 
+ class IO80211Controller : public IOService
+ {
+@@ -73,7 +75,7 @@
+ }
+ 
+ bool
+-RiverBluetoothPublish(void)
++RiverBluetoothPublish(bool onDeviceTree)
+ {
+  IOService * platform = IOService::getPlatform();
+  if (!platform) return false;
+@@ -91,6 +93,16 @@
+  }
+  riverBluetoothService = publish(service, platform, "bluetooth");
+  if (!riverBluetoothService) return false;
++ if (onDeviceTree) {
++  IORegistryEntry *root = IORegistryEntry::fromPath("/", gIODTPlane);
++  if (root) {
++   /* Publish the same service and its real address in both planes. */
++   service->setName("bluetooth", gIODTPlane);
++   riverBluetoothOnDeviceTree = service->attachToParent(root, gIODTPlane);
++   root->release();
++  }
++  IOLog("RIVER BT: DeviceTree controller attached=%u\n", riverBluetoothOnDeviceTree);
++ }
+  IOLog("RIVER BT: iOS bluetooth controller service published\n");
+  return true;
+ }
+@@ -102,6 +114,12 @@
+  OSData *data = OSData::withBytes(address, 6);
+  if (!data) return false;
+  bool set = riverBluetoothService->setProperty("local-mac-address", data);
++ if (set && riverBluetoothOnDeviceTree) {
++  IORegistryEntry *chosen = IORegistryEntry::fromPath("/chosen", gIODTPlane);
++  bool chosenSet = chosen && chosen->setProperty("mac-address-bluetooth0", data);
++  OSSafeReleaseNULL(chosen);
++  IOLog("RIVER BT: DeviceTree verified controller identity published=%u\n", chosenSet);
++ }
+  data->release();
+  return set;
+ }
