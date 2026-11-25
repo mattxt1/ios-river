@@ -1,0 +1,458 @@
+--- a/bsd/dev/sweet_keys.c
++++ b/bsd/dev/sweet_keys.c
+@@ -4854,6 +4854,7 @@
+             NULL, 0, river_audio_prereq_sysctl, "A", "River read-only codec prerequisites");
+ #include "river_codec_probe.h"
+ #include "river_adsp_probe.h"
++#include "river_venus_power_test.h"
+ static uint64_t
+ ri_ns_since(uint64_t t0)
+ {
+--- /dev/null
++++ b/bsd/dev/river_venus_power_test.h
+@@ -0,0 +1,445 @@
++/* Isolated parent Venus GDSC probe using the existing ADSP floor. */
++
++#ifndef RIVER_VENUS_POWER_DOMAIN_H
++#define RIVER_VENUS_POWER_DOMAIN_H
++
++
++enum RiverVenusDomain { RiverVenusParent, RiverVenusCore0 };
++enum RiverVenusWrite { RiverVenusWriteConfirmed, RiverVenusWriteUnchanged, RiverVenusWriteUnknown };
++enum RiverVenusDomainState { RiverVenusDomainIdle, RiverVenusDomainOwned, RiverVenusDomainQuarantined };
++
++struct RiverVenusDomainLease {
++    enum RiverVenusDomainState phase;
++    uint32_t originalTiming;
++};
++
++/* Implemented by the serialized kernel provider, after its clock and bus
++ * leases are held. No AP writes are allowed while another owner is active.
++ */
++struct RiverVenusDomainIO {
++    bool (*ownsDependencies)(void *context, enum RiverVenusDomain domain);
++    bool (*read)(void *context, enum RiverVenusDomain domain, uint32_t *value);
++    enum RiverVenusWrite (*writeMasked)(void *context, enum RiverVenusDomain domain, uint32_t expected,
++                                       uint32_t mask, uint32_t value);
++    void (*waitUS)(void *context, unsigned delay);
++};
++
++bool RiverVenusDomainEnable(enum RiverVenusDomain domain, struct RiverVenusDomainLease *state,
++    const struct RiverVenusDomainIO *io, void *context);
++/* The caller qualifies DMA, firmware and IRQ quiescence before release. */
++bool RiverVenusDomainDisable(enum RiverVenusDomain domain, struct RiverVenusDomainLease *state,
++    const struct RiverVenusDomainIO *io, void *context, bool quiesced);
++
++#endif
++
++
++/* Exact Motorola gdsc.c with River's software-controlled, unclamped
++ * Venus parent/core0 devices. Mode, retention and reset stay unchanged.
++ */
++static const uint32_t powered = UINT32_C(1) << 31;
++static const uint32_t hardwareControl = UINT32_C(1) << 1;
++static const uint32_t softwareOverride = UINT32_C(1) << 2;
++static const uint32_t softwareCollapse = UINT32_C(1);
++static const uint32_t timingMask = UINT32_C(0x00fff000);
++static const uint32_t stockTiming = UINT32_C(0x00282000);
++
++static bool set_power(enum RiverVenusDomain domain, struct RiverVenusDomainLease *state,
++    const struct RiverVenusDomainIO *io, void *context, bool on)
++{
++    uint32_t value;
++    if ((domain != RiverVenusParent && domain != RiverVenusCore0) ||
++        !state || state->phase != (on ? RiverVenusDomainIdle : RiverVenusDomainOwned) ||
++        !io->ownsDependencies(context, domain) || !io->read(context, domain, &value)) {
++        return false;
++    }
++    const uint32_t mask = powered | hardwareControl | softwareOverride | softwareCollapse;
++    if ((value & mask) != (on ? softwareCollapse : powered)) {
++        /* Do not change a hardware-controlled or externally held domain. */
++        return false;
++    }
++    if (on) {
++        state->originalTiming = value & timingMask;
++        if (state->originalTiming != stockTiming) {
++            state->phase = RiverVenusDomainQuarantined;
++            enum RiverVenusWrite timing = io->writeMasked(context, domain, value, timingMask, stockTiming);
++            if (timing == RiverVenusWriteUnchanged) {
++                state->phase = RiverVenusDomainIdle;
++                return false;
++            }
++            if (timing != RiverVenusWriteConfirmed || !io->read(context, domain, &value) ||
++                (value & (mask | timingMask)) != (softwareCollapse | stockTiming)) {
++                return false;
++            }
++        }
++    }
++    enum RiverVenusWrite result = io->writeMasked(context, domain, value, softwareCollapse,
++        on ? 0 : softwareCollapse);
++    if (result == RiverVenusWriteUnchanged) {
++        return false;
++    }
++    state->phase = RiverVenusDomainQuarantined;
++    if (result != RiverVenusWriteConfirmed) {
++        return false;
++    }
++    io->waitUS(context, 1);
++    for (unsigned i = 0; i < 100; i++) {
++        if (!io->read(context, domain, &value) || (value & (hardwareControl | softwareOverride))) {
++            return false;
++        }
++        if ((value & mask) == (on ? powered : softwareCollapse)) {
++            if (on) {
++                io->waitUS(context, 2);
++                if (!io->read(context, domain, &value) || (value & mask) != powered) {
++                    return false;
++                }
++            }
++            if (!on && (value & timingMask) != state->originalTiming) {
++                if (io->writeMasked(context, domain, value, timingMask, state->originalTiming) !=
++                        RiverVenusWriteConfirmed || !io->read(context, domain, &value) ||
++                    (value & (mask | timingMask)) != (softwareCollapse | state->originalTiming)) {
++                    return false;
++                }
++            }
++            state->phase = on ? RiverVenusDomainOwned : RiverVenusDomainIdle;
++            return true;
++        }
++        io->waitUS(context, 1);
++    }
++    return false;
++}
++
++bool RiverVenusDomainEnable(enum RiverVenusDomain domain, struct RiverVenusDomainLease *state,
++    const struct RiverVenusDomainIO *io, void *context)
++{
++    return set_power(domain, state, io, context, true);
++}
++
++bool RiverVenusDomainDisable(enum RiverVenusDomain domain, struct RiverVenusDomainLease *state,
++    const struct RiverVenusDomainIO *io, void *context, bool quiesced)
++{
++    return quiesced && set_power(domain, state, io, context, false);
++}
++
++#ifndef RIVER_VENUS_CLOCK_H
++#define RIVER_VENUS_CLOCK_H
++
++
++enum RiverVenusClockRegister {
++    RiverVenusClockCommand = 0x4c000,
++    RiverVenusClockConfig = 0x4c004,
++    RiverVenusClockM = 0x4c008,
++    RiverVenusClockN = 0x4c00c,
++    RiverVenusClockD = 0x4c010,
++};
++
++struct RiverVenusClockIO {
++    /* Require exclusive RCG, both child clocks disabled, stock GPLL0 at
++     * 800 MHz and the verified low-SVS voltage floor under a shared lease. */
++    bool (*ready)(void *context);
++    bool (*read)(void *context, enum RiverVenusClockRegister reg, uint32_t *value);
++    enum RiverVenusWrite (*write)(void *context, enum RiverVenusClockRegister reg, uint32_t mask, uint32_t value);
++    void (*waitUS)(void *context, unsigned delay);
++};
++
++struct RiverVenusClockState {
++    uint32_t original[4];
++    enum RiverVenusDomainState phase;
++};
++
++bool RiverVenusClockConfigure(struct RiverVenusClockState *state, const struct RiverVenusClockIO *io, void *context);
++bool RiverVenusClockRestore(struct RiverVenusClockState *state, const struct RiverVenusClockIO *io, void *context);
++
++#endif
++
++
++enum { ConfigMask = 0x371f, Update = 1, Dirty = 0xf0 };
++
++static const enum RiverVenusClockRegister fields[] = {
++    RiverVenusClockM, RiverVenusClockN, RiverVenusClockD, RiverVenusClockConfig,
++};
++
++static bool stable(const struct RiverVenusClockIO *io, void *context)
++{
++    uint32_t command;
++    return io->ready(context) && io->read(context, RiverVenusClockCommand, &command) &&
++        !(command & (Update | Dirty));
++}
++
++static bool apply(const struct RiverVenusClockIO *io, void *context, const uint32_t config[4])
++{
++    for (unsigned i = 0; i < 4; i++) {
++        uint32_t mask = i == 3 ? ConfigMask : UINT32_MAX;
++        if (!io->ready(context) || io->write(context, fields[i], mask, config[i] & mask) != RiverVenusWriteConfirmed) {
++            return false;
++        }
++    }
++    if (!io->ready(context) || io->write(context, RiverVenusClockCommand, Update, Update) != RiverVenusWriteConfirmed) {
++        return false;
++    }
++    for (unsigned i = 0; i < 500; i++) {
++        uint32_t command;
++        if (!io->ready(context) || !io->read(context, RiverVenusClockCommand, &command)) {
++            return false;
++        }
++        if (!(command & (Update | Dirty))) {
++            for (unsigned field = 0; field < 4; field++) {
++                uint32_t actual;
++                uint32_t mask = field == 3 ? ConfigMask : UINT32_MAX;
++                if (!io->read(context, fields[field], &actual) || (actual & mask) != (config[field] & mask)) {
++                    return false;
++                }
++            }
++            return true;
++        }
++        io->waitUS(context, 1);
++    }
++    return false;
++}
++
++bool RiverVenusClockConfigure(struct RiverVenusClockState *state, const struct RiverVenusClockIO *io, void *context)
++{
++    if (!state || state->phase != RiverVenusDomainIdle || !stable(io, context)) {
++        return false;
++    }
++    for (unsigned i = 0; i < 4; i++) {
++        if (!io->read(context, fields[i], &state->original[i])) {
++            return false;
++        }
++    }
++    if (!stable(io, context)) {
++        return false;
++    }
++    /* Motorola F(114290000, gpll0_main_div2, 3.5, 0, 0). The D
++     * register receives ~N even when the M/N divider is disabled. */
++    const uint32_t selected[] = {0, 0, UINT32_MAX, 0x406};
++    state->phase = RiverVenusDomainQuarantined;
++    if (!apply(io, context, selected)) {
++        return false;
++    }
++    state->phase = RiverVenusDomainOwned;
++    return true;
++}
++
++bool RiverVenusClockRestore(struct RiverVenusClockState *state, const struct RiverVenusClockIO *io, void *context)
++{
++    if (!state || state->phase == RiverVenusDomainIdle || !stable(io, context)) {
++        return false;
++    }
++    state->phase = RiverVenusDomainQuarantined;
++    if (!apply(io, context, state->original)) {
++        return false;
++    }
++    state->phase = RiverVenusDomainIdle;
++    return true;
++}
++
++/* MSM8953 Venus GCC adapter. Place after the River MMIO primitives.
++ * The owner supplies the serialized, scoped dependency proof. */
++struct ri_venus_gcc_port {
++    vm_offset_t gcc;
++    bool (*verify)(struct ri_venus_gcc_port *port, enum RiverVenusDomain domain, bool branches_off);
++};
++
++static bool ri_venus_gcc_bind(struct ri_venus_gcc_port *port)
++{
++    port->gcc = ri_map(0x0184c000);
++    return port->gcc != 0;
++}
++
++static void ri_venus_gcc_wait(void *context, unsigned us)
++{
++    (void)context;
++    delay(us);
++}
++
++static bool ri_venus_gcc_owns(void *context, enum RiverVenusDomain domain)
++{
++    struct ri_venus_gcc_port *port = context;
++    return port->gcc && port->verify && port->verify(port, domain, false);
++}
++
++static unsigned ri_venus_gcc_domain_offset(enum RiverVenusDomain domain)
++{
++    return domain == RiverVenusParent ? 0x18 : domain == RiverVenusCore0 ? 0x28 : 0;
++}
++
++static bool ri_venus_gcc_domain_read(void *context, enum RiverVenusDomain domain, uint32_t *value)
++{
++    struct ri_venus_gcc_port *port = context;
++    unsigned offset = ri_venus_gcc_domain_offset(domain);
++    if (!offset || !ri_venus_gcc_owns(context, domain)) {
++        return false;
++    }
++    *value = ri_rd(port->gcc, offset);
++    return true;
++}
++
++static enum RiverVenusWrite ri_venus_gcc_domain_set(void *context, enum RiverVenusDomain domain,
++    uint32_t expected, uint32_t mask, uint32_t value)
++{
++    struct ri_venus_gcc_port *port = context;
++    uint32_t actual;
++    if ((mask != 1 && mask != 0x00fff000) || (value & ~mask) ||
++        !ri_venus_gcc_domain_read(port, domain, &actual) || actual != expected || (actual & 6)) {
++        return RiverVenusWriteUnchanged;
++    }
++    unsigned offset = ri_venus_gcc_domain_offset(domain);
++    ri_wr(port->gcc, offset, (actual & ~mask) | value);
++    return (ri_rd(port->gcc, offset) & mask) == value ? RiverVenusWriteConfirmed : RiverVenusWriteUnknown;
++}
++
++static const struct RiverVenusDomainIO ri_venus_domain_io = {
++    .ownsDependencies = ri_venus_gcc_owns,
++    .read = ri_venus_gcc_domain_read,
++    .writeMasked = ri_venus_gcc_domain_set,
++    .waitUS = ri_venus_gcc_wait,
++};
++
++static bool ri_venus_gcc_clock_ready(void *context)
++{
++    struct ri_venus_gcc_port *port = context;
++    return port->gcc && port->verify && port->verify(port, RiverVenusParent, true) &&
++        !(ri_rd(port->gcc, 0x1c) & 3) && !(ri_rd(port->gcc, 0x2c) & 3);
++}
++
++static bool ri_venus_gcc_clock_read(void *context, enum RiverVenusClockRegister reg, uint32_t *value)
++{
++    struct ri_venus_gcc_port *port = context;
++    if ((unsigned)reg < RiverVenusClockCommand || (unsigned)reg > RiverVenusClockD || (reg & 3) ||
++        !ri_venus_gcc_clock_ready(port)) {
++        return false;
++    }
++    *value = ri_rd(port->gcc, reg - RiverVenusClockCommand);
++    return true;
++}
++
++static enum RiverVenusWrite ri_venus_gcc_clock_write(void *context, enum RiverVenusClockRegister reg,
++    uint32_t mask, uint32_t value)
++{
++    struct ri_venus_gcc_port *port = context;
++    uint32_t permitted = reg == RiverVenusClockCommand ? 1 : reg == RiverVenusClockConfig ? 0x371f : UINT32_MAX;
++    uint32_t actual;
++    if (mask != permitted || (value & ~mask) || !ri_venus_gcc_clock_read(port, reg, &actual)) {
++        return RiverVenusWriteUnchanged;
++    }
++    unsigned offset = reg - RiverVenusClockCommand;
++    ri_wr(port->gcc, offset, (actual & ~mask) | value);
++    /* The update bit is consumed by hardware. Completion is established by
++     * the caller's bounded poll rather than a synchronous bit comparison. */
++    return reg == RiverVenusClockCommand || (ri_rd(port->gcc, offset) & mask) == value ?
++        RiverVenusWriteConfirmed : RiverVenusWriteUnknown;
++}
++
++static const struct RiverVenusClockIO ri_venus_clock_io = {
++    .ready = ri_venus_gcc_clock_ready,
++    .read = ri_venus_gcc_clock_read,
++    .write = ri_venus_gcc_clock_write,
++    .waitUS = ri_venus_gcc_wait,
++};
++
++enum ri_venus_branch { RI_VENUS_CORE, RI_VENUS_CORE0, RI_VENUS_AHB, RI_VENUS_AXI, RI_VENUS_BRANCHES };
++
++static bool ri_venus_branch_status(uint32_t value, bool running)
++{
++    unsigned status = value >> 28;
++    return running ? status == 0 || status == 2 : status == 8;
++}
++
++static enum RiverVenusWrite ri_venus_gcc_branch(struct ri_venus_gcc_port *port,
++    enum ri_venus_branch branch, bool enable)
++{
++    static const unsigned offsets[RI_VENUS_BRANCHES] = {0x1c, 0x2c, 0x20, 0x24};
++    if ((unsigned)branch >= RI_VENUS_BRANCHES || !ri_venus_gcc_owns(port,
++            branch == RI_VENUS_CORE0 ? RiverVenusCore0 : RiverVenusParent)) {
++        return RiverVenusWriteUnchanged;
++    }
++    unsigned off = offsets[branch];
++    uint32_t current = ri_rd(port->gcc, off);
++    if ((current & 3) != (enable ? 0 : 1) || !ri_venus_branch_status(current, !enable)) {
++        return RiverVenusWriteUnchanged;
++    }
++    ri_wr(port->gcc, off, (current & ~1U) | enable);
++    for (unsigned i = 0; i < 500; i++) {
++        current = ri_rd(port->gcc, off);
++        if ((current & 3) == (unsigned)enable && ri_venus_branch_status(current, enable)) {
++            return RiverVenusWriteConfirmed;
++        }
++        delay(1);
++    }
++    return RiverVenusWriteUnknown;
++}
++
++/* Opt-in parent power-domain qualification with Venus firmware stopped. */
++static int ri_venus_domain_probe_attempted;
++
++static bool ri_venus_domain_probe_opted_in(void)
++{
++    DTEntry root;
++    const void *property;
++    unsigned size;
++    return SecureDTLookupEntry(NULL, "/", &root) == kSuccess &&
++        SecureDTGetProperty(root, "river-venus-gdsc-test", &property, &size) == kSuccess &&
++        size == sizeof(uint32_t) && *(const uint32_t *)property == 1;
++}
++
++static bool ri_venus_domain_probe_owner(struct ri_venus_gcc_port *port,
++    enum RiverVenusDomain domain, bool branchesOff)
++{
++    lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
++    if (domain != RiverVenusParent || branchesOff || ri_adsp_start.vote_attempts != 0xf ||
++        ri_adsp_start.vote_acks != 0xf) {
++        return false;
++    }
++    /* This experiment touches the parent GDSCR only. Both controller
++     * roots and both interface branches must still be gated. */
++    static const unsigned clocks[] = {0x1c, 0x2c, 0x20, 0x24};
++    for (unsigned i = 0; i < sizeof(clocks) / sizeof(*clocks); i++) {
++        uint32_t branch = ri_rd(port->gcc, clocks[i]);
++        if ((branch & 0xf0000003) != 0x80000000) {
++            return false;
++        }
++    }
++    return ri_rd(port->gcc, 0x28) == 0x00222001;
++}
++
++static int ri_venus_domain_probe_sysctl SYSCTL_HANDLER_ARGS
++{
++    if (!kauth_cred_issuser(kauth_cred_get())) {
++        return EPERM;
++    }
++    uint32_t operation;
++    if (!req->oldptr || req->oldlen < 256 || !req->newptr || req->newlen != sizeof(operation) ||
++        SYSCTL_IN(req, &operation, sizeof(operation)) || operation != 1) {
++        return EINVAL;
++    }
++    if (!ri_venus_domain_probe_opted_in()) {
++        return ENOTSUP;
++    }
++
++    struct ri_venus_gcc_port port = {.verify = ri_venus_domain_probe_owner};
++    struct RiverVenusDomainLease lease = {0};
++    uint32_t before = 0, on_value = 0, after = 0;
++    bool attempted = false;
++    bool cycle = false;
++    lck_mtx_lock(&ri_adsp_lock);
++    unsigned floor = ri_adsp_start.vote_acks;
++    if (!ri_venus_domain_probe_attempted && floor == 0xf && ri_venus_gcc_bind(&port) &&
++        ri_venus_gcc_domain_read(&port, RiverVenusParent, &before) && before == 0x00222001) {
++        ri_venus_domain_probe_attempted = 1;
++        attempted = true;
++        if (RiverVenusDomainEnable(RiverVenusParent, &lease, &ri_venus_domain_io, &port)) {
++            on_value = ri_rd(port.gcc, 0x18);
++            cycle = RiverVenusDomainDisable(RiverVenusParent, &lease, &ri_venus_domain_io, &port, true);
++        }
++        after = ri_rd(port.gcc, 0x18);
++    }
++    lck_mtx_unlock(&ri_adsp_lock);
++    char result[256];
++    snprintf(result, sizeof(result), "floor_ack=%#x attempted=%u before=%#x on=%#x after=%#x "
++        "restored=%u phase=%u firmware_started=0", floor, attempted, before, on_value, after,
++        attempted && cycle && after == before, (unsigned)lease.phase);
++    return sysctl_handle_string(oidp, result, 0, req);
++}
++
++SYSCTL_PROC(_debug, OID_AUTO, river_venus_parent_gdsc_test, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
++    NULL, 0, ri_venus_domain_probe_sysctl, "A", "Cycle the isolated Venus parent domain once");
