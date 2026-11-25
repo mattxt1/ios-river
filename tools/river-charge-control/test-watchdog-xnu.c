@@ -81,7 +81,8 @@ static bool ri_spmi_write_locked(vm_offset_t addr, unsigned reg, uint8_t value, 
     assert(held && (addr == 0x02428000 || addr == 0x02408000));
     *timeout = false;
     if (addr == 0x02428000) {
-        assert((reg == 0x51 || reg == 0x53) && banks[1][0x42] == 0 && banks[1][0x06] == 7);
+        assert((reg == 0x51 || reg == 0x53 || (reg == 0x43 && value == 1)) &&
+            banks[1][0x42] == 0 && banks[1][0x06] == 7);
         banks[5][reg] = value;
     } else {
         assert(reg == RIVER_CHGR_ENABLE || reg == RIVER_CHGR_FCC || reg == RIVER_CHGR_FV);
@@ -186,12 +187,15 @@ int main(void)
     banks[5][0x18] = 0;
     command = 3;
     assert(!ri_wdog_probe_sysctl(NULL, 3, &request) && writes == 12 && strstr(response, "configured=1"));
+    command = 4;
+    assert(!ri_wdog_probe_sysctl(NULL, 4, &request) && writes == 13 && banks[5][0x43] == 1);
+    assert(ri_wdog_probe_sysctl(NULL, 4, &request) == ENOTSUP && writes == 13);
     banks[5][0x10] = 2;
     request.newptr = NULL;
     assert(!ri_wdog_probe_sysctl(NULL, 0, &request) && strstr(response, "latch=0 bark=1") &&
            strstr(response, "realtime=0x2"));
     request.newptr = &command;
     command = 2;
-    assert(!ri_wdog_probe_sysctl(NULL, 2, &request) && writes == 14 && strstr(response, "saved=0"));
+    assert(!ri_wdog_probe_sysctl(NULL, 2, &request) && writes == 15 && strstr(response, "saved=0"));
     puts("River attached-source watchdog mode is explicit and preserves charger disable.");
 }

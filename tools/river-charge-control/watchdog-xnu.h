@@ -14,6 +14,7 @@ struct ri_wdog_probe {
     bool routed;
     bool route_attempted;
     bool attempted;
+    bool pet_attempted;
     unsigned preparing;
 };
 
@@ -147,6 +148,25 @@ static const struct river_wdog_backend ri_wdog_io = {
 };
 
 static bool
+ri_wdog_pet_configured(struct ri_wdog_probe *probe)
+{
+    uint8_t enable, timing;
+    uint32_t latch, realtime;
+    if (!probe->state.configured || probe->state.fault || !ri_wdog_source(probe) ||
+        !ri_wdog_read(probe, RIVER_WDOG_ENABLE, &enable) || (enable & 0xc2) != 0x42 ||
+        !ri_wdog_read(probe, RIVER_WDOG_TIMING, &timing) || (timing & 0x8f) != 0x83 ||
+        !ri_wdog_sample(probe, RI_WDOG_MISC, 0x18, &latch) || (latch & 2) ||
+        !ri_wdog_sample(probe, RI_WDOG_MISC, 0x10, &realtime) || (realtime & 2) || !ri_spmi_acquire()) {
+        return false;
+    }
+    bool timeout = false;
+    /* Motorola smblib_handle_wdog_bark writes this command directly. */
+    bool observed = ri_wdog_route_valid(probe) && ri_spmi_write_locked(probe->writer, 0x43, 1, &timeout);
+    ri_spmi_release(timeout);
+    return observed;
+}
+
+static bool
 ri_wdog_opted_in(void)
 {
     DTEntry root;
@@ -202,6 +222,11 @@ ri_wdog_probe_sysctl SYSCTL_HANDLER_ARGS
         }
     } else if (arg2 == 2 && probe->state.saved) {
         error = river_wdog_restore(&probe->state, &ri_wdog_io, probe) ? 0 : EIO;
+    } else if (arg2 == 4 && !probe->pet_attempted && probe->state.configured) {
+        probe->pet_attempted = true;
+        probe->preparing = 3;
+        error = ri_wdog_pet_configured(probe) ? 0 : EIO;
+        probe->preparing = 0;
     } else if (arg2 == 0 && probe->routed) {
         error = 0;
     }
@@ -236,3 +261,5 @@ SYSCTL_PROC(_debug, OID_AUTO, river_wdog_restore_test, CTLTYPE_STRING | CTLFLAG_
     NULL, 2, ri_wdog_probe_sysctl, "A", "Restore River watchdog configuration while charging is disabled");
 SYSCTL_PROC(_debug, OID_AUTO, river_wdog_arm_present_test, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
     NULL, 3, ri_wdog_probe_sysctl, "A", "Prepare a River watchdog test with qualified USB input present");
+SYSCTL_PROC(_debug, OID_AUTO, river_wdog_pet_present_test, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
+    NULL, 4, ri_wdog_probe_sysctl, "A", "Send one watchdog pet while charging remains disabled");
