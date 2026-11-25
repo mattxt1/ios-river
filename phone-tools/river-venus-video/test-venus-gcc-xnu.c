@@ -45,8 +45,9 @@ static uint32_t opt_in;
 static int ri_adsp_lock;
 static struct { unsigned vote_attempts, vote_acks; } ri_adsp_start;
 struct sysctl_req { const void *newptr; size_t newlen; char *oldptr; size_t oldlen; };
-#define SYSCTL_HANDLER_ARGS (void *oidp, struct sysctl_req *req)
+#define SYSCTL_HANDLER_ARGS (void *oidp __attribute__((unused)), struct sysctl_req *req)
 #define SYSCTL_IN(req, value, size) (memcpy((value), (req)->newptr, (size)), 0)
+#define SYSCTL_OUT(req, value, size) mock_copyout((req), (value), (size))
 #define SYSCTL_PROC(...)
 #define LCK_MTX_ASSERT_OWNED 1
 #define kSuccess 0
@@ -68,10 +69,10 @@ static int kauth_cred_get(void) { return 0; }
 static void lck_mtx_assert(int *lock, int state) { assert(*lock == 1 && state == 1); }
 static void lck_mtx_lock(int *lock) { assert(!*lock); *lock = 1; }
 static void lck_mtx_unlock(int *lock) { assert(*lock == 1); *lock = 0; }
-static int sysctl_handle_string(void *oid, const char *line, int length, struct sysctl_req *req)
+static int mock_copyout(struct sysctl_req *req, const char *line, size_t length)
 {
-    assert(!oid && !length && strlen(line) < req->oldlen);
-    strcpy(req->oldptr, line);
+    assert(length == strlen(line) + 1 && length <= req->oldlen);
+    memcpy(req->oldptr, line, length);
     return 0;
 }
 

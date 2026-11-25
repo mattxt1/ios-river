@@ -67,7 +67,7 @@ static int ri_venus_domain_probe_sysctl SYSCTL_HANDLER_ARGS
     snprintf(result, sizeof(result), "floor_ack=%#x attempted=%u before=%#x on=%#x after=%#x "
         "restored=%u phase=%u firmware_started=0", floor, attempted, before, on_value, after,
         attempted && cycle && after == before, (unsigned)lease.phase);
-    return sysctl_handle_string(oidp, result, 0, req);
+    return SYSCTL_OUT(req, result, strlen(result) + 1);
 }
 
 SYSCTL_PROC(_debug, OID_AUTO, river_venus_parent_gdsc_test, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
