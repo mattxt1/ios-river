@@ -1,3 +1,19 @@
+## 2026-11-24: Inactive bounded Venus MODE restoration candidate
+
+Added a controller-only private MODE0→2→0 episode over the real retained fabric
+hold and existing provider. 84 ASan/UBSan cases, strict arm64 compile with DSB
+completion, and two-header patch fixture pass. Exact linked ed9bcde manifest,
+touched sources and archived kernel hash match. Physical namespace verifier
+rejects cross-SNOC/MMSS aliases and missing AP attribution. Indirect callbacks
+resolve Venus writes to fixed GCC, not MODE; generic physical mappings and
+GPU paths are explicitly scoped in PRIVATE-MODE-EPISODE.md. Source establishes
+stock AP responsibility, not runtime or secure-world exclusivity. The candidate
+has no trigger/authority binder; main must establish current exclusive/no-DMA
+serialization inside a fresh actual grant window. MODE/BKE/GCC changes poison
+rather than blind retry; BKE is read-only and retained fabric votes never lower.
+No device, camera, native build or coordinator-source edits. Reports outside
+Git under outputs/venus-private-mode-*; all device decisions remain in main.
+
 ## 2026-11-24: Retained-grant physical fabric observer
 
 Resolved exact RPM SYS/BIMC branch+domain records and passive HAL operations,
