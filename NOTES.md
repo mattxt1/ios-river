@@ -5,6 +5,24 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Venus RAM reservation live PASS; isolated providers implemented (2026-11-24 Eastern)
+
+Main qualified E81A518A-2782-3723-A081-6C69639A09F8:512 excluded/0 valid,
+adjacent pages valid, same-boot passive GCC read/replay equal and helpers cleaned.
+Saved evidence verifier passes without new hardware access. Venus branches off;
+crypto inherited votes7/CFG113 and accepted branch encodings, not owned leases.
+New callback-backed crypto vote provider preserves inherited/unrelated bits,
+never writes rate/CMD/CFG, polls stock branch states with500-iteration budgets
+and quarantines unknown completion.356 ASan/UBSan mocked-I/O cases pass.
+Exact bus sources resolve Venus63 path and crypto55 path, AP-owned QoS versus
+remote RPM nodes; both stock clients also vote DUAL/sleep, not active-only.
+Fixed client provider and overflow-checked LEG aggregation pass100068 host
+cases, including100000 comparisons to extracted stock arithmetic;29 graph/
+source fixtures pass. These are unwired components: actual RPM/clock backend,
+shared-writer ownership and GDSC/cache/secure/DMA/IRQ contracts still required.
+`tools/river-venus-intake/PROVIDERS.md` has exact routes, dependencies, limitations.
+No new device/camera/native build or observer; main coordinates all such actions.
+
 ## Venus live geometry qualified; passive GCC candidate ready (2026-11-24 Eastern)
 
 Main reports final ABL FDT covers proposed80000000..80800000 with zero fixed
