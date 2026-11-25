@@ -1,0 +1,309 @@
+--- a/bsd/dev/sweet_keys.c
++++ b/bsd/dev/sweet_keys.c
+@@ -4856,6 +4856,7 @@
+ #include "river_adsp_probe.h"
+ #include "river_venus_power_test.h"
+ #include "river_venus_smmu_caps.h"
++#include "river_venus_fabric_test.h"
+ static uint64_t
+ ri_ns_since(uint64_t t0)
+ {
+--- /dev/null
++++ b/bsd/dev/river_venus_fabric_test.h
+@@ -0,0 +1,296 @@
++#ifndef RIVER_VENUS_FABRIC_HOLD_H
++#define RIVER_VENUS_FABRIC_HOLD_H
++
++
++enum RiverFabricRateTarget { RiverFabricSYSMMNOC, RiverFabricBIMC };
++enum RiverFabricRateContext { RiverFabricActive, RiverFabricDual };
++enum RiverFabricRateResult {
++    RiverFabricRateNotSent, RiverFabricRateAcked, RiverFabricRateUncertain,
++};
++
++struct RiverFabricRateReply {
++    enum RiverFabricRateResult result;
++    uint32_t id;
++};
++
++enum RiverFabricHoldPhase { RiverFabricFresh, RiverFabricRetained, RiverFabricQuarantined };
++
++struct RiverFabricHold {
++    enum RiverFabricHoldPhase phase;
++    unsigned attempted;
++    struct RiverFabricRateReply replies[4];
++};
++
++struct RiverFabricHoldIO {
++    /* Owner must prove the running RPM policy, resource alias ownership,
++     * matching retained ACTIVE/DUAL contract and an exclusive AP channel. */
++    bool (*qualified)(void *context);
++    struct RiverFabricRateReply (*request)(void *context, enum RiverFabricRateTarget target,
++        enum RiverFabricRateContext set, uint32_t khz);
++};
++
++enum { RiverFabricStockHandoffKHz = 2147484 };
++
++/* Source-qualified, boot-retained requests. Keep partial writes until reboot
++ * and make no additional hardware request after ambiguity. ACK identifies a
++ * request, not an unconditional effective clock rate or MMIO admission. */
++bool RiverVenusHoldFabric(struct RiverFabricHold *hold, const struct RiverFabricHoldIO *io, void *context);
++
++#endif
++
++bool
++RiverVenusHoldFabric(struct RiverFabricHold *hold, const struct RiverFabricHoldIO *io, void *context)
++{
++    if (!hold || !io || !io->qualified || !io->request || hold->phase != RiverFabricFresh ||
++        hold->attempted || !io->qualified(context)) {
++        return false;
++    }
++    hold->phase = RiverFabricQuarantined;
++    uint32_t last = 0;
++    for (unsigned index = 0; index < 4; index++) {
++        if (!io->qualified(context)) {
++            return false;
++        }
++        hold->attempted++;
++        struct RiverFabricRateReply reply = io->request(context, index % 2 == 0 ? RiverFabricSYSMMNOC : RiverFabricBIMC,
++            index < 2 ? RiverFabricActive : RiverFabricDual, RiverFabricStockHandoffKHz);
++        hold->replies[index] = reply;
++        if (reply.result != RiverFabricRateAcked || reply.id <= last) {
++            return false;
++        }
++        last = reply.id;
++    }
++    if (!io->qualified(context)) {
++        return false;
++    }
++    hold->phase = RiverFabricRetained;
++    return true;
++}
++/* Include after the existing shared RPM transport and VenusFabricHold.c.
++ * No entry point. The caller must already own ri_rpm_lock and the fixed
++ * resources for this same-boot source profile. */
++struct ri_venus_fabric_hold_port {
++    vm_offset_t smem, aux, ipc;
++    bool (*owns)(struct ri_venus_fabric_hold_port *);
++};
++
++static bool
++ri_venus_fabric_hold_qualified(void *context)
++{
++    struct ri_venus_fabric_hold_port *port = context;
++    lck_mtx_assert(&ri_rpm_lock, LCK_MTX_ASSERT_OWNED);
++    return port && port->smem && port->aux && port->ipc && port->owns && port->owns(port) &&
++        ri_rpm_channel.ready && ri_rpm_layout(port->smem);
++}
++
++static struct RiverFabricRateReply
++ri_venus_fabric_hold_request(void *context, enum RiverFabricRateTarget target, enum RiverFabricRateContext set,
++    uint32_t khz)
++{
++    struct ri_venus_fabric_hold_port *port = context;
++    const uint32_t type = target == RiverFabricSYSMMNOC ? 0x316b6c63 : 0x326b6c63;
++    const uint32_t resource = target == RiverFabricSYSMMNOC ? 2 : 0;
++    uint32_t id = 0;
++    if ((target != RiverFabricSYSMMNOC && target != RiverFabricBIMC) ||
++        (set != RiverFabricActive && set != RiverFabricDual) || khz != RiverFabricStockHandoffKHz ||
++        !ri_venus_fabric_hold_qualified(port)) {
++        return (struct RiverFabricRateReply){RiverFabricRateNotSent, 0};
++    }
++    const struct ri_rpm_kv rate = {0x007a484b, khz};
++    const int response = ri_rpm_request_locked(port->aux, port->ipc, false, set, type, resource, &rate, 1, &id);
++    return (struct RiverFabricRateReply){
++        !id ? RiverFabricRateNotSent : response == RI_RPM_REPLY_ACK ? RiverFabricRateAcked : RiverFabricRateUncertain, id};
++}
++
++static const struct RiverFabricHoldIO ri_venus_fabric_hold_io = {
++    .qualified = ri_venus_fabric_hold_qualified,
++    .request = ri_venus_fabric_hold_request,
++};
++/* Include after the exact VenusFabricHoldXNU.h and its retained hold types.
++ * Controller-only: caller holds ri_rpm_lock and the current awake GCC aperture
++ * access lease. No registration triggers capture. No request or write here.
++ */
++#ifndef RIVER_VENUS_FABRIC_LIVE_OBSERVER_H
++#define RIVER_VENUS_FABRIC_LIVE_OBSERVER_H
++struct ri_vfl_gcc {uint32_t sys[3],bimc[3];}; /* CMD, CFG, CBCR */
++enum ri_vfl_phase {RI_VFL_NOT_TRIGGERED,RI_VFL_GRANT_GATED,RI_VFL_GCC_MAP_FAILED,
++ RI_VFL_GCC_NOT_READY,RI_VFL_FABRIC_MAP_FAILED,RI_VFL_GRANT_LOST,RI_VFL_CHANGED,RI_VFL_COMPLETE,RI_VFL_BUSY};
++struct ri_vfl_record {enum ri_vfl_phase phase;unsigned maps,gcc_reads,fabric_reads,grant_checks;struct ri_vfl_gcc before,after;uint32_t mode[2],bke[2];};
++static int ri_vfl_state,ri_vfl_error;
++static struct ri_vfl_record ri_vfl_record;
++static char ri_vfl_result[512];
++static char ri_vfl_initial[]="protocol=1 phase=not_triggered result_cached=0";
++/* These are observed controls/status, never inferred Hz or target-rate proof. */
++static bool ri_vfl_gcc_on(const struct ri_vfl_gcc*s)
++{
++ for(unsigned i=0;i<2;i++){
++  const uint32_t*v=i?s->bimc:s->sys;unsigned status=v[2]>>28;
++  unsigned mux=(v[1]>>8)&7u;
++  if((v[0]&0x800000f1u)||(v[1]&0x3000u)||!(v[2]&1u)||(status!=0&&status!=2))return false;
++  if(i?!(0x1bu&(1u<<mux)):mux>3)return false;
++ }
++ return true;
++}
++static bool ri_vfl_same_gcc(const struct ri_vfl_gcc*a,const struct ri_vfl_gcc*b)
++{
++ for(unsigned i=0;i<3;i++)if(a->sys[i]!=b->sys[i]||a->bimc[i]!=b->bimc[i])return false;
++ return true;
++}
++static bool ri_vfl_grant_locked(const struct RiverFabricHold*h,struct ri_venus_fabric_hold_port*p)
++{
++ lck_mtx_assert(&ri_rpm_lock,LCK_MTX_ASSERT_OWNED);
++ if(!h||h->phase!=RiverFabricRetained||h->attempted!=4)return false;
++ uint32_t previous=1;
++ for(unsigned i=0;i<4;i++){
++  if(h->replies[i].result!=RiverFabricRateAcked||h->replies[i].id<=previous||h->replies[i].id>=ri_rpm_channel.next_id)return false;
++  previous=h->replies[i].id;
++ }
++ return ri_venus_fabric_hold_qualified(p);
++}
++static void ri_vfl_read_gcc(vm_offset_t sys,vm_offset_t bimc,struct ri_vfl_gcc*out)
++{
++ out->sys[0]=ri_rd(sys,0);out->sys[1]=ri_rd(sys,4);out->sys[2]=ri_rd(sys,8);
++ out->bimc[0]=ri_rd(bimc,0);out->bimc[1]=ri_rd(bimc,4);out->bimc[2]=ri_rd(bimc,16);
++ ri_vfl_record.gcc_reads+=6;
++}
++static inline int ri_venus_fabric_live_capture_locked(const struct RiverFabricHold*h,struct ri_venus_fabric_hold_port*p)
++{
++ lck_mtx_assert(&ri_rpm_lock,LCK_MTX_ASSERT_OWNED);
++ int state=__atomic_load_n(&ri_vfl_state,__ATOMIC_ACQUIRE);
++ if(state==2)return ri_vfl_record.phase;
++ if(state==1)return RI_VFL_BUSY;
++ int expected=0;if(!__atomic_compare_exchange_n(&ri_vfl_state,&expected,1,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))return expected==2?ri_vfl_record.phase:RI_VFL_BUSY;
++ struct ri_vfl_record*r=&ri_vfl_record;r->phase=RI_VFL_GRANT_GATED;r->grant_checks++;
++ if(!ri_vfl_grant_locked(h,p))goto publish;
++ uint32_t ids[4];for(unsigned i=0;i<4;i++)ids[i]=h->replies[i].id;
++ vm_offset_t smem=p->smem,aux=p->aux,ipc=p->ipc;
++ r->phase=RI_VFL_GCC_MAP_FAILED;r->maps++;vm_offset_t sys=ri_map(0x0183d000);if(!sys)goto publish;
++ r->maps++;vm_offset_t bimc=ri_map(0x01832024);if(!bimc)goto publish;
++ ri_vfl_read_gcc(sys,bimc,&r->before);r->phase=RI_VFL_GCC_NOT_READY;
++ if(!ri_vfl_gcc_on(&r->before))goto publish;
++ r->phase=RI_VFL_GRANT_LOST;r->grant_checks++;
++ if(!ri_vfl_grant_locked(h,p)||p->smem!=smem||p->aux!=aux||p->ipc!=ipc)goto publish;
++ for(unsigned i=0;i<4;i++)if(h->replies[i].id!=ids[i])goto publish;
++ r->phase=RI_VFL_FABRIC_MAP_FAILED;r->maps++;vm_offset_t mode=ri_map(0x0058f00c);if(!mode)goto publish;
++ r->maps++;vm_offset_t bke=ri_map(0x00418300);if(!bke)goto publish;
++ for(unsigned i=0;i<2;i++){r->mode[i]=ri_rd(mode,0);r->fabric_reads++;r->bke[i]=ri_rd(bke,0);r->fabric_reads++;}
++ ri_vfl_read_gcc(sys,bimc,&r->after);r->phase=RI_VFL_GRANT_LOST;r->grant_checks++;
++ if(!ri_vfl_grant_locked(h,p)||p->smem!=smem||p->aux!=aux||p->ipc!=ipc)goto publish;
++ for(unsigned i=0;i<4;i++)if(h->replies[i].id!=ids[i])goto publish;
++ r->phase=RI_VFL_CHANGED;
++ if(!ri_vfl_gcc_on(&r->after)||!ri_vfl_same_gcc(&r->before,&r->after)||r->mode[0]!=r->mode[1]||r->bke[0]!=r->bke[1])goto publish;
++ r->phase=RI_VFL_COMPLETE;
++publish:;
++ int n=snprintf(ri_vfl_result,sizeof(ri_vfl_result),
++  "protocol=1 phase=%u sys0=%08x/%08x/%08x bimc0=%08x/%08x/%08x sys1=%08x/%08x/%08x bimc1=%08x/%08x/%08x mode=%08x/%08x bke=%08x/%08x maps=%u gcc_reads=%u fabric_reads=%u grant_checks=%u inherited_compatible=%u effective_hz_known=0 port_ownership=0 writes=0 result_cached=1",
++  (unsigned)r->phase,r->before.sys[0],r->before.sys[1],r->before.sys[2],r->before.bimc[0],r->before.bimc[1],r->before.bimc[2],r->after.sys[0],r->after.sys[1],r->after.sys[2],r->after.bimc[0],r->after.bimc[1],r->after.bimc[2],r->mode[0],r->mode[1],r->bke[0],r->bke[1],r->maps,r->gcc_reads,r->fabric_reads,r->grant_checks,
++  r->phase==RI_VFL_COMPLETE&&r->mode[0]==2&&!(r->bke[0]&1));
++ ri_vfl_error=n<0||(unsigned)n>=sizeof(ri_vfl_result)?EOVERFLOW:0;
++ __atomic_store_n(&ri_vfl_state,2,__ATOMIC_RELEASE);return r->phase;
++}
++/* Readback is immutable and cannot trigger maps, grant checks or capture. */
++static int river_venus_fabric_live_observer_sysctl SYSCTL_HANDLER_ARGS
++{
++ if(req->newptr||!kauth_cred_issuser(kauth_cred_get()))return EPERM;
++ if(!req->oldptr||req->oldlen<512)return EINVAL;
++ int state=__atomic_load_n(&ri_vfl_state,__ATOMIC_ACQUIRE);
++ if(state==1)return EBUSY;
++ if(state==0)return sysctl_handle_string(oidp,ri_vfl_initial,0,req);
++ return ri_vfl_error?ri_vfl_error:sysctl_handle_string(oidp,ri_vfl_result,0,req);
++}
++SYSCTL_PROC(_debug,OID_AUTO,river_venus_fabric_live_observer,CTLTYPE_STRING|CTLFLAG_RD|CTLFLAG_LOCKED,NULL,0,
++ river_venus_fabric_live_observer_sysctl,"A","Cached held-grant GCC and fixed MODE/BKE observations");
++#endif
++/* Explicit retained clock diagnostic for the source-qualified River RPM.
++ * The boot harness pins the board and retail RPM build before enabling
++ * this ADT property. A normal boot can read no active test result. */
++static struct RiverFabricHold ri_venus_test_fabric_hold;
++static struct ri_venus_fabric_hold_port ri_venus_test_fabric_port;
++static bool ri_venus_test_fabric_owns_window;
++static bool ri_venus_test_fabric_consumed;
++
++static bool
++ri_venus_test_fabric_owns(struct ri_venus_fabric_hold_port *port)
++{
++    lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
++    lck_mtx_assert(&ri_rpm_lock, LCK_MTX_ASSERT_OWNED);
++    return port == &ri_venus_test_fabric_port && ri_venus_test_fabric_owns_window &&
++        river_smd_smem && river_smd_smem == port->smem && ri_venus_floor_ready();
++}
++
++static bool
++ri_venus_test_fabric_enabled(void)
++{
++    DTEntry root;
++    const void *property;
++    unsigned size;
++    return SecureDTLookupEntry(NULL, "/", &root) == kSuccess &&
++        SecureDTGetProperty(root, "river-venus-fabric-test", &property, &size) == kSuccess &&
++        size == sizeof(uint32_t) && *(const uint32_t *)property == 1;
++}
++
++static int
++ri_venus_test_fabric_sysctl SYSCTL_HANDLER_ARGS
++{
++    if (!kauth_cred_issuser(kauth_cred_get())) {
++        return EPERM;
++    }
++    uint32_t operation;
++    if (!req->oldptr || req->oldlen < 256 || !req->newptr || req->newlen != sizeof(operation) ||
++        SYSCTL_IN(req, &operation, sizeof(operation)) || operation != 1) {
++        return EINVAL;
++    }
++    if (!ri_venus_test_fabric_enabled()) {
++        return ENOTSUP;
++    }
++    if (!lck_mtx_try_lock(&ri_adsp_lock)) {
++        return EBUSY;
++    }
++    if (ri_venus_test_fabric_consumed || !ri_venus_floor_ready() || !river_smd_smem) {
++        int error = ri_venus_test_fabric_consumed ? EALREADY : EAGAIN;
++        lck_mtx_unlock(&ri_adsp_lock);
++        return error;
++    }
++    if (!lck_mtx_try_lock(&ri_rpm_lock)) {
++        lck_mtx_unlock(&ri_adsp_lock);
++        return EBUSY;
++    }
++    ri_venus_test_fabric_consumed = true;
++    vm_offset_t aux = ml_io_map_unmappable(0x60000, 0x8000, VM_WIMG_IO);
++    vm_offset_t ipc = ml_io_map_unmappable(0x0b010000, 0x4000, VM_WIMG_IO);
++    if (aux && ipc && ri_rpm_channel.ready && ri_rpm_layout(river_smd_smem)) {
++        ri_venus_test_fabric_port = (struct ri_venus_fabric_hold_port){
++            .smem = river_smd_smem, .aux = aux, .ipc = ipc + 0x1008, .owns = ri_venus_test_fabric_owns,
++        };
++        ri_venus_test_fabric_owns_window = true;
++        (void)RiverVenusHoldFabric(&ri_venus_test_fabric_hold, &ri_venus_fabric_hold_io,
++            &ri_venus_test_fabric_port);
++        ri_venus_fabric_live_capture_locked(&ri_venus_test_fabric_hold, &ri_venus_test_fabric_port);
++        ri_venus_test_fabric_owns_window = false;
++        ri_venus_test_fabric_port = (struct ri_venus_fabric_hold_port){0};
++    }
++    lck_mtx_unlock(&ri_rpm_lock);
++    lck_mtx_unlock(&ri_adsp_lock);
++    if (ipc) {
++        ml_io_unmap(ipc, 0x4000);
++    }
++    if (aux) {
++        ml_io_unmap(aux, 0x8000);
++    }
++    char output[256];
++    unsigned acks = 0;
++    for (unsigned i = 0; i < 4; i++) {
++        if (ri_venus_test_fabric_hold.replies[i].result == RiverFabricRateAcked) {
++            acks |= 1u << i;
++        }
++    }
++    const struct RiverFabricHold *hold = &ri_venus_test_fabric_hold;
++    snprintf(output, sizeof(output), "protocol=1 attempts=%u ack_mask=%#x phase=%u "
++        "id0=%u id1=%u id2=%u id3=%u retained_until_reboot=1 firmware_started=0",
++        hold->attempted, acks, hold->phase, hold->replies[0].id, hold->replies[1].id,
++        hold->replies[2].id, hold->replies[3].id);
++    return SYSCTL_OUT(req, output, strlen(output) + 1);
++}
++
++SYSCTL_PROC(_debug, OID_AUTO, river_venus_fabric_test, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
++    NULL, 0, ri_venus_test_fabric_sysctl, "A", "Explicit retained River Venus fabric clock qualification");
