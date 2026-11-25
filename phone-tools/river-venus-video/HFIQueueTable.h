@@ -9,7 +9,8 @@ enum {
     RiverHFIQueueCount = 3,
     RiverHFIQueueTableBytes = 192,
     RiverHFIQueueBytes = 1024 * 50 * 16,
-    RiverHFIQueueAllocationBytes = 3 * 1024 * 1024 - 2 * 4096,
+    RiverHFIUCRegionBytes = 3 * 1024 * 1024,
+    RiverHFIQueueAllocationBytes = RiverHFIUCRegionBytes - 2 * 4096,
 };
 
 /* Fill the exact VIDC 3xx v0 table in the host's unpublished allocation.
@@ -17,5 +18,15 @@ enum {
  * On rejection the allocation is unchanged.
  */
 bool RiverHFIInitQueueTable(void *storage, size_t bytes, uint64_t iova);
+
+struct RiverHFIRegisterValue { uint32_t offset, value; };
+enum { RiverHFIRegionRegisterCount = 5 };
+
+/* Plan the five firmware memory-map register writes with QDSS disabled.
+ * Uses a contiguous 3 MiB mapping, with the SFR in the first spare page.
+ * The native caller must zero the mapping and initialize the SFR buffer.
+ */
+bool RiverHFIPlanMemoryMap(uint64_t iova, size_t mappedBytes,
+    struct RiverHFIRegisterValue writes[static RiverHFIRegionRegisterCount]);
 
 #endif

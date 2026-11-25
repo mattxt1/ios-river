@@ -30,3 +30,19 @@ bool RiverHFIInitQueueTable(void *storage, size_t bytes, uint64_t iova)
     }
     return true;
 }
+
+bool RiverHFIPlanMemoryMap(uint64_t iova, size_t mappedBytes,
+    struct RiverHFIRegisterValue writes[static RiverHFIRegionRegisterCount])
+{
+    if (mappedBytes < RiverHFIUCRegionBytes || !iova || (iova & 0x3fff) ||
+        iova > UINT32_MAX - (RiverHFIUCRegionBytes - 1)) {
+        return false;
+    }
+    const uint32_t base = (uint32_t)iova;
+    writes[0] = (struct RiverHFIRegisterValue){0x000d2064, base};       /* UC_REGION_ADDR */
+    writes[1] = (struct RiverHFIRegisterValue){0x000d2068, RiverHFIUCRegionBytes};
+    writes[2] = (struct RiverHFIRegisterValue){0x000d2054, base};       /* SCIACMDARG2 */
+    writes[3] = (struct RiverHFIRegisterValue){0x000d2050, 1};          /* SCIACMDARG1 */
+    writes[4] = (struct RiverHFIRegisterValue){0x000d205c, base + RiverHFIQueueAllocationBytes};
+    return true;
+}
