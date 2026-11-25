@@ -1,0 +1,144 @@
+--- a/bsd/dev/river_venus_power_test.h
++++ b/bsd/dev/river_venus_power_test.h
+@@ -369,27 +369,70 @@
+     return RiverVenusWriteUnknown;
+ }
+ 
++/* The explicit Venus test can retain a board-normal CX floor and XO vote
++ * for this temporary boot. It does not replace the shared voltage level. */
++static unsigned ri_venus_floor_attempts, ri_venus_floor_acks;
++
++static bool ri_venus_floor_ready(void)
++{
++    lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
++    return (ri_adsp_start.vote_attempts == 0xf && ri_adsp_start.vote_acks == 0xf) ||
++        (ri_venus_floor_attempts == 0xf && ri_venus_floor_acks == 0xf);
++}
++
++static void ri_venus_floor_acquire(void)
++{
++    lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
++    if (ri_venus_floor_ready() || ri_venus_floor_attempts || !river_smd_smem) {
++        return;
++    }
++    vm_offset_t aux = ml_io_map_unmappable(0x60000, 0x8000, VM_WIMG_IO);
++    vm_offset_t ipc = ml_io_map_unmappable(0x0b010000, 0x4000, VM_WIMG_IO);
++    if (aux && ipc) {
++        lck_mtx_lock(&ri_rpm_lock);
++        if (ri_rpm_channel.ready && ri_rpm_layout(river_smd_smem)) {
++            /* pm8953_s2_floor_level: both contexts, stock TURBO ceiling.
++             * QCOM rpm-smd-regulator FLOOR_LEVEL key is the three-byte vfl. */
++            const struct ri_rpm_kv floor = {0x006c6676, 384};
++            const struct ri_rpm_kv xo = {0x62616e45, 1};
++            for (unsigned i = 0; i < 4; i++) {
++                bool clock = i >= 2;
++                uint32_t id = 0;
++                ri_venus_floor_attempts |= 1U << i;
++                int result = ri_rpm_request_locked(aux, ipc + 0x1008, false, i & 1,
++                    clock ? 0x306b6c63 : 0x61706d73, clock ? 0 : 2, clock ? &xo : &floor, 1, &id);
++                if (result != RI_RPM_REPLY_ACK || !id) {
++                    break;
++                }
++                ri_venus_floor_acks |= 1U << i;
++            }
++        }
++        lck_mtx_unlock(&ri_rpm_lock);
++    }
++    if (aux) {
++        ml_io_unmap(aux, 0x8000);
++    }
++    if (ipc) {
++        ml_io_unmap(ipc, 0x4000);
++    }
++}
++
+ /* Opt-in parent power-domain qualification with Venus firmware stopped. */
+ static int ri_venus_domain_probe_attempted;
+ 
+-static bool ri_venus_domain_probe_opted_in(void)
++static bool ri_venus_domain_probe_opted_in(unsigned operation)
+ {
+     DTEntry root;
+     const void *property;
+     unsigned size;
+     return SecureDTLookupEntry(NULL, "/", &root) == kSuccess &&
+         SecureDTGetProperty(root, "river-venus-gdsc-test", &property, &size) == kSuccess &&
+-        size == sizeof(uint32_t) && *(const uint32_t *)property == 1;
+-}
+-
+-static bool ri_venus_domain_probe_owner(struct ri_venus_gcc_port *port,
+-    enum RiverVenusDomain domain, bool branchesOff)
++        size == sizeof(uint32_t) && *(const uint32_t *)property == operation;
++}
++
++static bool ri_venus_domain_probe_isolated(struct ri_venus_gcc_port *port)
+ {
+     lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
+-    if (domain != RiverVenusParent || branchesOff || ri_adsp_start.vote_attempts != 0xf ||
+-        ri_adsp_start.vote_acks != 0xf) {
+-        return false;
+-    }
+     /* This experiment touches the parent GDSCR only. Both controller
+      * roots and both interface branches must still be gated. */
+     static const unsigned clocks[] = {0x1c, 0x2c, 0x20, 0x24};
+@@ -402,6 +445,13 @@
+     return ri_rd(port->gcc, 0x28) == 0x00222001;
+ }
+ 
++static bool ri_venus_domain_probe_owner(struct ri_venus_gcc_port *port,
++    enum RiverVenusDomain domain, bool branchesOff)
++{
++    return domain == RiverVenusParent && !branchesOff && ri_venus_floor_ready() &&
++        ri_venus_domain_probe_isolated(port);
++}
++
+ static int ri_venus_domain_probe_sysctl SYSCTL_HANDLER_ARGS
+ {
+     if (!kauth_cred_issuser(kauth_cred_get())) {
+@@ -409,10 +459,10 @@
+     }
+     uint32_t operation;
+     if (!req->oldptr || req->oldlen < 256 || !req->newptr || req->newlen != sizeof(operation) ||
+-        SYSCTL_IN(req, &operation, sizeof(operation)) || operation != 1) {
++        SYSCTL_IN(req, &operation, sizeof(operation)) || (operation != 1 && operation != 2)) {
+         return EINVAL;
+     }
+-    if (!ri_venus_domain_probe_opted_in()) {
++    if (!ri_venus_domain_probe_opted_in(operation)) {
+         return ENOTSUP;
+     }
+ 
+@@ -422,8 +472,20 @@
+     bool attempted = false;
+     bool cycle = false;
+     lck_mtx_lock(&ri_adsp_lock);
+-    unsigned floor = ri_adsp_start.vote_acks;
+-    if (!ri_venus_domain_probe_attempted && floor == 0xf && ri_venus_gcc_bind(&port) &&
++    bool eligible = !ri_venus_domain_probe_attempted && ri_venus_gcc_bind(&port) &&
++        ri_venus_domain_probe_isolated(&port);
++    if (eligible) {
++        before = ri_rd(port.gcc, 0x18);
++        eligible = before == 0x00222001;
++    }
++    if (operation == 2 && eligible) {
++        ri_venus_floor_acquire();
++    }
++    unsigned attempts = ri_venus_floor_attempts, floor = ri_venus_floor_acks;
++    if (ri_adsp_start.vote_attempts == 0xf && ri_adsp_start.vote_acks == 0xf) {
++        floor = 0xf;
++    }
++    if (eligible && ri_venus_floor_ready() && ri_venus_domain_probe_isolated(&port) &&
+         ri_venus_gcc_domain_read(&port, RiverVenusParent, &before) && before == 0x00222001) {
+         ri_venus_domain_probe_attempted = 1;
+         attempted = true;
+@@ -435,8 +497,8 @@
+     }
+     lck_mtx_unlock(&ri_adsp_lock);
+     char result[256];
+-    snprintf(result, sizeof(result), "floor_ack=%#x attempted=%u before=%#x on=%#x after=%#x "
+-        "restored=%u phase=%u firmware_started=0", floor, attempted, before, on_value, after,
++    snprintf(result, sizeof(result), "floor_attempts=%#x floor_ack=%#x attempted=%u before=%#x on=%#x after=%#x "
++        "restored=%u phase=%u firmware_started=0", attempts, floor, attempted, before, on_value, after,
+         attempted && cycle && after == before, (unsigned)lease.phase);
+     return SYSCTL_OUT(req, result, strlen(result) + 1);
+ }
