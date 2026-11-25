@@ -1,0 +1,175 @@
+--- a/bsd/dev/river_venus_fabric_test.h
++++ b/bsd/dev/river_venus_fabric_test.h
+@@ -354,3 +354,4 @@
+     NULL, 0, ri_venus_test_fabric_sysctl, "A", "Explicit retained River Venus fabric clock qualification");
+ 
+ #include "river_venus_pas_native.h"
++#include "river_venus_execution_hold.h"
+--- /dev/null
++++ b/bsd/dev/river_venus_execution_hold.h
+@@ -0,0 +1,165 @@
++/* Hold the already qualified private NoC route and Venus clocks through PAS.
++ * The caller owns ADSP then RPM locks, a current retained fabric grant and
++ * exclusive AP use of the reviewed no-start test profile. */
++#ifndef RIVER_VENUS_EXECUTION_HOLD_H
++#define RIVER_VENUS_EXECUTION_HOLD_H
++
++struct ri_venus_execution_hold {
++    const struct RiverFabricHold *fabric;
++    struct ri_venus_fabric_hold_port *transport;
++    struct ri_venus_early_port clocks;
++    struct RiverVenusEarlyPower power;
++    struct ri_vfl_gcc fabric_before;
++    struct vnp_state route;
++    uint32_t power_before[11];
++    vm_offset_t sys, bimc, mode, bke;
++    bool opened;
++};
++
++static bool
++ri_venus_execution_fabric_stable(struct ri_venus_execution_hold *lease)
++{
++    if (!lease->sys || !lease->bimc || !ri_vfl_grant_locked(lease->fabric, lease->transport)) {
++        return false;
++    }
++    struct ri_vfl_gcc now;
++    for (unsigned i = 0; i < 3; i++) {
++        now.sys[i] = ri_rd(lease->sys, i * 4);
++    }
++    now.bimc[0] = ri_rd(lease->bimc, 0);
++    now.bimc[1] = ri_rd(lease->bimc, 4);
++    now.bimc[2] = ri_rd(lease->bimc, 16);
++    return ri_vfl_gcc_on(&now) && ri_vfl_same_gcc(&now, &lease->fabric_before);
++}
++
++static bool
++ri_venus_execution_route_read(void *context, uint32_t address, uint32_t *value)
++{
++    struct ri_venus_execution_hold *lease = context;
++    if (address == VNP_MODE_PA && lease->mode) {
++        *value = ri_rd(lease->mode, 0);
++        return true;
++    }
++    if (address == VNP_BIMC_BKE_PA && lease->bke) {
++        *value = ri_rd(lease->bke, 0);
++        return *value == 0xff0f0000;
++    }
++    return false;
++}
++
++static enum vnp_write
++ri_venus_execution_route_write(void *context, uint32_t address, uint32_t value)
++{
++    struct ri_venus_execution_hold *lease = context;
++    uint32_t mode, bke;
++    if (address != VNP_MODE_PA || (value != 2 && value != 0) ||
++        !ri_venus_execution_fabric_stable(lease) ||
++        ri_rd(lease->clocks.gcc.gcc, 0x18) != 0x222001 ||
++        ri_rd(lease->clocks.gcc.gcc, 0x28) != 0x222001 ||
++        !ri_venus_execution_route_read(lease, VNP_MODE_PA, &mode) || mode != (value == 2 ? 0 : 2) ||
++        !ri_venus_execution_route_read(lease, VNP_BIMC_BKE_PA, &bke)) {
++        return VNP_WRITE_UNKNOWN;
++    }
++    ri_wr(lease->mode, 0, value);
++    return VNP_WRITE_CONFIRMED;
++}
++
++static inline bool
++ri_venus_execution_held_locked(struct ri_venus_execution_hold *lease)
++{
++    lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
++    lck_mtx_assert(&ri_rpm_lock, LCK_MTX_ASSERT_OWNED);
++    uint32_t bke;
++    if (!lease || !lease->opened || !lease->route.held || lease->route.poisoned ||
++        !ri_venus_execution_fabric_stable(lease) || ri_rd(lease->mode, 0) != 2 ||
++        !ri_venus_execution_route_read(lease, VNP_BIMC_BKE_PA, &bke) ||
++        lease->power.phase != RiverVenusDomainOwned || lease->power.confirmedBranches != 0xf ||
++        !ri_venus_early_quiet(&lease->clocks) ||
++        (ri_rd(lease->clocks.gcc.gcc, 0) & 1) != 0 ||
++        (ri_rd(lease->clocks.gcc.gcc, 4) & 0x371fu) != 0x406 ||
++        (ri_rd(lease->clocks.gcc.gcc, 0x18) & 0x80fff007u) != 0x80282000u ||
++        (ri_rd(lease->clocks.gcc.gcc, 0x28) & 0x80fff007u) != 0x80282000u) {
++        return false;
++    }
++    for (unsigned i = 7; i < 11; i++) {
++        uint32_t branch = ri_rd(lease->clocks.gcc.gcc, ri_venus_early_offsets[i]);
++        if (!(branch & 1) || !ri_venus_branch_status(branch, true)) {
++            return false;
++        }
++    }
++    return true;
++}
++
++static inline bool
++ri_venus_execution_acquire_locked(struct ri_venus_execution_hold *lease,
++    const struct RiverFabricHold *fabric, struct ri_venus_fabric_hold_port *transport)
++{
++    lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
++    lck_mtx_assert(&ri_rpm_lock, LCK_MTX_ASSERT_OWNED);
++    if (!lease || lease->opened || !ri_vfl_grant_locked(fabric, transport)) {
++        return false;
++    }
++    lease->opened = true;
++    lease->fabric = fabric;
++    lease->transport = transport;
++    lease->sys = ri_map(0x0183d000);
++    lease->bimc = ri_map(0x01832024);
++    lease->clocks.gcc.verify = ri_venus_early_owner;
++    if (!lease->sys || !lease->bimc || !ri_venus_gcc_bind(&lease->clocks.gcc)) {
++        return false;
++    }
++    lease->clocks.pll = ri_map(0x01821000);
++    lease->clocks.votes = ri_map(0x01845000);
++    for (unsigned i = 0; i < 3; i++) {
++        lease->fabric_before.sys[i] = ri_rd(lease->sys, i * 4);
++    }
++    lease->fabric_before.bimc[0] = ri_rd(lease->bimc, 0);
++    lease->fabric_before.bimc[1] = ri_rd(lease->bimc, 4);
++    lease->fabric_before.bimc[2] = ri_rd(lease->bimc, 16);
++    ri_venus_early_snapshot(&lease->clocks, lease->power_before);
++    if (!ri_venus_execution_fabric_stable(lease) || !ri_venus_early_quiet(&lease->clocks) ||
++        !ri_venus_early_baseline(lease->power_before)) {
++        return false;
++    }
++    lease->mode = ri_map(VNP_MODE_PA);
++    lease->bke = ri_map(VNP_BIMC_BKE_PA);
++    if (!lease->mode || !lease->bke) {
++        return false;
++    }
++    struct vnp_io io = {lease, ri_venus_execution_route_read, ri_venus_execution_route_write};
++    struct vnp_admission admit = {true, true, true, true, true};
++    enum vnp_result route = vnp_acquire(&lease->route, &io, admit);
++    if (route != VNP_APPLIED && route != VNP_BORROWED) {
++        return false;
++    }
++    if (!RiverVenusEarlyPowerStart(&lease->power, &ri_venus_early_io, &lease->clocks)) {
++        if (lease->power.phase == RiverVenusDomainIdle) {
++            (void)vnp_release(&lease->route, &io, true);
++        }
++        return false;
++    }
++    return ri_venus_execution_held_locked(lease);
++}
++
++/* Only call after the lifecycle has independently established firmware and
++ * DMA quiescence. The boot-retained rail and fabric grants are never lowered. */
++static inline bool
++ri_venus_execution_release_locked(struct ri_venus_execution_hold *lease, bool quiesced)
++{
++    lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
++    lck_mtx_assert(&ri_rpm_lock, LCK_MTX_ASSERT_OWNED);
++    if (!quiesced || !ri_venus_execution_held_locked(lease) ||
++        !RiverVenusEarlyPowerStop(&lease->power, &ri_venus_early_io, &lease->clocks)) {
++        return false;
++    }
++    uint32_t registers[11];
++    ri_venus_early_snapshot(&lease->clocks, registers);
++    if (memcmp(registers, lease->power_before, sizeof(registers))) {
++        return false;
++    }
++    struct vnp_io io = {lease, ri_venus_execution_route_read, ri_venus_execution_route_write};
++    enum vnp_result route = vnp_release(&lease->route, &io, true);
++    return route == VNP_RESTORED || route == VNP_BORROWED;
++}
++
++#endif
