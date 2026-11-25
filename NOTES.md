@@ -5,6 +5,23 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Native Venus RPM adapter reuses live-qualified0377 transport (2026-11-24 Eastern)
+
+Correction to previous transport blocker: existing0294/0298 provide strict v0
+reply envelope and shared mutex/readiness/ID allocator. Retained678e917 USB
+boot logs prove both exact boot ACKs and ready1/mask3. Native0299 already sends
+physical set1 votes under the same lock. New isolated inactive native header
+reuses4-byte helper unchanged and adds fixed8-byte BW KVP, admitting four
+clock and seven remote route-node targets only. No bootstrap/counter/purge,
+entrypoint/sysctl/bootarg/init or existing owner policy changes.5674 actual-code
+ASan/UBSan cases, unchanged0294/0298 regressions, exact target/source/evidence
+proof, patch application and strict arm64 freestanding compile pass. Not a
+full XNU build or new hardware result. Cached first acquire/release outcome,
+id0 prepublish versus nonzero issued uncertainty, quiescence/baseline release,
+poison without retry/rollback are explicit. Main owns complete graph/baseline/
+QoS/GDSC/SMMU/cache/DMA/IRQ qualification and any build/device slot. See
+`tools/river-venus-intake/NATIVE-RPM.md` for precise passive versus active gates.
+
 ## Bounded RPM command/ACK and explicit dual-buffer work (2026-11-24 Eastern)
 
 Exact rpm-smd source shows SLEEP requests buffered locally with sentinel ID1;

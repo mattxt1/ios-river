@@ -1,5 +1,10 @@
 # Bounded RPM commands, correlated replies and local sleep votes
 
+Current native integration is documented in `NATIVE-RPM.md`. Subsequent audit
+found existing0377 patches0294/0298 and retained exact-ACK evidence; the earlier
+general missing-envelope/channel conclusion below is superseded for that adapter.
+The generic standalone component remains unwired and its tests stay synthetic.
+
 `rpm_command.h` is an isolated one-KVP command engine with mocked callbacks.
 `rpm_clock_plan.h` plans shared clock requests and applies active/local-sleep
 state explicitly. Neither has a native SMD/GLINK/MMIO adapter or a registered
@@ -117,9 +122,10 @@ pass, including100000 comparisons to actual stock conversion/peer calculations,
 unknown/overflow refusal, slot validation before sending, one active attempt and
 separate dual buffering. All transport calls are mocks.
 
-Remaining native evidence: target v0 reply envelope from saved trusted bytes or
-an authoritative ABI; the real clock RPM header/resource constants; one shared
-SMD channel/ID/ACK demultiplexer covering existing writers and channel resets;
-exact resource graph/QoS/clock ownership; and the sleep-buffer/flush owner.
-No new live slot is justified solely by these components. Main coordinates any
-later build/device slot once the complete native scope and ownership are pinned.
+The actual0377 native envelope/shared lock/ID mechanism is now pinned by
+0294/0298 and retained evidence. `river_venus_rpm_native.h` reuses it and sends
+set1 physically, like existing0299; see `NATIVE-RPM.md`. The real clock header
+and fixed resource constants are also resolved. These developments supersede
+the prior missing-transport conclusion. Complete route/QoS/clock/inherited-vote
+ownership, GDSC/SMMU/cache/secure lifecycle and coordinated active testing remain
+separate gates. No generic model result grants those qualifications.
