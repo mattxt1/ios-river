@@ -6,6 +6,10 @@ enum {
     EmptyBuffer = 0x00211004, FillBuffer = 0x00211005, ReleaseResources = 0x0021100c,
     FillBufferDone = 0x00221008, SetProperty = 0x00011001, GetProperty = 0x00211009,
     PropertyInfo = 0x00221009, BufferRequirements = 0x00202001,
+    InitDone = 0x00020006, EndDone = 0x00020007, AbortDone = 0x00220004,
+    LoadDone = 0x00221001, StartDone = 0x00221002, StopDone = 0x00221003,
+    ReleaseResourcesDone = 0x0022100a, ReleaseBuffersDone = 0x0022100c,
+    SetBuffers = 0x00011002, ReleaseBuffers = 0x0021100b, EmptyBufferDone = 0x00221007,
 };
 
 static size_t copy_words(uint8_t *output, size_t capacity, const uint32_t *words, unsigned count)
@@ -47,6 +51,31 @@ size_t RiverHFIDecodeControl(uint8_t *output, size_t capacity, uint32_t session,
     unsigned words = command == RiverHFIBeginSession ? 5 : 3;
     const uint32_t packet[] = {words * 4, types[command], session, 2, 2};
     return copy_words(output, capacity, packet, words);
+}
+
+static bool session_reply(const uint8_t *packet, size_t bytes, uint32_t session, uint32_t type)
+{
+    return packet && session && bytes >= 16 && bytes <= UINT32_MAX && !(bytes & 3) &&
+        read_word(packet, 0) == bytes && read_word(packet, 1) == type && read_word(packet, 2) == session;
+}
+
+bool RiverHFIReadControlDone(const uint8_t *packet, size_t bytes, uint32_t session,
+    enum RiverHFIDecodeCommand command, uint32_t *error)
+{
+    const uint32_t types[] = {InitDone, LoadDone, StartDone, StopDone, ReleaseResourcesDone, EndDone, AbortDone};
+    if (!error || (unsigned)command >= sizeof(types) / sizeof(*types) ||
+        !session_reply(packet, bytes, session, types[command])) {
+        return false;
+    }
+    if (command == RiverHFIBeginSession) {
+        if (bytes < 24 || read_word(packet, 4) > (bytes - 20) / 4) {
+            return false;
+        }
+    } else if (bytes != 16) {
+        return false;
+    }
+    *error = read_word(packet, 3);
+    return true;
 }
 
 size_t RiverHFIDecodeSetFormat(uint8_t *output, size_t capacity, uint32_t session,
@@ -112,6 +141,42 @@ bool RiverHFIReadRequirements(const uint8_t *packet, size_t bytes, uint32_t sess
     return true;
 }
 
+size_t RiverHFISetInternalBuffer(uint8_t *output, size_t capacity, uint32_t session,
+    const struct RiverHFIBufferRequirement *requirement, struct RiverHFIDecodeBuffer buffer, bool release)
+{
+    if (!session || !requirement || !data_buffer(buffer) || buffer.tag ||
+        !requirement->actual || !requirement->size || requirement->size > buffer.capacity ||
+        (requirement->alignment && ((requirement->alignment & (requirement->alignment - 1)) ||
+         (buffer.iova & (requirement->alignment - 1))))) {
+        return 0;
+    }
+    switch (requirement->type) {
+    case RiverHFIPersist:
+    case RiverHFIPersist1:
+    case RiverHFIScratch:
+    case RiverHFIScratch1:
+    case RiverHFIScratch2:
+        break;
+    default:
+        return 0;
+    }
+    const uint32_t packet[] = {36, release ? ReleaseBuffers : SetBuffers, session,
+        requirement->type, buffer.capacity, 0, release ? 1 : buffer.capacity, 1, buffer.iova};
+    return copy_words(output, capacity, packet, sizeof(packet) / sizeof(*packet));
+}
+
+bool RiverHFIReadInternalRelease(const uint8_t *packet, size_t bytes, uint32_t session,
+    struct RiverHFIDecodeBuffer buffer, uint32_t *error)
+{
+    if (!error || !data_buffer(buffer) || buffer.tag || bytes != 28 ||
+        !session_reply(packet, bytes, session, ReleaseBuffersDone) || read_word(packet, 4) != 1 ||
+        read_word(packet, 5) != buffer.iova || read_word(packet, 6) != 0) {
+        return false;
+    }
+    *error = read_word(packet, 3);
+    return true;
+}
+
 size_t RiverHFIQueueCompressedFrame(uint8_t *output, size_t capacity, uint32_t session,
     struct RiverHFIDecodeBuffer buffer, uint32_t filledBytes, uint64_t timestampUS, bool endOfStream)
 {
@@ -123,6 +188,22 @@ size_t RiverHFIQueueCompressedFrame(uint8_t *output, size_t capacity, uint32_t s
     const uint32_t packet[] = {60, EmptyBuffer, session, (uint32_t)(timestampUS >> 32),
         (uint32_t)timestampUS, flags, 0, 0, 0, buffer.capacity, filledBytes, buffer.tag, buffer.iova, 0, 0};
     return copy_words(output, capacity, packet, sizeof(packet) / sizeof(*packet));
+}
+
+bool RiverHFIReadCompressedDone(const uint8_t *packet, size_t bytes, uint32_t session,
+    struct RiverHFIDecodeBuffer buffer, size_t submittedBytes, uint32_t *error)
+{
+    if (!error || !data_buffer(buffer) || !buffer.tag || submittedBytes > buffer.capacity || bytes < 36 ||
+        !session_reply(packet, bytes, session, EmptyBufferDone) || read_word(packet, 6) != buffer.tag ||
+        read_word(packet, 7) != buffer.iova || read_word(packet, 8) != 0) {
+        return false;
+    }
+    uint32_t offset = read_word(packet, 4);
+    if (offset > submittedBytes || read_word(packet, 5) > submittedBytes - offset) {
+        return false;
+    }
+    *error = read_word(packet, 3);
+    return true;
 }
 
 size_t RiverHFIQueueVideoOutput(uint8_t *output, size_t capacity, uint32_t session,

@@ -15,6 +15,21 @@ int main(void)
     assert(!memcmp(packet, start, sizeof(start)));
     assert(!RiverHFIDecodeControl(packet, 11, 9, RiverHFIStartSession));
     assert(!RiverHFIDecodeControl(packet, sizeof(packet), 0, RiverHFIStartSession));
+    uint32_t init_done[] = {24, 0x20006, 9, 2, 1, 0xffff};
+    uint32_t error = 99;
+    assert(RiverHFIReadControlDone((uint8_t *)init_done, sizeof(init_done), 9, RiverHFIBeginSession, &error));
+    assert(error == 2);
+    init_done[4] = 2;
+    assert(!RiverHFIReadControlDone((uint8_t *)init_done, sizeof(init_done), 9, RiverHFIBeginSession, &error));
+    assert(error == 2);
+    const unsigned completionTypes[] = {0x221001, 0x221002, 0x221003, 0x22100a, 0x20007, 0x220004};
+    for (unsigned i = 0; i < sizeof(completionTypes) / sizeof(*completionTypes); i++) {
+        uint32_t reply[] = {16, completionTypes[i], 9, 0};
+        assert(RiverHFIReadControlDone((uint8_t *)reply, sizeof(reply), 9, i + 1, &error) && !error);
+        assert(!RiverHFIReadControlDone((uint8_t *)reply, sizeof(reply), 8, i + 1, &error));
+        assert(!RiverHFIReadControlDone((uint8_t *)reply, sizeof(reply) - 1, 9, i + 1, &error));
+        assert(!RiverHFIReadControlDone((uint8_t *)reply, sizeof(reply), 9, RiverHFIBeginSession, &error));
+    }
 
     assert(RiverHFIDecodeSetFormat(packet, sizeof(packet), 9, RiverHFIInputFrameSize, 320, 180) == 32);
     const uint32_t frame_size[] = {32, 0x11001, 9, 1, 0x1001, 1, 320, 180};
@@ -42,6 +57,27 @@ int main(void)
     assert(!RiverHFIReadRequirements((uint8_t *)requirements_packet, sizeof(requirements_packet), 9, &requirements));
 
     const struct RiverHFIDecodeBuffer input = {0x79300000, 4096, 5};
+    const struct RiverHFIDecodeBuffer scratch = {0x79400000, 8192, 0};
+    struct RiverHFIBufferRequirement scratch_req = {.type = RiverHFIScratch1, .size = 4097, .actual = 2,
+                                                      .minimum = 1, .alignment = 4096};
+    const uint32_t set_scratch[] = {36, 0x11002, 9, RiverHFIScratch1, 8192, 0, 8192, 1, 0x79400000};
+    assert(RiverHFISetInternalBuffer(packet, sizeof(packet), 9, &scratch_req, scratch, false) == 36);
+    assert(!memcmp(packet, set_scratch, sizeof(set_scratch)));
+    const uint32_t rel_scratch[] = {36, 0x21100b, 9, RiverHFIScratch1, 8192, 0, 1, 1, 0x79400000};
+    assert(RiverHFISetInternalBuffer(packet, sizeof(packet), 9, &scratch_req, scratch, true) == 36);
+    assert(!memcmp(packet, rel_scratch, sizeof(rel_scratch)));
+    scratch_req.alignment = 0x800000;
+    assert(!RiverHFISetInternalBuffer(packet, sizeof(packet), 9, &scratch_req, scratch, false));
+    scratch_req.alignment = 4096;
+    scratch_req.size = 8193;
+    assert(!RiverHFISetInternalBuffer(packet, sizeof(packet), 9, &scratch_req, scratch, false));
+    scratch_req.size = 8192;
+    scratch_req.type = 2;
+    assert(!RiverHFISetInternalBuffer(packet, sizeof(packet), 9, &scratch_req, scratch, false));
+    uint32_t released[] = {28, 0x22100c, 9, 0, 1, 0x79400000, 0};
+    assert(RiverHFIReadInternalRelease((uint8_t *)released, sizeof(released), 9, scratch, &error) && !error);
+    released[5] = 0x79401000;
+    assert(!RiverHFIReadInternalRelease((uint8_t *)released, sizeof(released), 9, scratch, &error));
     uint64_t stamp = UINT64_C(0x123456789);
     assert(RiverHFIQueueCompressedFrame(packet, sizeof(packet), 9, input, 400, stamp, false) == 60);
     const uint32_t etb[] = {60, 0x211004, 9, 1, 0x23456789, 16, 0, 0, 0, 4096, 400, 5, input.iova, 0, 0};
@@ -50,6 +86,13 @@ int main(void)
     assert(!RiverHFIQueueCompressedFrame(packet, sizeof(packet), 9, input, 0, stamp, false));
     assert(RiverHFIQueueCompressedFrame(packet, sizeof(packet), 9, input, 0, stamp, true) == 60);
     assert(packet[20] == 1 && !packet[40]);
+    uint32_t returned[] = {36, 0x221007, 9, 0, 20, 380, 5, input.iova, 0};
+    assert(RiverHFIReadCompressedDone((uint8_t *)returned, sizeof(returned), 9, input, 400, &error) && !error);
+    returned[3] = 15;
+    assert(RiverHFIReadCompressedDone((uint8_t *)returned, sizeof(returned), 9, input, 400, &error) && error == 15);
+    assert(!RiverHFIReadCompressedDone((uint8_t *)returned, sizeof(returned), 9, input, 399, &error));
+    returned[6] = 6;
+    assert(!RiverHFIReadCompressedDone((uint8_t *)returned, sizeof(returned), 9, input, 400, &error));
 
     const struct RiverHFIDecodeBuffer output = {0x79301000, 0x20000, 0};
     assert(RiverHFIQueueVideoOutput(packet, sizeof(packet), 9, output) == 44);
