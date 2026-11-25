@@ -4,7 +4,8 @@ enum {
     SessionInit = 0x00010007, SessionEnd = 0x00010008, SessionAbort = 0x00210001,
     LoadResources = 0x00211001, StartSession = 0x00211002, StopSession = 0x00211003,
     EmptyBuffer = 0x00211004, FillBuffer = 0x00211005, ReleaseResources = 0x0021100c,
-    FillBufferDone = 0x00221008,
+    FillBufferDone = 0x00221008, SetProperty = 0x00011001, GetProperty = 0x00211009,
+    PropertyInfo = 0x00221009, BufferRequirements = 0x00202001,
 };
 
 static size_t copy_words(uint8_t *output, size_t capacity, const uint32_t *words, unsigned count)
@@ -46,6 +47,69 @@ size_t RiverHFIDecodeControl(uint8_t *output, size_t capacity, uint32_t session,
     unsigned words = command == RiverHFIBeginSession ? 5 : 3;
     const uint32_t packet[] = {words * 4, types[command], session, 2, 2};
     return copy_words(output, capacity, packet, words);
+}
+
+size_t RiverHFIDecodeSetFormat(uint8_t *output, size_t capacity, uint32_t session,
+    enum RiverHFIInputFormat format, uint32_t width, uint32_t height)
+{
+    if (!session) {
+        return 0;
+    }
+    switch (format) {
+    case RiverHFIInputFrameSize:
+    case RiverHFIOutputFrameSize: {
+        if (!width || !height || width > 4096 || height > 2176 || ((width | height) & 1)) {
+            return 0;
+        }
+        uint32_t buffer = format == RiverHFIInputFrameSize ? 1 : 2;
+        const uint32_t packet[] = {32, SetProperty, session, 1, 0x1001, buffer, width, height};
+        return copy_words(output, capacity, packet, 8);
+    }
+    case RiverHFIOutputNV12: {
+        const uint32_t packet[] = {28, SetProperty, session, 1, 0x1003, 2, 2};
+        return copy_words(output, capacity, packet, 7);
+    }
+    case RiverHFIInputAnnexB: {
+        const uint32_t packet[] = {24, SetProperty, session, 1, 0x100b, 1};
+        return copy_words(output, capacity, packet, 6);
+    }
+    }
+    return 0;
+}
+
+size_t RiverHFIRequestRequirements(uint8_t *output, size_t capacity, uint32_t session)
+{
+    const uint32_t packet[] = {20, GetProperty, session, 1, BufferRequirements};
+    return session ? copy_words(output, capacity, packet, 5) : 0;
+}
+
+bool RiverHFIReadRequirements(const uint8_t *packet, size_t bytes, uint32_t session,
+    struct RiverHFIBufferRequirements *requirements)
+{
+    const size_t header = 20, entry = 32;
+    if (!packet || !requirements || !session || bytes < header + entry ||
+        bytes > header + RiverHFIMaxRequirements * entry || (bytes - header) % entry ||
+        read_word(packet, 0) != bytes || read_word(packet, 1) != PropertyInfo ||
+        read_word(packet, 2) != session || read_word(packet, 3) != 1 || read_word(packet, 4) != BufferRequirements) {
+        return false;
+    }
+    struct RiverHFIBufferRequirements parsed = {.count = (unsigned)((bytes - header) / entry)};
+    for (unsigned i = 0; i < parsed.count; i++) {
+        const uint8_t *record = packet + header + entry * i;
+        struct RiverHFIBufferRequirement r = {read_word(record, 0), read_word(record, 1), read_word(record, 2),
+            read_word(record, 3), read_word(record, 4), read_word(record, 5), read_word(record, 6), read_word(record, 7)};
+        if (!r.type || (r.size && r.minimum > r.actual)) {
+            return false;
+        }
+        for (unsigned previous = 0; previous < i; previous++) {
+            if (r.type == parsed.buffers[previous].type) {
+                return false;
+            }
+        }
+        parsed.buffers[i] = r;
+    }
+    *requirements = parsed;
+    return true;
 }
 
 size_t RiverHFIQueueCompressedFrame(uint8_t *output, size_t capacity, uint32_t session,

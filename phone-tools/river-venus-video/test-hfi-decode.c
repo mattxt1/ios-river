@@ -16,6 +16,31 @@ int main(void)
     assert(!RiverHFIDecodeControl(packet, 11, 9, RiverHFIStartSession));
     assert(!RiverHFIDecodeControl(packet, sizeof(packet), 0, RiverHFIStartSession));
 
+    assert(RiverHFIDecodeSetFormat(packet, sizeof(packet), 9, RiverHFIInputFrameSize, 320, 180) == 32);
+    const uint32_t frame_size[] = {32, 0x11001, 9, 1, 0x1001, 1, 320, 180};
+    assert(!memcmp(packet, frame_size, sizeof(frame_size)));
+    assert(!RiverHFIDecodeSetFormat(packet, sizeof(packet), 9, RiverHFIOutputFrameSize, 321, 180));
+    assert(RiverHFIDecodeSetFormat(packet, sizeof(packet), 9, RiverHFIOutputNV12, 0, 0) == 28);
+    const uint32_t nv12[] = {28, 0x11001, 9, 1, 0x1003, 2, 2};
+    assert(!memcmp(packet, nv12, sizeof(nv12)));
+    assert(RiverHFIDecodeSetFormat(packet, sizeof(packet), 9, RiverHFIInputAnnexB, 0, 0) == 24);
+    const uint32_t annex_b[] = {24, 0x11001, 9, 1, 0x100b, 1};
+    assert(!memcmp(packet, annex_b, sizeof(annex_b)));
+    assert(RiverHFIRequestRequirements(packet, sizeof(packet), 9) == 20);
+    const uint32_t request[] = {20, 0x211009, 9, 1, 0x202001};
+    assert(!memcmp(packet, request, sizeof(request)));
+    uint32_t requirements_packet[] = {84, 0x221009, 9, 1, 0x202001,
+        1, 4096, 4096, 0, 3, 4, 1, 4096, 2, 131072, 131072, 0, 4, 8, 1, 4096};
+    struct RiverHFIBufferRequirements requirements;
+    assert(RiverHFIReadRequirements((uint8_t *)requirements_packet, sizeof(requirements_packet), 9, &requirements));
+    assert(requirements.count == 2 && requirements.buffers[1].actual == 8 && requirements.buffers[1].alignment == 4096);
+    assert(!RiverHFIReadRequirements((uint8_t *)requirements_packet, sizeof(requirements_packet) - 1, 9, &requirements));
+    requirements_packet[13] = 1;
+    assert(!RiverHFIReadRequirements((uint8_t *)requirements_packet, sizeof(requirements_packet), 9, &requirements));
+    requirements_packet[13] = 2;
+    requirements_packet[17] = 9;
+    assert(!RiverHFIReadRequirements((uint8_t *)requirements_packet, sizeof(requirements_packet), 9, &requirements));
+
     const struct RiverHFIDecodeBuffer input = {0x79300000, 4096, 5};
     uint64_t stamp = UINT64_C(0x123456789);
     assert(RiverHFIQueueCompressedFrame(packet, sizeof(packet), 9, input, 400, stamp, false) == 60);
