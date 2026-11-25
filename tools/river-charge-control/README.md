@@ -37,6 +37,26 @@ bounded cancellation and restoration. An unconfirmed finish makes that
 ADC ownership session unusable. The portable code does not map or write
 device registers.
 
+`watchdog.c` and `watchdog-xnu.h` qualify the PMI632 independent watchdog in
+a separate temporary boot. They preserve unrelated MISC bits and permit
+configuration only with the external source detached and the battery charger
+confirmed disabled. The watchdog's AFP trigger stays off. A physical source
+attach can then produce the stock `wdog-bark` event. The handler reads the
+peripheral latch, leaves IRQ routing and acknowledgement untouched, and
+restores both configuration bytes while the charger remains disabled. It
+never writes CHGR. Qualcomm's public SMB5 source configures charge disable on
+bite with the same PMI632 path. River's exact stock source instead clears
+that option. A bark event proves the timer ran. Cutoff qualification still
+requires proving the bite actually terminates charging on River.
+
+The diagnostic requires the `river-wdog-test` ADT property. The fixed arm and
+restore OIDs require a root caller and explicit 32-bit command, respectively
+1 and 2, plus an output buffer of at least 256 bytes. No boot-time action,
+watchdog pet, charger enable, or general register access is provided. The
+caller must keep the test image running through cleanup and verify both
+original MISC values before returning to fastboot. A transport timeout by
+itself gives no evidence about the last write or cleanup.
+
 Host qualification from this directory:
 
 ```sh
@@ -46,4 +66,8 @@ clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
 clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
     adc-control.c adc-spmi-v2.c test-adc-control.c -o /absolute/local/workspace/river-adc-control-test
 /absolute/local/workspace/river-adc-control-test
+clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
+    watchdog.c test-watchdog.c -o /absolute/local/workspace/river-wdog-test
+clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
+    watchdog.c test-watchdog-xnu.c -o /absolute/local/workspace/river-wdog-xnu-test
 ```
