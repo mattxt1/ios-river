@@ -1,3 +1,14 @@
+## 2026-11-24: Retail RPM authority remains distinct from a frequency plan
+
+Added bounded pinned-ELF static verifier and authority handoff in
+ tools/river-venus-intake/STOCK-RPM-AUTHORITY.md. Three stage hashes checked;
+six ELF parser fixtures and four RPM instruction windows reproduced; retained
+Appsboot direct rpm_send_data sites verified as regulator_enable/disable only.
+Internal RPM eligible-plan queries are not per-master active/sleep readback.
+SBL/RPM initial AP state, runtime normalization, and safe current-context readback
+remain unproved; no active adapter, observer override, device, or build added.
+Report: outputs/venus-stock-rpm-authority/report.json (outside git).
+
 ## 2026-11-24: Stock fabric handoff is not a no-lowering ownership proof
 
 Extracted exact pinned stock clock bodies and passed eight ASan/UBSan fixtures.
