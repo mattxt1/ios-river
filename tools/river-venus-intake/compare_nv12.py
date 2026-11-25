@@ -28,10 +28,13 @@ def compare(frame, reference, width, height, offset, payload):
         observed = b''.join(frame[offset + start + row * stride:offset + start + row * stride + width]
                             for row in range(rows))
         expected = reference[reference_start:reference_start + width * rows]
-        difference = [abs(a - b) for a, b in zip(observed, expected, strict=True)]
+        different_bytes = max_difference = 0
+        for actual, wanted in zip(observed, expected, strict=True):
+            difference = abs(actual - wanted)
+            different_bytes += difference != 0
+            max_difference = max(max_difference, difference)
         result[name] = {'actual_sha256': digest(observed), 'reference_sha256': digest(expected),
-                        'different_bytes': sum(value != 0 for value in difference),
-                        'max_absolute_difference': max(difference)}
+                        'different_bytes': different_bytes, 'max_absolute_difference': max_difference}
     return result
 
 
