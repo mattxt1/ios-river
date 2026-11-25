@@ -1,3 +1,16 @@
+## 2026-11-25: Software-off profile gives AP-only quiescence evidence
+
+Added typed passive parent/core0 GDSCR predicate: exact reviewed no-start AP
+profile plus current ADSP/RPM lock qualifications; four fixed GCC reads,
+unchanged inherited0x222001 required. 80 ASan/UBSan cases and strict arm64
+compile pass. Exact vendor GDSC bits/status/board mapping and distinct AXI halt
+ordering checked. AP-QUIESCENCE.md explains what the source supports: no new
+ordinary AP producer, but not inherited outstanding-transaction drain or secure
+agent exclusion. Stock __venus_power_off has a separate clocked AXI halt ACK;
+early_power_off omits it, so do not infer every inherited-off state unsafe.
+No new stronger MODE authority binder, trigger or hardware adapter; current
+candidate remains inactive. No device/native build/main workspace edits.
+
 ## 2026-11-24: Inactive bounded Venus MODE restoration candidate
 
 Added a controller-only private MODE0→2→0 episode over the real retained fabric
