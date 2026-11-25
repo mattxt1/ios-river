@@ -1,4 +1,5 @@
 #include "HFIDecode.h"
+#include "NV12Layout.h"
 
 enum {
     SessionInit = 0x00010007, SessionEnd = 0x00010008, SessionAbort = 0x00210001,
@@ -77,6 +78,155 @@ bool RiverHFIReadControlDone(const uint8_t *packet, size_t bytes, uint32_t sessi
         return false;
     }
     *error = read_word(packet, 3);
+    return true;
+}
+
+static bool dimension_supported(uint32_t value, const uint8_t *record)
+{
+    uint32_t minimum = read_word(record, 1);
+    uint32_t maximum = read_word(record, 2);
+    uint32_t step = read_word(record, 3);
+    return minimum && minimum <= value && value <= maximum && (!step || (value - minimum) % step == 0);
+}
+
+static bool plane_matches(const uint8_t *constraints, uint32_t stride, uint32_t rows)
+{
+    uint32_t strideMultiple = read_word(constraints, 0), maxStride = read_word(constraints, 1);
+    uint32_t rowMultiple = read_word(constraints, 2);
+    return (!strideMultiple || stride % strideMultiple == 0) && (!maxStride || stride <= maxStride) &&
+        (!rowMultiple || rows % rowMultiple == 0);
+}
+
+bool RiverHFIReadDecodeSupport(const uint8_t *packet, size_t bytes, uint32_t session,
+    uint32_t width, uint32_t height, struct RiverHFIDecodeSupport *support)
+{
+    uint32_t error;
+    struct RiverVenusNV12Layout layout;
+    if (!support || !RiverVenusNV12Layout(width, height, &layout) || bytes > 1024 ||
+        !RiverHFIReadControlDone(packet, bytes, session, RiverHFIBeginSession, &error) || error) {
+        return false;
+    }
+    struct RiverHFIDecodeSupport parsed = {0};
+    bool selectedCodec = true, seenWidth = false, seenHeight = false;
+    size_t cursor = 20;
+    const uint32_t properties = read_word(packet, 4);
+    for (uint32_t i = 0; i < properties; i++) {
+        if (bytes - cursor < 4) {
+            return false;
+        }
+        uint32_t type = read_word(packet + cursor, 0);
+        cursor += 4;
+        size_t words = (bytes - cursor) / 4;
+        const uint8_t *value = packet + cursor;
+        size_t consumed;
+        switch (type) {
+        case 0x100e: /* Codec and domain scope. */
+            if (words < 2) {
+                return false;
+            }
+            selectedCodec = (read_word(value, 0) & 2) && (read_word(value, 1) & 2);
+            consumed = 2;
+            break;
+        case 0x1007: { /* Capability rows, four words each. */
+            if (!words || read_word(value, 0) > (words - 1) / 4) {
+                return false;
+            }
+            uint32_t count = read_word(value, 0);
+            for (unsigned row = 0; selectedCodec && row < count; row++) {
+                const uint8_t *record = value + 4 + row * 16;
+                uint32_t dimension = read_word(record, 0);
+                if (dimension == 1) {
+                    if (seenWidth) {
+                        return false;
+                    }
+                    seenWidth = true;
+                    parsed.width = dimension_supported(width, record);
+                } else if (dimension == 2) {
+                    if (seenHeight) {
+                        return false;
+                    }
+                    seenHeight = true;
+                    parsed.height = dimension_supported(height, record);
+                }
+            }
+            consumed = 1 + 4 * count;
+            break;
+        }
+        case 0x1004: { /* Format list with per-plane constraints. */
+            if (words < 2 || read_word(value, 1) > (words - 2) / 2) {
+                return false;
+            }
+            uint32_t count = read_word(value, 1);
+            consumed = 2;
+            for (unsigned row = 0; row < count; row++) {
+                if (words - consumed < 2) {
+                    return false;
+                }
+                uint32_t format = read_word(value, (unsigned)consumed);
+                uint32_t planes = read_word(value, (unsigned)consumed + 1);
+                consumed += 2;
+                if (!planes || planes > (words - consumed) / 4) {
+                    return false;
+                }
+                if (selectedCodec && read_word(value, 0) == OutputBuffer && format == 2 && planes == 2) {
+                    const uint8_t *luma = value + consumed * 4;
+                    const uint8_t *chroma = luma + 16;
+                    parsed.nv12 |= plane_matches(luma, layout.stride, (height + 31) & ~31u) &&
+                        plane_matches(chroma, layout.stride, (height / 2 + 15) & ~15u);
+                }
+                consumed += planes * 4;
+            }
+            break;
+        }
+        case 0x0020100b: { /* Buffer allocation-mode list. */
+            if (words < 2 || read_word(value, 1) >= 32 || read_word(value, 1) > words - 2) {
+                return false;
+            }
+            uint32_t count = read_word(value, 1);
+            for (unsigned j = 0; selectedCodec && read_word(value, 0) == OutputBuffer && j < count; j++) {
+                parsed.staticOutput |= read_word(value, 2 + j) == StaticBufferMode;
+            }
+            consumed = 2 + count;
+            break;
+        }
+        case 0x100a: /* Start-code NAL framing support. */
+            if (!words) {
+                return false;
+            }
+            parsed.annexB |= selectedCodec && (read_word(value, 0) & 1);
+            consumed = 1;
+            break;
+        case 0x1006: /* Profile/level pairs. */
+        case 0x1008: { /* Property ID list. */
+            size_t stride = type == 0x1006 ? 2 : 1;
+            if (!words || read_word(value, 0) > (words - 1) / stride) {
+                return false;
+            }
+            consumed = 1 + stride * read_word(value, 0);
+            break;
+        }
+        case 0x100b: /* Current NAL framing. */
+        case 0x100d: /* Maximum sequence-header size. */
+            consumed = 1;
+            break;
+        case 0x00201003: /* Interlace formats. */
+            consumed = 2;
+            break;
+        case 0x0200500d: /* Encoder intra refresh. */
+            consumed = 4;
+            break;
+        default:
+            return false;
+        }
+        if (consumed > words) {
+            return false;
+        }
+        cursor += consumed * 4;
+    }
+    if (cursor != bytes) {
+        return false;
+    }
+    *support = parsed;
     return true;
 }
 

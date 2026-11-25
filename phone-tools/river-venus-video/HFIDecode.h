@@ -39,6 +39,10 @@ struct RiverHFICompletedFrame {
     uint32_t width, height, offset, payloadBytes, flags, error;
 };
 
+struct RiverHFIDecodeSupport {
+    bool width, height, nv12, staticOutput, annexB;
+};
+
 /* The caller owns buffer mapping, duration, session IDs and cache handoff. */
 size_t RiverHFIDecodeControl(uint8_t *output, size_t capacity, uint32_t session,
     enum RiverHFIDecodeCommand command);
@@ -46,6 +50,11 @@ size_t RiverHFIDecodeControl(uint8_t *output, size_t capacity, uint32_t session,
  * INIT properties are opaque; check capabilities before configuring decode. */
 bool RiverHFIReadControlDone(const uint8_t *packet, size_t bytes, uint32_t session,
     enum RiverHFIDecodeCommand command, uint32_t *error);
+/* Decode support records from a successful H.264 decoder session reply.
+ * A missing capability stays false. This checks the negotiated format,
+ * while resource, allocation and individual stream checks remain separate. */
+bool RiverHFIReadDecodeSupport(const uint8_t *packet, size_t bytes, uint32_t session,
+    uint32_t width, uint32_t height, struct RiverHFIDecodeSupport *support);
 size_t RiverHFIDecodeSetFormat(uint8_t *output, size_t capacity, uint32_t session,
     enum RiverHFIInputFormat format, uint32_t width, uint32_t height);
 size_t RiverHFIRequestRequirements(uint8_t *output, size_t capacity, uint32_t session);

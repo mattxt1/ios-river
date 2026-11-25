@@ -22,6 +22,32 @@ int main(void)
     init_done[4] = 2;
     assert(!RiverHFIReadControlDone((uint8_t *)init_done, sizeof(init_done), 9, RiverHFIBeginSession, &error));
     assert(error == 2);
+    uint32_t decoder_support[] = {0, 0x20006, 9, 0, 5,
+        0x100e, 2, 2, /* Codec and domain. */
+        0x1007, 2, 1, 64, 4096, 2, 2, 64, 2176, 2,
+        0x1004, 2, 1, 2, 2, 128, 4096, 32, 4096, 128, 4096, 16, 4096,
+        0x20100b, 2, 1, 0x1000001,
+        0x100a, 1};
+    decoder_support[0] = sizeof(decoder_support);
+    struct RiverHFIDecodeSupport support = {0};
+    assert(RiverHFIReadDecodeSupport((uint8_t *)decoder_support, sizeof(decoder_support), 9, 320, 180, &support));
+    assert(support.width && support.height && support.nv12 && support.staticOutput && support.annexB);
+    for (size_t partial = 0; partial < sizeof(decoder_support); partial++) {
+        assert(!RiverHFIReadDecodeSupport((uint8_t *)decoder_support, partial, 9, 320, 180, &support));
+    }
+    decoder_support[6] = 4;
+    assert(RiverHFIReadDecodeSupport((uint8_t *)decoder_support, sizeof(decoder_support), 9, 320, 180, &support));
+    assert(!support.width && !support.height && !support.nv12 && !support.staticOutput && !support.annexB);
+    decoder_support[6] = 2;
+    decoder_support[23] = 256; /* Reported stride constraint excludes 384-byte rows. */
+    assert(RiverHFIReadDecodeSupport((uint8_t *)decoder_support, sizeof(decoder_support), 9, 320, 180, &support));
+    assert(support.width && support.height && !support.nv12 && support.staticOutput && support.annexB);
+    decoder_support[23] = 128;
+    decoder_support[22] = UINT32_MAX;
+    assert(!RiverHFIReadDecodeSupport((uint8_t *)decoder_support, sizeof(decoder_support), 9, 320, 180, &support));
+    decoder_support[22] = 2;
+    decoder_support[4]++;
+    assert(!RiverHFIReadDecodeSupport((uint8_t *)decoder_support, sizeof(decoder_support), 9, 320, 180, &support));
     const unsigned completionTypes[] = {0x221001, 0x221002, 0x221003, 0x22100a, 0x20007, 0x220004};
     for (unsigned i = 0; i < sizeof(completionTypes) / sizeof(*completionTypes); i++) {
         uint32_t reply[] = {16, completionTypes[i], 9, 0};
