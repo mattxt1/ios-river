@@ -57,6 +57,16 @@ caller must keep the test image running through cleanup and verify both
 original MISC values before returning to fastboot. A transport timeout by
 itself gives no evidence about the last write or cleanup.
 
+The native charger port can encode the exact PMI632 FCC/FV units, verify
+the CHGR channel owner, reject unrelated registers, and recheck physical
+USB input and the cutoff at the enable boundary. The trial holds the
+charger lease, monitors fresh source-bound samples for up to 750 ms,
+records actual signed pack current separately from charge-command readback,
+then verifies disable and original limits. Its defined pilot uses 300 mA
+and 4.20 V inside the board's known normal temperature zone. The native
+build has no trial entrypoint. It requires a verified hardware cutoff and
+a live policy owner that can issue the same-source permit.
+
 Host qualification from this directory:
 
 ```sh
@@ -69,5 +79,5 @@ clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
 clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
     watchdog.c test-watchdog.c -o /absolute/local/workspace/river-wdog-test
 clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
-    watchdog.c test-watchdog-xnu.c -o /absolute/local/workspace/river-wdog-xnu-test
+    watchdog.c charger-pmic.c test-watchdog-xnu.c -o /absolute/local/workspace/river-wdog-xnu-test
 ```

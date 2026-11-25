@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include "charger-pmic.h"
 #include "watchdog.h"
 
 typedef unsigned long vm_offset_t;
@@ -12,6 +13,7 @@ static uint32_t opt_in;
 static bool root, held, duplicate;
 static uint8_t banks[6][256];
 static unsigned maps, writes;
+static bool chgr_owner_changed;
 
 #define kSuccess 0
 #define CTLTYPE_STRING 1
@@ -47,8 +49,8 @@ static vm_offset_t ri_map(vm_offset_t address) { maps++; return address; }
 static uint32_t ri_rd(vm_offset_t address, unsigned reg)
 {
     if (address == 0x0200a000) {
-        assert(reg == 0x714);
-        return 0;
+        assert(reg == 0x714 || reg == 0x704);
+        return reg == 0x704 && chgr_owner_changed ? 1 : 0;
     }
     assert(address == 0x0200f000);
     if (!reg) return 0x20010000;
@@ -68,21 +70,37 @@ static bool ri_spmi_acquire(void) { assert(!held); held = true; return true; }
 static void ri_spmi_release(bool timeout) { assert(held && !timeout); held = false; }
 static bool ri_spmi_read_locked(vm_offset_t addr, unsigned reg, unsigned count, uint32_t *value, bool *timeout)
 {
-    assert(held && addr == 0x02c28000);
+    assert(held && (addr == 0x02c28000 || addr == 0x02c08000 || addr == 0x02c10000 ||
+                    addr == 0x02c18000 || addr == 0x02c20000));
     *timeout = false;
     return ri_power_read(addr, reg, count, value);
 }
 static bool ri_spmi_write_locked(vm_offset_t addr, unsigned reg, uint8_t value, bool *timeout)
 {
-    assert(held && addr == 0x02428000 && (reg == 0x51 || reg == 0x53));
-    assert(banks[1][0x42] == 0 && banks[1][0x06] == 7);
+    assert(held && (addr == 0x02428000 || addr == 0x02408000));
     *timeout = false;
-    banks[5][reg] = value;
+    if (addr == 0x02428000) {
+        assert((reg == 0x51 || reg == 0x53) && banks[1][0x42] == 0 && banks[1][0x06] == 7);
+        banks[5][reg] = value;
+    } else {
+        assert(reg == RIVER_CHGR_ENABLE || reg == RIVER_CHGR_FCC || reg == RIVER_CHGR_FV);
+        banks[1][reg] = value;
+        if (reg == RIVER_CHGR_ENABLE) {
+            banks[1][RIVER_CHGR_STATUS] = (value & 1) ? 3 : 7;
+        }
+    }
     writes++;
     return true;
 }
 
 #include "watchdog-xnu.h"
+#include "charger-xnu.h"
+
+static bool verified_source(struct ri_chgr_port *port, const struct river_charge_permit *permit)
+{ return port->permit == permit && permit->source_generation == 1; }
+
+static bool verified_cutoff(struct ri_chgr_port *port, const struct river_charge_permit *permit)
+{ return port->permit == permit && permit->expires_ms == 125; }
 
 int main(void)
 {
@@ -137,4 +155,28 @@ int main(void)
     assert(ri_wdog_probe_sysctl(NULL, 2, &request) == 0 && writes == 4);
     assert(banks[5][0x51] == 0 && banks[5][0x53] == 0x8f && !held && !ri_power_busy);
     puts("River XNU watchdog request gates, latched bark, and disabled restoration passed.");
+
+    struct river_charge_permit permit = {.sample_id = 1, .source_generation = 1, .expires_ms = 125,
+        .limits = {300000, 4200000}};
+    struct ri_chgr_port port = {.permit = &permit, .verify_source = verified_source};
+    assert(!ri_chgr_port_bind(&port, &ri_wdog_probe));
+    ri_power_busy = 1;
+    chgr_owner_changed = true;
+    assert(!ri_chgr_port_bind(&port, &ri_wdog_probe));
+    chgr_owner_changed = false;
+    assert(ri_chgr_port_bind(&port, &ri_wdog_probe));
+    assert(!ri_chgr_port_io.write(&port, RIVER_CHGR_ENABLE, 1, 1) && writes == 4);
+    assert(!ri_chgr_port_io.write(&port, RIVER_CHGR_STATUS, 1, 1) && writes == 4);
+    port.verify_cutoff = verified_cutoff;
+    banks[3][0x10] = 0x18;
+    assert(!ri_chgr_port_io.write(&port, RIVER_CHGR_ENABLE, 1, 1) && writes == 4);
+    banks[3][0x10] = 0x10;
+    struct river_chgr_limits_state saved = {0};
+    assert(river_chgr_prepare_limits(&saved, &ri_chgr_port_io, &port, &permit));
+    assert(river_chgr_enable(&ri_chgr_port_io, &port, &permit) && writes == 7);
+    assert(!ri_chgr_port_io.write(&port, RIVER_CHGR_FCC, 0xff, 50) && writes == 7);
+    assert(river_chgr_disable(&ri_chgr_port_io, &port));
+    assert(river_chgr_restore_limits(&saved, &ri_chgr_port_io, &port));
+    assert(writes == 10 && !banks[1][0x42] && banks[1][0x06] == 7 && !held);
+    puts("River XNU charge port verifies owner, cutoff and physical input before writes.");
 }
