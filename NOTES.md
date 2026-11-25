@@ -5,6 +5,22 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Bounded RPM command/ACK and explicit dual-buffer work (2026-11-24 Eastern)
+
+Exact rpm-smd source shows SLEEP requests buffered locally with sentinel ID1;
+wait_for_ack(1) returns0 without a physical reply. ACTIVE waits unbounded.
+New isolated `rpm_command.h` encodes4/8-byte KVPs and consumes one send attempt,
+uses exclusive nonwrapping IDs, bounded64 receive polls, strict matching ACKs,
+and preserves uncertain/NACK results without retry/rollback. Target v0 reply
+service/key remain externally unqualified: tests use a synthetic envelope.
+Clock planner preserves known inherited active/sleep votes, uses stock ceiling
+kHz/max-peer arithmetic, and returns ACTIVE_ACK_DUAL_BUFFERED rather than
+claiming the queued sleep vote reached RPM.100348 command/ACK and100009 clock
+ASan/UBSan cases pass, including200000 extracted-stock differential cases.
+No native adapter/channel ownership/observer/build/device action. See
+`tools/river-venus-intake/RPM-COMMAND.md`; real soc/qcom/clock-rpm.h and trusted
+saved v0 ACK envelope plus shared channel/ID/demux ownership remain next edges.
+
 ## Venus RAM reservation live PASS; isolated providers implemented (2026-11-24 Eastern)
 
 Main qualified E81A518A-2782-3723-A081-6C69639A09F8:512 excluded/0 valid,
