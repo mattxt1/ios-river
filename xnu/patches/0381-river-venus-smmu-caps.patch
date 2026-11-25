@@ -1,0 +1,70 @@
+--- a/bsd/dev/sweet_keys.c
++++ b/bsd/dev/sweet_keys.c
+@@ -4855,6 +4855,7 @@
+ #include "river_codec_probe.h"
+ #include "river_adsp_probe.h"
+ #include "river_venus_power_test.h"
++#include "river_venus_smmu_caps.h"
+ static uint64_t
+ ri_ns_since(uint64_t t0)
+ {
+--- /dev/null
++++ b/bsd/dev/smmu_secure_caps.h
+@@ -0,0 +1,19 @@
++/* Fixed INFO availability only: no restore/configuration operation is defined. */
++#ifndef RIVER_VENUS_SMMU_SECURE_CAPS_H
++#define RIVER_VENUS_SMMU_SECURE_CAPS_H
++#ifndef KERNEL
++#include <stdint.h>
++#include <stdbool.h>
++#endif
++enum vsc_class {VSC_NOT_CALLED,VSC_AVAILABLE,VSC_UNAVAILABLE,VSC_RETURNED_ERROR,VSC_UNRECOGNIZED,VSC_UNKNOWN};
++struct vsc_record {bool called;int64_t status;uint64_t result;enum vsc_class classification;};
++struct vsc_caps {struct vsc_record record[2];};
++static inline uint32_t vsc_query_target(unsigned which)
++{return which==0?0x02000c02u:which==1?0x02001501u:0;}
++static inline bool vsc_accept(struct vsc_caps*c,unsigned which,int64_t status,uint64_t result)
++{
++ if(!c||which>=2||c->record[which].called||(which==1&&(!c->record[0].called||c->record[0].classification==VSC_UNKNOWN)))return false;
++ struct vsc_record*r=&c->record[which];r->called=true;r->status=status;r->result=result;
++ r->classification=status==-1?VSC_UNKNOWN:status?VSC_RETURNED_ERROR:(uint32_t)result==1?VSC_AVAILABLE:(uint32_t)result==0?VSC_UNAVAILABLE:VSC_UNRECOGNIZED;return true;
++}
++#endif
+--- /dev/null
++++ b/bsd/dev/river_venus_smmu_caps.h
+@@ -0,0 +1,35 @@
++/* Default-off root read: at most two fixed INFO queries, immutable first cache.
++ * No active restore/format, MMIO, RPM, PAS, clock, bank or mapping operation.
++ * ri_adsp_lock serializes against existing ADSP SCM users. Coordinator must
++ * keep other secure/device operations quiet; this is not a global SCM broker.
++ */
++#include "smmu_secure_caps.h"
++static int ri_vsc_state,ri_vsc_error;
++static struct vsc_caps ri_vsc_caps;
++static char ri_vsc_result[512];
++static int ri_vsc_replay(struct sysctl_oid*oidp,struct sysctl_req*req)
++{return ri_vsc_error?ri_vsc_error:sysctl_handle_string(oidp,ri_vsc_result,0,req);}
++static int river_venus_smmu_caps_sysctl SYSCTL_HANDLER_ARGS
++{
++ if(req->newptr||!kauth_cred_issuser(kauth_cred_get()))return EPERM;
++ if(!req->oldptr||req->oldlen<512)return EINVAL;
++ int state=__atomic_load_n(&ri_vsc_state,__ATOMIC_ACQUIRE);
++ if(state==2)return ri_vsc_replay(oidp,req);
++ if(state==1)return EBUSY;
++ int expected=0;
++ if(!__atomic_compare_exchange_n(&ri_vsc_state,&expected,1,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))return expected==2?ri_vsc_replay(oidp,req):EBUSY;
++ if(!lck_mtx_try_lock(&ri_adsp_lock)){ri_vsc_error=EBUSY;__atomic_store_n(&ri_vsc_state,2,__ATOMIC_RELEASE);return EBUSY;}
++ for(unsigned i=0;i<2;i++){
++  uint64_t result=0;int64_t status=river_scm(6,1,1,vsc_query_target(i),0,0,&result);
++  if(!vsc_accept(&ri_vsc_caps,i,status,result)||status==-1)break;
++ }
++ lck_mtx_unlock(&ri_adsp_lock);
++ int n=snprintf(ri_vsc_result,sizeof(ri_vsc_result),
++  "protocol=1 query_only=1 restore_called=%u restore_class=%u restore_status=%lld restore_result=%#llx format_called=%u format_class=%u format_status=%lld format_result=%#llx active_restore_called=0 active_format_called=0 smmu_mmio_access=0 resource_ownership_verified=0 result_cached=1",
++  ri_vsc_caps.record[0].called,(unsigned)ri_vsc_caps.record[0].classification,(long long)ri_vsc_caps.record[0].status,(unsigned long long)ri_vsc_caps.record[0].result,
++  ri_vsc_caps.record[1].called,(unsigned)ri_vsc_caps.record[1].classification,(long long)ri_vsc_caps.record[1].status,(unsigned long long)ri_vsc_caps.record[1].result);
++ ri_vsc_error=n<0||(unsigned)n>=sizeof(ri_vsc_result)?EOVERFLOW:0;
++ __atomic_store_n(&ri_vsc_state,2,__ATOMIC_RELEASE);return ri_vsc_replay(oidp,req);
++}
++SYSCTL_PROC(_debug,OID_AUTO,river_venus_smmu_caps,CTLTYPE_STRING|CTLFLAG_RD|CTLFLAG_LOCKED,NULL,0,
++ river_venus_smmu_caps_sysctl,"A","Cached fixed SMMU secure service availability only");
