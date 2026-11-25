@@ -49,7 +49,7 @@ int main(void)
     struct RiverVenusClockState state = {0};
     assert(RiverVenusClockConfigure(&state, &io, &f) && state.phase == RiverVenusDomainOwned);
     assert(f.writes == 5 && f.waits == 1 && f.registers[1] == 0x80000406 && f.registers[2] == 0 &&
-           f.registers[3] == 0 && f.registers[4] == UINT32_MAX);
+           f.registers[3] == 0 && f.registers[4] == RiverVenusClockDMask);
     assert(!RiverVenusClockConfigure(&state, &io, &f) && f.writes == 5);
     assert(RiverVenusClockRestore(&state, &io, &f) && state.phase == RiverVenusDomainIdle && f.writes == 10);
     for (unsigned i = 0; i < 5; i++) {

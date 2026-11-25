@@ -10,6 +10,7 @@ enum RiverVenusClockRegister {
     RiverVenusClockN = 0x4c00c,
     RiverVenusClockD = 0x4c010,
 };
+enum { RiverVenusClockDMask = 0xffff };
 
 struct RiverVenusClockIO {
     /* Require exclusive RCG, both child clocks disabled, stock GPLL0 at

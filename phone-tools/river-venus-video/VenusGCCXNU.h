@@ -82,7 +82,8 @@ static enum RiverVenusWrite ri_venus_gcc_clock_write(void *context, enum RiverVe
     uint32_t mask, uint32_t value)
 {
     struct ri_venus_gcc_port *port = context;
-    uint32_t permitted = reg == RiverVenusClockCommand ? 1 : reg == RiverVenusClockConfig ? 0x371f : UINT32_MAX;
+    uint32_t permitted = reg == RiverVenusClockCommand ? 1 :
+        reg == RiverVenusClockConfig ? 0x371f : reg == RiverVenusClockD ? RiverVenusClockDMask : UINT32_MAX;
     uint32_t actual;
     if (mask != permitted || (value & ~mask) || !ri_venus_gcc_clock_read(port, reg, &actual)) {
         return RiverVenusWriteUnchanged;

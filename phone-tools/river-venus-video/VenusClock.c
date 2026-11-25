@@ -5,6 +5,7 @@ enum { ConfigMask = 0x371f, Update = 1, Dirty = 0xf0 };
 static const enum RiverVenusClockRegister fields[] = {
     RiverVenusClockM, RiverVenusClockN, RiverVenusClockD, RiverVenusClockConfig,
 };
+static const uint32_t masks[] = {UINT32_MAX, UINT32_MAX, RiverVenusClockDMask, ConfigMask};
 
 static bool stable(const struct RiverVenusClockIO *io, void *context)
 {
@@ -16,7 +17,7 @@ static bool stable(const struct RiverVenusClockIO *io, void *context)
 static bool apply(const struct RiverVenusClockIO *io, void *context, const uint32_t config[4])
 {
     for (unsigned i = 0; i < 4; i++) {
-        uint32_t mask = i == 3 ? ConfigMask : UINT32_MAX;
+        uint32_t mask = masks[i];
         if (!io->ready(context) || io->write(context, fields[i], mask, config[i] & mask) != RiverVenusWriteConfirmed) {
             return false;
         }
@@ -32,7 +33,7 @@ static bool apply(const struct RiverVenusClockIO *io, void *context, const uint3
         if (!(command & (Update | Dirty))) {
             for (unsigned field = 0; field < 4; field++) {
                 uint32_t actual;
-                uint32_t mask = field == 3 ? ConfigMask : UINT32_MAX;
+                uint32_t mask = masks[field];
                 if (!io->read(context, fields[field], &actual) || (actual & mask) != (config[field] & mask)) {
                     return false;
                 }
@@ -57,9 +58,9 @@ bool RiverVenusClockConfigure(struct RiverVenusClockState *state, const struct R
     if (!stable(io, context)) {
         return false;
     }
-    /* Motorola F(114290000, gpll0_main_div2, 3.5, 0, 0). The D
-     * register receives ~N even when the M/N divider is disabled. */
-    const uint32_t selected[] = {0, 0, UINT32_MAX, 0x406};
+    /* Motorola F(114290000, gpll0_main_div2, 3.5, 0, 0). The live
+     * MSM8953 Venus D register retains only the low 16 bits of ~N. */
+    const uint32_t selected[] = {0, 0, RiverVenusClockDMask, 0x406};
     state->phase = RiverVenusDomainQuarantined;
     if (!apply(io, context, selected)) {
         return false;

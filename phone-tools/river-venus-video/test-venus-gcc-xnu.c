@@ -31,6 +31,9 @@ static void ri_wr(vm_offset_t base, unsigned offset, uint32_t value)
 {
     assert(base == 0x0184c000 && !(offset & 3) && offset < sizeof(registers));
     unsigned index = offset / 4;
+    if (offset == 0x10) {
+        value &= RiverVenusClockDMask;
+    }
     if (!stalled && !offset) {
         value &= ~1U;
     } else if (!stalled && (offset == 0x18 || offset == 0x28)) {
