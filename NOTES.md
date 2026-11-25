@@ -5,6 +5,23 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Fixed SMMU availability diagnostic and typed secure prerequisites (2026-11-24 Eastern)
+
+Separate query-only candidate adds explicit root512-byte debug.river_venus_smmu_caps:
+at most2 INFO queries for02000c02/02001501, immutable first read/cache replay,
+no active restore/format/MMIO/RPM/PAS.636 actual-handler ASan/UBSan cases and
+strict arm64 compile with actual retained0371 SCM transport pass; no execution.
+Separate dormant active bridge/lifecycle installs no caller: APPS17 restore0xc/2
+requires transport0+int32 result0; format0x15/1 uses transport0 and opaque x1.
+Legacy-1 ambiguity quarantines without retry.100368 lifecycle/floor tests pass.
+CX384/XO active+sleep may be borrowed only from this boot's immutable0299 exact
+ACK mask0xf under ADSP→RPM locks and source/rail/no-overwriter proof. Combined
+114.29MHz Venus/80MHz crypto needs level128; no supply request/lowering/cleanup
+is implemented. GCC and LPASS share pm8953_s2_level; Venus PIL names GDSC.
+See tools/river-venus-intake/SECURE-PREREQUISITES.md for two distinct candidates,
+source proof, readback/recovery plan and actual remaining active scope gates.
+No native kernel build, SMC/device/camera action by worker. Main coordinates all.
+
 ## Venus dedicated NS stream and DMA planning host-verified (2026-11-24 Eastern)
 
 Exact APPS SMMU source is qsmmu-v500 at01e00000/40000, static-CB and skip-init.

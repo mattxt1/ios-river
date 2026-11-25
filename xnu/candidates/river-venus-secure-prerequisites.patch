@@ -1,0 +1,142 @@
+--- a/bsd/dev/sweet_keys.c
++++ b/bsd/dev/sweet_keys.c
+@@ -4825,6 +4825,7 @@
+             NULL, 0, river_audio_prereq_sysctl, "A", "River read-only codec prerequisites");
+ #include "river_codec_probe.h"
+ #include "river_adsp_probe.h"
++#include "river_venus_secure_native.h"
+ static uint64_t
+ ri_ns_since(uint64_t t0)
+ {
+--- /dev/null
++++ b/bsd/dev/smmu_secure_lifecycle.h
+@@ -0,0 +1,71 @@
++/* Fixed APPS static-SMMU secure prerequisites. No hardware callback or ABI guess.
++ * Caller serializes the lifecycle and separately proves admission facts.
++ */
++#ifndef RIVER_VENUS_SMMU_SECURE_LIFECYCLE_H
++#define RIVER_VENUS_SMMU_SECURE_LIFECYCLE_H
++#ifndef KERNEL
++#include <stdint.h>
++#include <stdbool.h>
++#endif
++enum vss_action {VSS_IDLE,VSS_QUERY_RESTORE,VSS_QUERY_FORMAT,VSS_RESTORE,
++ VSS_HANDOFF,VSS_DOMAIN_PREPARATION,VSS_FORMAT,VSS_SECURE_CALLS_DONE,VSS_STOPPED,VSS_QUARANTINED};
++enum vss_completion {VSS_RETURNED,VSS_UNKNOWN};
++struct vss_call {uint32_t svc,cmd;uint64_t arginfo,a0,a1,a2;};
++struct vss_record {bool consumed,pending;enum vss_completion completion;int64_t status;uint64_t result;};
++struct vss_state {enum vss_action action;bool consumed;uint32_t cb;
++ struct vss_record record[7];bool restore_confirmed,format_call_accepted,translation_installed,dma_ready;};
++enum vss_admission {VSS_BOARD=1,VSS_POWER=2,VSS_RESTORE_SCOPE=4,VSS_EXCLUSIVE_SCM=8,
++ VSS_ARMV8_SIP64=16,VSS_NO_DMA=32,VSS_RETAIN_ON_UNKNOWN=64,VSS_PLATFORM_FLOOR=128};
++#define VSS_REQUIRED 255u
++static inline bool vss_begin(struct vss_state*s,uint32_t admitted)
++{
++ if(!s||s->consumed||s->action!=VSS_IDLE||admitted!=VSS_REQUIRED)return false;
++ s->consumed=true;s->cb=0xffffffffu;s->action=VSS_QUERY_RESTORE;return true;
++}
++static inline bool vss_issue(struct vss_state*s,struct vss_call*out)
++{
++ if(!s||!out||!s->consumed)return false;
++ struct vss_call c;
++ switch(s->action){
++ case VSS_QUERY_RESTORE:c=(struct vss_call){6,1,1,0x02000c02,0,0};break;
++ case VSS_QUERY_FORMAT:c=(struct vss_call){6,1,1,0x02001501,0,0};break;
++ case VSS_RESTORE:c=(struct vss_call){0xc,2,2,17,0,0};break;
++ case VSS_FORMAT:if(s->cb>=128)return false;c=(struct vss_call){0x15,1,3,17,s->cb,1};break;
++ default:return false;
++ }
++ struct vss_record*r=&s->record[s->action];if(r->consumed)return false;
++ r->consumed=r->pending=true;*out=c;return true;
++}
++static inline bool vss_finish(struct vss_state*s,enum vss_action issued,enum vss_completion completion,int64_t status,uint64_t result)
++{
++ if(!s||s->action!=issued||(issued!=VSS_QUERY_RESTORE&&issued!=VSS_QUERY_FORMAT&&issued!=VSS_RESTORE&&issued!=VSS_FORMAT)||!s->record[issued].pending||(completion!=VSS_RETURNED&&completion!=VSS_UNKNOWN))return false;
++ struct vss_record*r=&s->record[issued];r->pending=false;r->completion=completion;r->status=status;r->result=result;
++ if(completion==VSS_UNKNOWN){s->action=VSS_QUARANTINED;return true;}
++ if(issued==VSS_QUERY_RESTORE||issued==VSS_QUERY_FORMAT){
++  if(status||(uint32_t)result!=1){s->action=VSS_STOPPED;return true;}
++  s->action=issued==VSS_QUERY_RESTORE?VSS_QUERY_FORMAT:VSS_RESTORE;return true;
++ }
++ if(status||(issued==VSS_RESTORE&&(uint32_t)result)){s->action=VSS_QUARANTINED;return true;}
++ if(issued==VSS_RESTORE){s->restore_confirmed=true;s->action=VSS_HANDOFF;}
++ else{
++  /* Exact stock format API checks transport only. Preserve ret0 as opaque;
++   * do not invent a secure-error interpretation or claim translation readiness. */
++  s->format_call_accepted=true;s->action=VSS_SECURE_CALLS_DONE;
++ }
++ return true;
++}
++static inline bool vss_accept_handoff(struct vss_state*s,unsigned cb,unsigned count,bool dedicated_candidate,bool owner_granted)
++{
++ if(!s||s->action!=VSS_HANDOFF||!s->restore_confirmed||!count||count>128||cb>=count||!dedicated_candidate||!owner_granted)return false;
++ s->cb=cb;s->action=VSS_DOMAIN_PREPARATION;return true;
++}
++/* Mirrors stock ordering: owned context/table setup precedes format service.
++ * No table/CB access is performed by this event; the caller supplies evidence. */
++static inline bool vss_domain_prepared(struct vss_state*s,bool confirmed)
++{
++ if(!s||s->action!=VSS_DOMAIN_PREPARATION||!confirmed)return false;
++ s->action=VSS_FORMAT;return true;
++}
++static inline void vss_quarantine(struct vss_state*s)
++{if(s&&s->consumed)s->action=VSS_QUARANTINED;}
++#endif
+--- /dev/null
++++ b/bsd/dev/floor_borrow.h
+@@ -0,0 +1,22 @@
++/* Pure conditional borrowing of existing0299 retained boot votes. No requests. */
++#ifndef RIVER_VENUS_FLOOR_BORROW_H
++#define RIVER_VENUS_FLOOR_BORROW_H
++#ifndef KERNEL
++#include <stdint.h>
++#include <stdbool.h>
++#endif
++struct vfb_policy {bool exact_source_verified,same_rail_verified,no_overwriters_verified;uint32_t venus_hz,crypto_hz;};
++struct vfb_snapshot {bool same_boot,attempted,rpm_ready;unsigned attempt_mask,ack_mask,boot_ack_mask;int last_rpm;uint32_t last_id,next_id;};
++enum vfb_status {VFB_INDETERMINATE,VFB_UNAVAILABLE,VFB_BORROWED};
++struct vfb_result {enum vfb_status status;unsigned cx_level,required_level;bool xo_active,xo_sleep,supply_request_issued,physical_voltage_verified;};
++static inline struct vfb_result vfb_check(struct vfb_policy p,struct vfb_snapshot s)
++{
++ struct vfb_result r={.status=VFB_INDETERMINATE};
++ if(!p.exact_source_verified||!p.same_rail_verified||!p.no_overwriters_verified||p.venus_hz!=114290000||p.crypto_hz!=80000000||!s.same_boot)return r;
++ r.status=VFB_UNAVAILABLE;
++ if(!s.attempted||!s.rpm_ready||s.boot_ack_mask!=3||s.attempt_mask!=15||s.ack_mask!=15||s.last_rpm!=1||s.last_id<2||s.next_id<2||s.last_id>=s.next_id)return r;
++ /* VDD_DIG114.29MHz LOW_SVS64 and crypto80MHz SVS128; existing CX384
++  * and XO1 were exact-ACKed active+sleep and are retained through failures. */
++ r.status=VFB_BORROWED;r.cx_level=384;r.required_level=128;r.xo_active=r.xo_sleep=true;return r;
++}
++#endif
+--- /dev/null
++++ b/bsd/dev/river_venus_secure_native.h
+@@ -0,0 +1,30 @@
++/* Dormant adapter after river_adsp_probe.h. No init/sysctl or automatic action.
++ * Caller serializes its lifecycle and has proved exclusive SCM/resource scope.
++ */
++#ifndef RIVER_VENUS_SECURE_NATIVE_H
++#define RIVER_VENUS_SECURE_NATIVE_H
++#include "smmu_secure_lifecycle.h"
++#include "floor_borrow.h"
++static inline bool
++ri_venus_smmu_secure_step(struct vss_state*s)
++{
++ struct vss_call c;if(!vss_issue(s,&c))return false;
++ enum vss_action issued=s->action;uint64_t result=0;
++ int64_t status=river_scm(c.svc,c.cmd,c.arginfo,c.a0,c.a1,c.a2,&result);
++ /* Retained0220 aliases returned SCM_ERROR(-1) and1024 interrupted resumes
++  * exhausted. Preserve that ambiguity; no second secure call or retry. */
++ return vss_finish(s,issued,status==-1?VSS_UNKNOWN:VSS_RETURNED,status,result);
++}
++/* Caller acquires ri_adsp_lock then ri_rpm_lock, matching existing0299 order.
++ * Source state is from this boot, copied only; no RPM/PMIC/MMIO/SCM action. */
++static inline struct vfb_result
++ri_venus_borrow_platform_floor_locked(struct vfb_policy policy)
++{
++ lck_mtx_assert(&ri_adsp_lock,LCK_MTX_ASSERT_OWNED);
++ lck_mtx_assert(&ri_rpm_lock,LCK_MTX_ASSERT_OWNED);
++ struct vfb_snapshot snapshot={true,ri_adsp_start.attempted,ri_rpm_channel.ready,
++  ri_adsp_start.vote_attempts,ri_adsp_start.vote_acks,ri_rpm_channel.boot_votes,
++  ri_adsp_start.last_rpm,ri_adsp_start.last_request_id,ri_rpm_channel.next_id};
++ return vfb_check(policy,snapshot);
++}
++#endif
