@@ -33,6 +33,15 @@ def block(label):
 for label,port in [('mas_crypto',0),('mas_pcnoc_snoc',5),('mas_snoc_bimc_1',5)]:assert re.search(r'qcom,qport\s*=\s*<'+str(port)+r'>',block(label))
 assert 'qcom,ap-owned;' in block('mas_crypto') and 'qcom,prio1 = <1>' in block('mas_crypto') and 'qcom,prio0 = <1>' in block('mas_crypto')
 assert 'clk_gcc_pcnoc_usb3_axi_clk' in block('fab_pcnoc')
+for label in ['fab_pcnoc','fab_snoc']:
+ assert re.search(r'qcom,base-offset\s*=\s*<0x7000>',block(label))
+ assert re.search(r'qcom,qos-off\s*=\s*<0x1000>',block(label))
+for base,size in [('500000','12080'),('580000','16080'),('400000','5A000')]:assert re.search(r'<0x'+base+r'\s+0x'+size+r'>',bus)
+expected=[int(row[key],16) for row in records for key in ['CMD','CFG','CBCR']]
+expected += [0x1816004,0x1816008,0x181601c,0x1816020,0x1816024,0x1845004,0x1821000,0x1845000,0x183f038]
+expected += [0x500000+0x7000+8,0x500000+0x7000+12,0x580000+0x7000+5*0x1000+8,0x580000+0x7000+5*0x1000+12,0x400000+0x8000+5*0x4000+0x300]
+initializer=re.search(r'vcp_pa\[VCP_COUNT\]\s*=\s*\{([^}]+)\}',(here/'scm_crypto_path.h').read_text())[1]
+assert [int(x,16) for x in re.findall(r'0x[0-9a-f]+',initializer)]==expected
 for f in ['scm_crypto_path.h','river_scm_crypto_path_xnu.h']:(a.output/f).write_bytes((here/f).read_bytes())
 c=r'''
 #include <assert.h>

@@ -105,5 +105,5 @@ success is permission to lower/reset/re-vote shared resources.
 owner loss, every mapping failure, clock/config/mode/BKE refusal, priority
 encodings, changed snapshots and immutable cache. The arm64 object has only
 read/map/lock dependencies, no `ri_wr`, SCM, RPM or delay reference. Exact report:
-`/Users/matttyson/Developer/Codex/2026-11-20/river-video-milestone/outputs/venus-scm-crypto-path-v2/report.json`.
+`/Users/matttyson/Developer/Codex/2026-11-20/river-video-milestone/outputs/venus-scm-crypto-path-final/report.json`.
 No device, OBS, native build or coordinator-source modification occurred.
