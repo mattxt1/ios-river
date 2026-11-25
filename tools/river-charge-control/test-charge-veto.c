@@ -9,6 +9,7 @@ struct fake {
     uint8_t command, state, fcc, fv;
     uint16_t hot;
     bool source, no_current, missing_trip, failed_start, failed_stop;
+    bool fail_live_read, fail_live_guard;
     unsigned starts, stops, tightens;
 };
 
@@ -51,11 +52,15 @@ static bool write_reg(void *ctx, enum river_chgr_reg reg, uint8_t mask, uint8_t 
 static bool observe(void *ctx, struct river_veto_reading *out)
 {
     struct fake *f = ctx;
+    if (f->command && f->fail_live_read) {
+        return false;
+    }
     *out = (struct river_veto_reading){
         .thermal = {.hot = f->hot, .cold = RiverJeitaColdInherited, .charge_state = f->state,
                     .status = f->hot == RiverJeitaHotTest && !f->missing_trip ? RiverJeitaHardHot : 0},
         .current_ua = f->command && f->state == 3 && !f->no_current ? 87000 : -19000,
-        .voltage_uv = f->voltage_uv, .command = f->command, .source_confirmed = f->source,
+        .voltage_uv = f->voltage_uv, .command = f->command, .raw_state = f->state | 0x40, .raw_error = 8,
+        .source_confirmed = f->source && !(f->command && f->fail_live_guard),
     };
     return true;
 }
@@ -117,6 +122,8 @@ int main(void)
     struct river_veto_result r = river_charge_qualify_veto(&io, &f);
     assert(r.attempted && r.enabled && r.positive_current_seen && r.threshold_changed && r.autonomous_veto_seen);
     assert(r.charging_current_ua == 87000 && r.hot_current_ua == -19000);
+    assert(r.polls == 1 && r.valid_polls == 1 && r.poll_outcome == RiverVetoCurrentSeen);
+    assert(r.last.command == 1 && r.last.raw_state == 0x43 && r.last.raw_error == 8 && r.last.current_ua == 87000);
     assert(r.initial_voltage_uv == 3968000 && r.initial_current_ua == -19000);
     assert(r.stopped && r.thermal_restored && r.limits_restored && f.stops == 1 && f.fcc == 9 && f.fv == 73);
     f = reset();
@@ -131,6 +138,17 @@ int main(void)
     f.no_current = true;
     r = river_charge_qualify_veto(&io, &f);
     assert(r.enabled && !r.positive_current_seen && !f.tightens && r.stopped && r.limits_restored);
+    assert(r.polls == 22 && r.valid_polls == 22 && r.poll_outcome == RiverVetoNoCurrent && r.last.current_ua < 0);
+    f = reset();
+    f.fail_live_read = true;
+    r = river_charge_qualify_veto(&io, &f);
+    assert(r.enabled && r.stopped && !r.threshold_changed);
+    assert(r.polls == 1 && !r.valid_polls && r.poll_outcome == RiverVetoReadFailed);
+    f = reset();
+    f.fail_live_guard = true;
+    r = river_charge_qualify_veto(&io, &f);
+    assert(r.enabled && r.stopped && !r.threshold_changed);
+    assert(r.polls == 1 && r.valid_polls == 1 && r.poll_outcome == RiverVetoGuardFailed);
     f = reset();
     f.missing_trip = true;
     r = river_charge_qualify_veto(&io, &f);

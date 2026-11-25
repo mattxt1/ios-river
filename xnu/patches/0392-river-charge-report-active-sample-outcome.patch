@@ -1,0 +1,103 @@
+--- a/bsd/dev/river_charge_veto.h
++++ b/bsd/dev/river_charge_veto.h
+@@ -12,7 +12,7 @@
+     struct river_jeita_context thermal;
+     int32_t current_ua;
+     uint32_t voltage_uv;
+-    uint8_t command;
++    uint8_t command, raw_state, raw_error;
+     bool source_confirmed;
+ };
+ 
+@@ -26,7 +26,14 @@
+     void (*wait_ms)(void *context, unsigned ms);
+ };
+ 
++enum river_veto_poll_outcome {
++    RiverVetoNoPoll, RiverVetoNoCurrent, RiverVetoReadFailed, RiverVetoGuardFailed, RiverVetoCurrentSeen,
++};
++
+ struct river_veto_result {
++    struct river_veto_reading last;
++    unsigned polls, valid_polls;
++    enum river_veto_poll_outcome poll_outcome;
+     uint32_t initial_voltage_uv;
+     int32_t initial_current_ua;
+     bool attempted;
+@@ -41,8 +48,8 @@
+     int32_t hot_current_ua;
+ };
+ 
+-/* One physically supervised qualification on the fixed, confirmed 500 mA
+- * SDP. Actual pack temperature and ABL pack identity are qualified by
++/* One physically supervised qualification on a confirmed USB data source.
++ * Actual pack temperature and ABL pack identity are qualified by
+  * the native caller immediately before this function. The comparator is
+  * deliberately tightened only after positive battery current is proved. */
+ struct river_veto_result river_charge_qualify_veto(const struct river_veto_io *io, void *context);
+@@ -89,13 +96,25 @@
+     if (river_chgr_prepare_limits(&original, &io->registers, context, &trial)) {
+         uint64_t deadline = io->now_ms(context) + ChargeWindowMS;
+         result.enabled = io->start(context, deadline);
++        if (result.enabled) {
++            result.poll_outcome = RiverVetoNoCurrent;
++        }
+         for (unsigned i = 0; result.enabled && i < StartPolls && io->now_ms(context) < deadline; i++) {
+-            if (!io->read(context, &sample) || !river_veto_in_range(&sample) || sample.command != 1 ||
++            result.polls++;
++            if (!io->read(context, &sample)) {
++                result.poll_outcome = RiverVetoReadFailed;
++                break;
++            }
++            result.last = sample;
++            result.valid_polls++;
++            if (!river_veto_in_range(&sample) || sample.command != 1 ||
+                 sample.thermal.hot != RiverJeitaHotInherited || sample.current_ua > 150000 ||
+                 (sample.thermal.status & 0x3f)) {
++                result.poll_outcome = RiverVetoGuardFailed;
+                 break;
+             }
+             if (river_veto_charge_active(sample.thermal.charge_state) && sample.current_ua >= 15000 && sample.current_ua <= 150000) {
++                result.poll_outcome = RiverVetoCurrentSeen;
+                 result.positive_current_seen = true;
+                 result.charging_current_ua = sample.current_ua;
+                 result.threshold_changed = io->tighten_hot(context, deadline);
+@@ -262,7 +281,7 @@
+                     .status = v[3], .cfg = v[4], .charge_state = v[1] & 7},
+         .current_ua = -(int32_t)(152588LL * current / 1000),
+         .voltage_uv = (uint32_t)(194637ULL * voltage / 1000),
+-        .command = command, .source_confirmed = true,
++        .command = command, .raw_state = v[1], .raw_error = v[2], .source_confirmed = true,
+     };
+     test->gate = 0;
+     return true;
+@@ -369,7 +388,7 @@
+         return EPERM;
+     }
+     uint32_t operation;
+-    if (!req->oldptr || req->oldlen < 256 || !req->newptr || req->newlen != sizeof(operation) ||
++    if (!req->oldptr || req->oldlen < 512 || !req->newptr || req->newlen != sizeof(operation) ||
+         SYSCTL_IN(req, &operation, sizeof(operation)) || operation != 1) {
+         return EINVAL;
+     }
+@@ -414,14 +433,17 @@
+     }
+     ri_jeita_comparator_unmap(&platform, &test.port);
+     __atomic_store_n(&ri_power_busy, 0, __ATOMIC_RELEASE);
+-    char output[256];
++    char output[512];
+     snprintf(output, sizeof(output), "temperature_ok=%u temp_decic=%d attempted=%u enabled=%u positive=%u "
+         "tightened=%u veto=%u stopped=%u thermal_restored=%u limits_restored=%u charge_ua=%d hot_ua=%d "
+-        "initial_uv=%u initial_ua=%d",
++        "initial_uv=%u initial_ua=%d polls=%u valid_polls=%u poll_outcome=%u gate=%u "
++        "last_command=%u last_raw_state=%#x last_raw_error=%#x last_temp_status=%#x last_ua=%d",
+         test.qualified_temp, temperature, result.attempted, result.enabled, result.positive_current_seen,
+         result.threshold_changed, result.autonomous_veto_seen, result.stopped, result.thermal_restored,
+         result.limits_restored, result.charging_current_ua, result.hot_current_ua,
+-        result.initial_voltage_uv, result.initial_current_ua);
++        result.initial_voltage_uv, result.initial_current_ua, result.polls, result.valid_polls, result.poll_outcome,
++        test.gate, result.last.command, result.last.raw_state, result.last.raw_error, result.last.thermal.status,
++        result.last.current_ua);
+     return SYSCTL_OUT(req, output, strlen(output) + 1);
+ }
+ 

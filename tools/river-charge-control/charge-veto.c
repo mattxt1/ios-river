@@ -39,13 +39,25 @@ struct river_veto_result river_charge_qualify_veto(const struct river_veto_io *i
     if (river_chgr_prepare_limits(&original, &io->registers, context, &trial)) {
         uint64_t deadline = io->now_ms(context) + ChargeWindowMS;
         result.enabled = io->start(context, deadline);
+        if (result.enabled) {
+            result.poll_outcome = RiverVetoNoCurrent;
+        }
         for (unsigned i = 0; result.enabled && i < StartPolls && io->now_ms(context) < deadline; i++) {
-            if (!io->read(context, &sample) || !river_veto_in_range(&sample) || sample.command != 1 ||
+            result.polls++;
+            if (!io->read(context, &sample)) {
+                result.poll_outcome = RiverVetoReadFailed;
+                break;
+            }
+            result.last = sample;
+            result.valid_polls++;
+            if (!river_veto_in_range(&sample) || sample.command != 1 ||
                 sample.thermal.hot != RiverJeitaHotInherited || sample.current_ua > 150000 ||
                 (sample.thermal.status & 0x3f)) {
+                result.poll_outcome = RiverVetoGuardFailed;
                 break;
             }
             if (river_veto_charge_active(sample.thermal.charge_state) && sample.current_ua >= 15000 && sample.current_ua <= 150000) {
+                result.poll_outcome = RiverVetoCurrentSeen;
                 result.positive_current_seen = true;
                 result.charging_current_ua = sample.current_ua;
                 result.threshold_changed = io->tighten_hot(context, deadline);

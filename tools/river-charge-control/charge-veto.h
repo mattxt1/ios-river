@@ -14,7 +14,7 @@ struct river_veto_reading {
     struct river_jeita_context thermal;
     int32_t current_ua;
     uint32_t voltage_uv;
-    uint8_t command;
+    uint8_t command, raw_state, raw_error;
     bool source_confirmed;
 };
 
@@ -28,7 +28,14 @@ struct river_veto_io {
     void (*wait_ms)(void *context, unsigned ms);
 };
 
+enum river_veto_poll_outcome {
+    RiverVetoNoPoll, RiverVetoNoCurrent, RiverVetoReadFailed, RiverVetoGuardFailed, RiverVetoCurrentSeen,
+};
+
 struct river_veto_result {
+    struct river_veto_reading last;
+    unsigned polls, valid_polls;
+    enum river_veto_poll_outcome poll_outcome;
     uint32_t initial_voltage_uv;
     int32_t initial_current_ua;
     bool attempted;
@@ -43,8 +50,8 @@ struct river_veto_result {
     int32_t hot_current_ua;
 };
 
-/* One physically supervised qualification on the fixed, confirmed 500 mA
- * SDP. Actual pack temperature and ABL pack identity are qualified by
+/* One physically supervised qualification on a confirmed USB data source.
+ * Actual pack temperature and ABL pack identity are qualified by
  * the native caller immediately before this function. The comparator is
  * deliberately tightened only after positive battery current is proved. */
 struct river_veto_result river_charge_qualify_veto(const struct river_veto_io *io, void *context);
