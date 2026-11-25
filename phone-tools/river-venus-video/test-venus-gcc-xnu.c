@@ -43,7 +43,7 @@ static void delay(unsigned duration) { waits += duration; }
 typedef int DTEntry;
 static uint32_t opt_in;
 static int ri_adsp_lock;
-static struct { unsigned vote_acks; } ri_adsp_start;
+static struct { unsigned vote_attempts, vote_acks; } ri_adsp_start;
 struct sysctl_req { const void *newptr; size_t newlen; char *oldptr; size_t oldlen; };
 #define SYSCTL_HANDLER_ARGS (void *oidp, struct sysctl_req *req)
 #define SYSCTL_IN(req, value, size) (memcpy((value), (req)->newptr, (size)), 0)
@@ -125,6 +125,7 @@ int main(void)
     opt_in = 1;
     assert(!ri_venus_domain_probe_sysctl(NULL, &req) && writes == before && strstr(response, "attempted=0"));
     ri_adsp_start.vote_acks = 0xf;
+    ri_adsp_start.vote_attempts = 0xf;
     assert(!ri_venus_domain_probe_sysctl(NULL, &req) && writes == before && strstr(response, "attempted=0"));
     registers[0x20 / 4] = 0x80004110;
     stalled = false;

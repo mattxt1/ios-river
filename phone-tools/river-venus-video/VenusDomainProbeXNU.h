@@ -15,7 +15,8 @@ static bool ri_venus_domain_probe_owner(struct ri_venus_gcc_port *port,
     enum RiverVenusDomain domain, bool branchesOff)
 {
     lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
-    if (domain != RiverVenusParent || branchesOff || ri_adsp_start.vote_acks != 0xf) {
+    if (domain != RiverVenusParent || branchesOff || ri_adsp_start.vote_attempts != 0xf ||
+        ri_adsp_start.vote_acks != 0xf) {
         return false;
     }
     /* This experiment touches the parent GDSCR only. Both controller
@@ -46,7 +47,7 @@ static int ri_venus_domain_probe_sysctl SYSCTL_HANDLER_ARGS
 
     struct ri_venus_gcc_port port = {.verify = ri_venus_domain_probe_owner};
     struct RiverVenusDomainLease lease = {0};
-    uint32_t before = 0, powered = 0, after = 0;
+    uint32_t before = 0, on_value = 0, after = 0;
     bool attempted = false;
     bool cycle = false;
     lck_mtx_lock(&ri_adsp_lock);
@@ -56,7 +57,7 @@ static int ri_venus_domain_probe_sysctl SYSCTL_HANDLER_ARGS
         ri_venus_domain_probe_attempted = 1;
         attempted = true;
         if (RiverVenusDomainEnable(RiverVenusParent, &lease, &ri_venus_domain_io, &port)) {
-            powered = ri_rd(port.gcc, 0x18);
+            on_value = ri_rd(port.gcc, 0x18);
             cycle = RiverVenusDomainDisable(RiverVenusParent, &lease, &ri_venus_domain_io, &port, true);
         }
         after = ri_rd(port.gcc, 0x18);
@@ -64,7 +65,7 @@ static int ri_venus_domain_probe_sysctl SYSCTL_HANDLER_ARGS
     lck_mtx_unlock(&ri_adsp_lock);
     char result[256];
     snprintf(result, sizeof(result), "floor_ack=%#x attempted=%u before=%#x on=%#x after=%#x "
-        "restored=%u phase=%u firmware_started=0", floor, attempted, before, powered, after,
+        "restored=%u phase=%u firmware_started=0", floor, attempted, before, on_value, after,
         attempted && cycle && after == before, (unsigned)lease.phase);
     return sysctl_handle_string(oidp, result, 0, req);
 }
