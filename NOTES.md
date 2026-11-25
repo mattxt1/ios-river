@@ -5,6 +5,22 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Venus dedicated NS stream and DMA planning host-verified (2026-11-24 Eastern)
+
+Exact APPS SMMU source is qsmmu-v500 at01e00000/40000, static-CB and skip-init.
+Generic free bank/SMR programming is inappropriate. Probe performs secure cfg
+restore before ID0 reads; static NS AArch64 format uses msm_tz_set_cb_format.
+Thus GCC on bits alone do not establish safe SMMU read access/CB ownership.
+New pure selector requires complete stable qualified snapshot, unique translating
+matches for19 exact NS SIDs, one dedicated CB and no outside streams sharing it.
+429442 ASan/UBSan cases pass, including200000 actual stock matcher comparisons.
+Exact VIDC3x parser consumes only first pool pair79000000+28000000, trailing
+cells ignored. Constrained owned 4K/S1 DMA plan and prospective leaves pass100142
+cases including200000 actual stock leaf comparisons. They perform no MMIO,
+allocation/SCM/installed mapping/IRQ/PAS/HFI or device/native build. Candidate
+geometry does not grant ownership. See tools/river-venus-intake/NS-DMA.md for
+secure restore/format, TBU/source, read-access and full mapping lifecycle gates.
+
 ## Native Venus RPM adapter reuses live-qualified0377 transport (2026-11-24 Eastern)
 
 Correction to previous transport blocker: existing0294/0298 provide strict v0

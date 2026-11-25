@@ -1,5 +1,9 @@
 # Native Venus RPM adapter on existing0377 transport
 
+Subsequent exact SMMU and pool source resolution is recorded in `NS-DMA.md`.
+It supersedes the earlier missing-base/parser statements below; secure read
+access, static CB ownership and actual mappings remain unqualified.
+
 The earlier source-only RPM work missed two existing native implementations.
 Exact0377 patch0294 validates the v0 `req`/`msg#` reply envelope and consumes only
 complete well-framed responses for an exact request ID. Patch0298 serializes
