@@ -21,8 +21,9 @@ static bool chgr_owner_changed;
 #define CTLFLAG_RW 4
 #define CTLFLAG_LOCKED 8
 #define SYSCTL_PROC(a,b,c,d,e,f,g,h,i)
-#define SYSCTL_HANDLER_ARGS (void *oidp, unsigned arg2, struct sysctl_req *req)
+#define SYSCTL_HANDLER_ARGS (void *oidp __attribute__((unused)), unsigned arg2, struct sysctl_req *req)
 #define SYSCTL_IN(req, value, size) (memcpy((value), (req)->newptr, (size)), 0)
+#define SYSCTL_OUT(req, value, size) mock_copyout((req), (value), (size))
 struct sysctl_req { const void *newptr; size_t newlen; char *oldptr; size_t oldlen; };
 static int SecureDTLookupEntry(void *start, const char *path, DTEntry *entry)
 {
@@ -39,10 +40,10 @@ static int SecureDTGetProperty(DTEntry entry, const char *name, const void **dat
 }
 static int kauth_cred_get(void) { return 1; }
 static bool kauth_cred_issuser(int uid) { assert(uid == 1); return root; }
-static int sysctl_handle_string(void *oid, const char *result, int zero, struct sysctl_req *req)
+static int mock_copyout(struct sysctl_req *req, const char *result, size_t bytes)
 {
-    assert(!oid && !zero && strlen(result) < req->oldlen);
-    strcpy(req->oldptr, result);
+    assert(bytes == strlen(result) + 1 && bytes <= req->oldlen);
+    memcpy(req->oldptr, result, bytes);
     return 0;
 }
 static vm_offset_t ri_map(vm_offset_t address) { maps++; return address; }

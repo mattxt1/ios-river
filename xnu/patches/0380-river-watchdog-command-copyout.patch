@@ -1,0 +1,11 @@
+--- a/bsd/dev/river_wdog_test.h
++++ b/bsd/dev/river_wdog_test.h
+@@ -325,7 +325,7 @@
+         }
+     }
+     __atomic_store_n(&ri_power_busy, 0, __ATOMIC_RELEASE);
+-    return error ? error : sysctl_handle_string(oidp, result, 0, req);
++    return error ? error : SYSCTL_OUT(req, result, strlen(result) + 1);
+ }
+ 
+ SYSCTL_PROC(_debug, OID_AUTO, river_wdog_state, CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_LOCKED,
