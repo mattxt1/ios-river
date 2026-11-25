@@ -1,0 +1,49 @@
+--- a/bsd/dev/river_charge_veto.h
++++ b/bsd/dev/river_charge_veto.h
+@@ -170,6 +170,17 @@
+         ((detected == 0x01 || detected == 0x11) && kind == 4);
+ }
+ 
++/* PMI632's input-limit registers use 50 mA units. Keep the existing
++ * 500 mA SDP baseline and admit River's measured 1,200 mA CDP baseline.
++ * Their three readings must agree; nothing here changes the input limit. */
++static bool
++ri_veto_usb_limits(uint32_t result, uint32_t configured, uint32_t settled, uint32_t maximum)
++{
++    const uint32_t kind = result & 0x7f;
++    const uint32_t expected = kind == 1 ? 10 : kind == 4 ? 24 : 0;
++    return expected && configured == expected && settled == expected && maximum == expected;
++}
++
+ static bool ri_veto_read_locked(struct ri_veto_case *test, struct river_veto_reading *reading, bool *timeout)
+ {
+     struct ri_chgr_port *port = &test->port;
+@@ -202,7 +213,7 @@
+         return false;
+     }
+     test->gate = VetoGateLimit;
+-    if (test->configured != 10 || test->settled != 10 || test->maximum != 10) {
++    if (!ri_veto_usb_limits(test->kind, test->configured, test->settled, test->maximum)) {
+         return false;
+     }
+     test->gate = VetoGateGauge;
+@@ -219,7 +230,7 @@
+     uint32_t data = test->gauge;
+     test->gate = VetoGateCharger;
+     static const unsigned offsets[] = {0x42, 0x06, 0x07, 0x0d, 0x90, 0x98, 0x99, 0x9a, 0x9b};
+-    uint32_t v[9], command, state, apsd, kind;
++    uint32_t v[9], command, state, apsd, kind, configured, settled, maximum;
+     for (unsigned i = 0; i < sizeof(offsets) / sizeof(*offsets); i++) {
+         if (!ri_spmi_read_locked(charger, offsets[i], 1, &v[i], timeout)) {
+             return false;
+@@ -230,6 +241,10 @@
+         command != v[0] || !ri_spmi_read_locked(charger, 0x06, 1, &state, timeout) || state != v[1] ||
+         !ri_spmi_read_locked(usb, 0x07, 1, &apsd, timeout) || apsd != test->apsd ||
+         !ri_spmi_read_locked(usb, 0x08, 1, &kind, timeout) || kind != test->kind ||
++        !ri_spmi_read_locked(usb, 0x70, 1, &configured, timeout) ||
++        !ri_spmi_read_locked(dcdc, 0x07, 1, &settled, timeout) ||
++        !ri_spmi_read_locked(dcdc, 0x06, 1, &maximum, timeout) ||
++        !ri_veto_usb_limits(kind, configured, settled, maximum) ||
+         !ri_chgr_inputs_locked(port, timeout) || !ri_chgr_port_valid(port)) {
+         return false;
+     }
