@@ -1,0 +1,357 @@
+--- a/bsd/dev/sweet_keys.c
++++ b/bsd/dev/sweet_keys.c
+@@ -4106,6 +4106,7 @@
+ #include "river_charge_jeita.h"
+ #include "river_charge_jeita_compare.h"
+ #include "river_factory_pmsg.h"
++#include "river_charge_veto.h"
+ 
+ #include "river_fastboot.h"
+ 
+--- /dev/null
++++ b/bsd/dev/river_charge_veto.h
+@@ -0,0 +1,344 @@
++#ifndef RIVER_CHARGE_VETO_H
++#define RIVER_CHARGE_VETO_H
++
++
++struct river_veto_reading {
++    struct river_jeita_context thermal;
++    int32_t current_ua;
++    uint32_t voltage_uv;
++    uint8_t command;
++    bool source_confirmed;
++};
++
++struct river_veto_io {
++    struct river_chgr_io registers;
++    bool (*read)(void *context, struct river_veto_reading *reading);
++    bool (*start)(void *context, uint64_t deadline_ms);
++    bool (*tighten_hot)(void *context, uint64_t deadline_ms);
++    bool (*restore_hot)(void *context);
++    uint64_t (*now_ms)(void *context);
++    void (*wait_ms)(void *context, unsigned ms);
++};
++
++struct river_veto_result {
++    bool attempted;
++    bool enabled;
++    bool positive_current_seen;
++    bool threshold_changed;
++    bool autonomous_veto_seen;
++    bool stopped;
++    bool thermal_restored;
++    bool limits_restored;
++    int32_t charging_current_ua;
++    int32_t hot_current_ua;
++};
++
++/* One physically supervised qualification on the fixed, confirmed 500 mA
++ * SDP. Actual pack temperature and ABL pack identity are qualified by
++ * the native caller immediately before this function. The comparator is
++ * deliberately tightened only after positive battery current is proved. */
++struct river_veto_result river_charge_qualify_veto(const struct river_veto_io *io, void *context);
++
++#endif
++
++
++enum {
++    ChargeWindowMS = 4000,
++    PollIntervalMS = 100,
++    StartPolls = 22,
++    VetoPolls = 15,
++    StopPolls = 8,
++};
++
++static bool river_veto_in_range(const struct river_veto_reading *sample)
++{
++    return sample->source_confirmed && sample->voltage_uv >= 3500000 && sample->voltage_uv < 3900000 &&
++        sample->thermal.cfg == 0 && sample->thermal.cold == RiverJeitaColdInherited;
++}
++
++static bool river_veto_charge_active(uint8_t state)
++{
++    return state >= 1 && state <= 4;
++}
++
++struct river_veto_result river_charge_qualify_veto(const struct river_veto_io *io, void *context)
++{
++    struct river_veto_result result = {0};
++    struct river_chgr_limits_state original = {0};
++    struct river_veto_reading sample;
++    if (!io->read(context, &sample) || !river_veto_in_range(&sample) || sample.command != 0 ||
++        sample.thermal.charge_state != 7 || sample.current_ua > 0 || (sample.thermal.status & 0x3f) ||
++        sample.thermal.hot != RiverJeitaHotInherited) {
++        return result;
++    }
++    struct river_charge_permit trial = {.limits = {100000, 4000000}};
++    result.attempted = true;
++    if (river_chgr_prepare_limits(&original, &io->registers, context, &trial)) {
++        uint64_t deadline = io->now_ms(context) + ChargeWindowMS;
++        result.enabled = io->start(context, deadline);
++        for (unsigned i = 0; result.enabled && i < StartPolls && io->now_ms(context) < deadline; i++) {
++            if (!io->read(context, &sample) || !river_veto_in_range(&sample) || sample.command != 1 ||
++                sample.thermal.hot != RiverJeitaHotInherited || sample.current_ua > 150000 ||
++                (sample.thermal.status & 0x3f)) {
++                break;
++            }
++            if (river_veto_charge_active(sample.thermal.charge_state) && sample.current_ua >= 15000 && sample.current_ua <= 150000) {
++                result.positive_current_seen = true;
++                result.charging_current_ua = sample.current_ua;
++                result.threshold_changed = io->tighten_hot(context, deadline);
++                break;
++            }
++            io->wait_ms(context, PollIntervalMS);
++        }
++        for (unsigned i = 0; result.threshold_changed && i < VetoPolls && io->now_ms(context) < deadline; i++) {
++            if (!io->read(context, &sample) || !river_veto_in_range(&sample) || sample.command != 1 ||
++                sample.thermal.hot != RiverJeitaHotTest) {
++                break;
++            }
++            result.hot_current_ua = sample.current_ua;
++            if ((sample.thermal.status & 0x3f) == RiverJeitaHardHot && !river_veto_charge_active(sample.thermal.charge_state) &&
++                sample.current_ua <= 0) {
++                result.autonomous_veto_seen = true;
++                break;
++            }
++            io->wait_ms(context, PollIntervalMS);
++        }
++    }
++
++    /* Always issue one stop after attempted preparation. A write that
++     * reported failure may still have reached the charger. */
++    (void)io->registers.write(context, RIVER_CHGR_ENABLE, 1, 0);
++    for (unsigned i = 0; i < StopPolls; i++) {
++        uint8_t command, state;
++        if (io->registers.read(context, RIVER_CHGR_ENABLE, &command) && !(command & 1) &&
++            io->registers.read(context, RIVER_CHGR_STATUS, &state) && (state & 7) == 7) {
++            result.stopped = true;
++            break;
++        }
++        io->wait_ms(context, PollIntervalMS);
++    }
++    if (result.stopped) {
++        result.thermal_restored = io->restore_hot(context);
++        result.limits_restored = river_chgr_restore_limits(&original, &io->registers, context);
++    }
++    return result;
++}
++
++/* Explicit supervised lab test. No automatic or persistent charge enable. */
++struct ri_veto_case {
++    struct ri_chgr_port port;
++    uint64_t temperature_ms;
++    bool qualified_temp;
++};
++static bool ri_veto_consumed;
++
++static uint64_t ri_veto_time(void *context)
++{
++    return ri_pack_adc_now(context) / 1000;
++}
++
++static bool ri_veto_read_locked(struct ri_veto_case *test, struct river_veto_reading *reading, bool *timeout)
++{
++    struct ri_chgr_port *port = &test->port;
++    if (!ri_chgr_port_valid(port) || !ri_power_qg || !ri_chgr_inputs_locked(port, timeout)) {
++        return false;
++    }
++    const vm_offset_t *banks = port->platform->observer;
++    vm_offset_t charger = banks[RI_WDOG_CHGR];
++    vm_offset_t usb = banks[RI_WDOG_USBIN];
++    vm_offset_t dcdc = banks[RI_WDOG_DCDC];
++    uint32_t apsd, kind, configured, settled, maximum, present, data, again;
++    if (!ri_spmi_read_locked(usb, 0x07, 1, &apsd, timeout) || (apsd & 0x1f) != 0x11 ||
++        !ri_spmi_read_locked(usb, 0x08, 1, &kind, timeout) || (kind & 0x7f) != 1 ||
++        !ri_spmi_read_locked(usb, 0x70, 1, &configured, timeout) || configured != 10 ||
++        !ri_spmi_read_locked(dcdc, 0x07, 1, &settled, timeout) || settled != 10 ||
++        !ri_spmi_read_locked(dcdc, 0x06, 1, &maximum, timeout) || maximum != 10 ||
++        !ri_spmi_read_locked(ri_power_qg, 0x08, 1, &present, timeout) || !(present & 1) ||
++        !ri_spmi_read_locked(ri_power_qg, 0xc0, 4, &data, timeout) ||
++        !ri_spmi_read_locked(ri_power_qg, 0xc0, 4, &again, timeout) || data != again) {
++        return false;
++    }
++    static const unsigned offsets[] = {0x42, 0x06, 0x07, 0x0d, 0x90, 0x98, 0x99, 0x9a, 0x9b};
++    uint32_t v[9], command, state;
++    for (unsigned i = 0; i < sizeof(offsets) / sizeof(*offsets); i++) {
++        if (!ri_spmi_read_locked(charger, offsets[i], 1, &v[i], timeout)) {
++            return false;
++        }
++    }
++    if (v[0] > 1 || (v[2] & 2) || !ri_spmi_read_locked(charger, 0x42, 1, &command, timeout) ||
++        command != v[0] || !ri_spmi_read_locked(charger, 0x06, 1, &state, timeout) || state != v[1] ||
++        !ri_chgr_inputs_locked(port, timeout) || !ri_chgr_port_valid(port)) {
++        return false;
++    }
++    uint32_t voltage = data & 0xffff;
++    int32_t current = (int32_t)(data >> 16);
++    if (current == 0x8000 || !voltage || voltage == 0x8000) {
++        return false;
++    }
++    if (current > 0x8000) {
++        current -= 65536;
++    }
++    *reading = (struct river_veto_reading){
++        .thermal = {.hot = (v[5] << 8) | v[6], .cold = (v[7] << 8) | v[8],
++                    .status = v[3], .cfg = v[4], .charge_state = v[1] & 7},
++        .current_ua = -(int32_t)(152588LL * current / 1000),
++        .voltage_uv = (uint32_t)(194637ULL * voltage / 1000),
++        .command = command, .source_confirmed = true,
++    };
++    return true;
++}
++
++static bool ri_veto_read(void *context, struct river_veto_reading *reading)
++{
++    if (!ri_spmi_acquire()) {
++        return false;
++    }
++    bool timeout = false;
++    bool ok = ri_veto_read_locked(context, reading, &timeout);
++    ri_spmi_release(timeout);
++    return ok;
++}
++
++static bool ri_veto_source(void *context, const struct river_charge_permit *permit)
++{
++    struct ri_veto_case *test = context;
++    struct river_veto_reading state;
++    return test->qualified_temp && ri_veto_time(test) - test->temperature_ms < 1000 &&
++        permit->limits.current_ua == 100000 && permit->limits.voltage_uv == 4000000 &&
++        ri_veto_read(test, &state) && river_veto_in_range(&state) && state.command == 0 &&
++        state.thermal.charge_state == 7 && state.thermal.hot == RiverJeitaHotInherited &&
++        !(state.thermal.status & 0x3f) && state.current_ua <= 0;
++}
++
++static bool ri_veto_start(void *context, uint64_t deadline)
++{
++    struct ri_veto_case *test = context;
++    struct ri_chgr_port *port = &test->port;
++    vm_offset_t charger = port->platform->observer[RI_WDOG_CHGR];
++    if (!test->qualified_temp || ri_veto_time(test) - test->temperature_ms >= 1000 ||
++        !ri_spmi_acquire()) {
++        return false;
++    }
++    bool timeout = false;
++    uint32_t fcc, fv;
++    struct river_veto_reading state;
++    bool ok = ri_veto_read_locked(test, &state, &timeout) && river_veto_in_range(&state) &&
++        state.command == 0 && state.thermal.charge_state == 7 && state.thermal.hot == RiverJeitaHotInherited &&
++        !(state.thermal.status & 0x3f) && state.current_ua <= 0 &&
++        ri_spmi_read_locked(charger, 0x61, 1, &fcc, &timeout) && fcc == 2 &&
++        ri_spmi_read_locked(charger, 0x70, 1, &fv, &timeout) && fv == 40 &&
++        ri_veto_time(test) < deadline && ri_chgr_port_valid(port) &&
++        ri_spmi_write_locked(port->channel, 0x42, 1, &timeout);
++    ri_spmi_release(timeout);
++    return ok;
++}
++
++static bool ri_veto_tighten(void *context, uint64_t deadline)
++{
++    struct ri_veto_case *test = context;
++    if (!ri_spmi_acquire()) {
++        return false;
++    }
++    bool timeout = false;
++    struct river_veto_reading state;
++    bool ok = ri_veto_read_locked(test, &state, &timeout) && river_veto_in_range(&state) &&
++        state.command == 1 && river_veto_charge_active(state.thermal.charge_state) &&
++        state.thermal.hot == RiverJeitaHotInherited && !(state.thermal.status & 0x3f) &&
++        state.current_ua >= 15000 && state.current_ua <= 150000 && ri_veto_time(test) < deadline &&
++        ri_spmi_write_locked(test->port.channel, 0x98, RiverJeitaHotTest >> 8, &timeout);
++    ri_spmi_release(timeout);
++    return ok;
++}
++
++static bool ri_veto_restore(void *context)
++{
++    struct ri_chgr_port *port = context;
++    struct river_jeita_context state;
++    if (!ri_jeita_comparator_sample(port, &state) || state.cold != RiverJeitaColdInherited || state.cfg) {
++        return false;
++    }
++    if (state.hot == RiverJeitaHotTest) {
++        (void)ri_jeita_comparator_set(port, RiverJeitaHotTest, RiverJeitaHotInherited);
++    }
++    for (unsigned i = 0; i < 8; i++) {
++        if (!ri_jeita_comparator_sample(port, &state) || state.hot != RiverJeitaHotInherited ||
++            state.cold != RiverJeitaColdInherited || state.cfg) {
++            return false;
++        }
++        if (!(state.status & 0x3f)) {
++            return true;
++        }
++        delay(100000);
++    }
++    return false;
++}
++
++static void ri_veto_wait(void *context, unsigned ms)
++{
++    (void)context;
++    delay(ms * 1000);
++}
++
++static int
++ri_veto_sysctl SYSCTL_HANDLER_ARGS
++{
++    if (!kauth_cred_issuser(kauth_cred_get())) {
++        return EPERM;
++    }
++    uint32_t operation;
++    if (!req->oldptr || req->oldlen < 256 || !req->newptr || req->newlen != sizeof(operation) ||
++        SYSCTL_IN(req, &operation, sizeof(operation)) || operation != 1) {
++        return EINVAL;
++    }
++    DTEntry root;
++    const void *property;
++    unsigned size;
++    if (!ri_pack_adc_opted_in() || SecureDTLookupEntry(NULL, "/", &root) != kSuccess ||
++        SecureDTGetProperty(root, "river-charge-veto-test", &property, &size) != kSuccess ||
++        size != sizeof(uint32_t) || *(const uint32_t *)property != 1 ||
++        !__atomic_load_n(&ri_power_ready, __ATOMIC_ACQUIRE)) {
++        return ENOTSUP;
++    }
++    int expected = 0;
++    if (!__atomic_compare_exchange_n(&ri_power_busy, &expected, 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
++        return EBUSY;
++    }
++    if (ri_veto_consumed) {
++        __atomic_store_n(&ri_power_busy, 0, __ATOMIC_RELEASE);
++        return EALREADY;
++    }
++    ri_veto_consumed = true;
++    struct ri_wdog_probe platform = {0};
++    struct ri_pack_adc adc = {0};
++    struct ri_veto_case test = {0};
++    struct river_veto_result result = {0};
++    int temperature = 0;
++    platform.routed = ri_wdog_route(&platform);
++    if (platform.routed && ri_chgr_port_bind(&test.port, &platform) && ri_pack_adc_route(&adc)) {
++        uint16_t raw;
++        uint64_t deadline = ri_pack_adc_now(&adc) + 400000;
++        test.qualified_temp = river_adc_read_pack(&ri_pack_adc_io, &adc, deadline, &raw) == RIVER_ADC_COMPLETE &&
++            adc.restored && river_pack_temperature_decic(raw, &temperature) && temperature >= 150 && temperature < 350;
++        if (test.qualified_temp) {
++            test.temperature_ms = ri_veto_time(&test);
++            const struct river_veto_io io = {
++                .registers = {.read = ri_chgr_port_read, .write = ri_chgr_port_write, .sample_current = ri_veto_source},
++                .read = ri_veto_read, .start = ri_veto_start, .tighten_hot = ri_veto_tighten,
++                .restore_hot = ri_veto_restore, .now_ms = ri_veto_time, .wait_ms = ri_veto_wait,
++            };
++            result = river_charge_qualify_veto(&io, &test);
++        }
++    }
++    ri_jeita_comparator_unmap(&platform, &test.port);
++    __atomic_store_n(&ri_power_busy, 0, __ATOMIC_RELEASE);
++    char output[256];
++    snprintf(output, sizeof(output), "temperature_ok=%u temp_decic=%d attempted=%u enabled=%u positive=%u "
++        "tightened=%u veto=%u stopped=%u thermal_restored=%u limits_restored=%u charge_ua=%d hot_ua=%d",
++        test.qualified_temp, temperature, result.attempted, result.enabled, result.positive_current_seen,
++        result.threshold_changed, result.autonomous_veto_seen, result.stopped, result.thermal_restored,
++        result.limits_restored, result.charging_current_ua, result.hot_current_ua);
++    return SYSCTL_OUT(req, output, strlen(output) + 1);
++}
++
++SYSCTL_PROC(_debug, OID_AUTO, river_charge_veto_test, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
++    NULL, 0, ri_veto_sysctl, "A", "Explicit one-shot supervised charge and thermal veto test");
