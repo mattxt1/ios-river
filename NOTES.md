@@ -1,3 +1,14 @@
+## 2026-11-24: Stock fabric handoff is not a no-lowering ownership proof
+
+Extracted exact pinned stock clock bodies and passed eight ASan/UBSan fixtures.
+Ordinary non-branch handoff emits 2147484 kHz active/dual; the early GCC BIMC
+probe emits raw 2147483647 active only. Regular/active-only peers share AP
+resource tracking; the normal handoff can lower the early raw probe, and its
+failure rollback can issue zero. No new native active adapter or observer
+trigger added: authoritative current-boot vote bounds and exclusive retained
+resource ownership remain unproved. See tools/river-venus-intake/STOCK-CLOCK-HANDOFF.md
+and outputs/venus-stock-handoff/report.json. No device, camera, maps, or build.
+
 # Engineering notes: sweet, topaz and river
 
 > Historical, dated engineering log. Each entry records the state and knowledge
