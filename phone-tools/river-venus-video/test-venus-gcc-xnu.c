@@ -9,15 +9,20 @@ typedef uintptr_t vm_offset_t;
 static uint32_t registers[12];
 static unsigned writes, waits;
 static bool admitted, stalled;
+static uint32_t pll_mode = 1U << 30, pll_vote = 1;
 
 static vm_offset_t ri_map(uintptr_t address)
 {
-    assert(address == 0x0184c000);
+    assert(address == 0x0184c000 || address == 0x01821000 || address == 0x01845000);
     return address;
 }
 
 static uint32_t ri_rd(vm_offset_t base, unsigned offset)
 {
+    if (base == 0x01821000 || base == 0x01845000) {
+        assert(!offset);
+        return base == 0x01821000 ? pll_mode : pll_vote;
+    }
     assert(base == 0x0184c000 && !(offset & 3) && offset < sizeof(registers));
     return registers[offset / 4];
 }
@@ -95,6 +100,10 @@ static vm_offset_t ml_io_map_unmappable(uintptr_t address, size_t size, unsigned
 
 static void ml_io_unmap(vm_offset_t address, size_t size)
 {
+    if (address == 0x0184c000 || address == 0x01820000 || address == 0x01844000) {
+        assert(size == 0x4000);
+        return;
+    }
     assert(outstanding_maps &&
         ((address == 0x60000 && size == 0x8000) || (address == 0x0b010000 && size == 0x4000)));
     outstanding_maps--;
@@ -125,6 +134,7 @@ static int ri_rpm_request_locked(vm_offset_t aux, vm_offset_t doorbell, bool boo
 
 #include "VenusPlatformFloorXNU.h"
 #include "VenusDomainProbeXNU.h"
+#include "VenusEarlyProbeXNU.h"
 
 static bool owns(struct ri_venus_gcc_port *port, enum RiverVenusDomain domain, bool branchesOff)
 {
@@ -270,4 +280,19 @@ int main(void)
     assert(!ri_venus_domain_probe_sysctl(NULL, &req) && rpm_calls == 4 && writes == before + 4);
     puts("River parent GDSC probe uses four exact floor votes and stops on partial acknowledgement.");
     test_early_power(&port);
+
+    operation = 3;
+    before = writes;
+    assert(ri_venus_early_probe_sysctl(NULL, &req) == ENOTSUP && writes == before);
+    opt_in = operation;
+    pll_vote = 0;
+    assert(!ri_venus_early_probe_sysctl(NULL, &req) && writes == before && strstr(response, "attempted=0"));
+    pll_vote = 1;
+    assert(!ri_venus_early_probe_sysctl(NULL, &req) && writes == before && strstr(response, "attempted=0"));
+    ri_venus_early_consumed = false;
+    assert(!ri_venus_early_probe_sysctl(NULL, &req) && writes > before &&
+        strstr(response, "cfg=0x406 branches=0xf restored=1 phase=0 firmware_started=0"));
+    before = writes;
+    assert(!ri_venus_early_probe_sysctl(NULL, &req) && writes == before && strstr(response, "attempted=0"));
+    puts("Opt-in native early probe checks inherited PLL vote and verifies restoration.");
 }
