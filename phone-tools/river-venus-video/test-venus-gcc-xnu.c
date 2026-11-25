@@ -76,6 +76,53 @@ static int mock_copyout(struct sysctl_req *req, const char *line, size_t length)
     return 0;
 }
 
+static int ri_rpm_lock;
+static uintptr_t river_smd_smem = 0x1000;
+static struct { bool ready; } ri_rpm_channel = {true};
+static unsigned rpm_calls, rpm_fail_at = 4, outstanding_maps;
+struct ri_rpm_kv { uint32_t key, value; };
+enum { RI_RPM_REPLY_ACK = 1 };
+#define VM_WIMG_IO 1
+
+static vm_offset_t ml_io_map_unmappable(uintptr_t address, size_t size, unsigned flags)
+{
+    assert(flags == VM_WIMG_IO &&
+        ((address == 0x60000 && size == 0x8000) || (address == 0x0b010000 && size == 0x4000)));
+    outstanding_maps++;
+    return address;
+}
+
+static void ml_io_unmap(vm_offset_t address, size_t size)
+{
+    assert(outstanding_maps &&
+        ((address == 0x60000 && size == 0x8000) || (address == 0x0b010000 && size == 0x4000)));
+    outstanding_maps--;
+}
+
+static bool ri_rpm_layout(uintptr_t smem)
+{
+    assert(smem == river_smd_smem && ri_rpm_lock && ri_adsp_lock);
+    return true;
+}
+
+static int ri_rpm_request_locked(vm_offset_t aux, vm_offset_t doorbell, bool bootstrap,
+    unsigned set, uint32_t type, uint32_t resource, const struct ri_rpm_kv *kv,
+    unsigned count, uint32_t *id)
+{
+    unsigned request = rpm_calls++;
+    assert(ri_rpm_lock && ri_adsp_lock && outstanding_maps == 2 && count == 1);
+    assert(aux == 0x60000 && doorbell == 0x0b011008 && !bootstrap &&
+        request < 4 && set == (request & 1));
+    if (request < 2) {
+        assert(type == 0x61706d73 && resource == 2 && kv->key == 0x006c6676 && kv->value == 384);
+    } else {
+        assert(type == 0x306b6c63 && resource == 0 && kv->key == 0x62616e45 && kv->value == 1);
+    }
+    *id = request + 1;
+    return request == rpm_fail_at ? -1 : RI_RPM_REPLY_ACK;
+}
+
+#include "VenusPlatformFloorXNU.h"
 #include "VenusDomainProbeXNU.h"
 
 static bool owns(struct ri_venus_gcc_port *port, enum RiverVenusDomain domain, bool branchesOff)
@@ -133,5 +180,31 @@ int main(void)
     assert(!ri_venus_domain_probe_sysctl(NULL, &req) && writes == before + 4 &&
         strstr(response, "on=0x80282000 after=0x222001 restored=1"));
     assert(!ri_venus_domain_probe_sysctl(NULL, &req) && writes == before + 4 && strstr(response, "attempted=0"));
+    assert(!rpm_calls);
     puts("River parent GDSC probe borrows a confirmed floor and restores the original timing.");
+
+    ri_adsp_start.vote_attempts = ri_adsp_start.vote_acks = 0;
+    operation = 2;
+    assert(ri_venus_domain_probe_sysctl(NULL, &req) == ENOTSUP);
+    opt_in = operation;
+    before = writes;
+    ri_venus_domain_probe_attempted = 0;
+    registers[0x20 / 4] = 1;
+    assert(!ri_venus_domain_probe_sysctl(NULL, &req) && writes == before && !rpm_calls);
+    registers[0x20 / 4] = 0x80004110;
+    for (unsigned failed = 0; failed < 4; failed++) {
+        ri_venus_floor_attempts = ri_venus_floor_acks = rpm_calls = 0;
+        rpm_fail_at = failed;
+        assert(!ri_venus_domain_probe_sysctl(NULL, &req) && writes == before && !outstanding_maps);
+        assert(rpm_calls == failed + 1 && ri_venus_floor_acks == (1U << failed) - 1);
+        assert(!ri_venus_domain_probe_sysctl(NULL, &req) && rpm_calls == failed + 1 &&
+            writes == before);
+    }
+    ri_venus_floor_attempts = ri_venus_floor_acks = rpm_calls = 0;
+    rpm_fail_at = 4;
+    assert(!ri_venus_domain_probe_sysctl(NULL, &req) && rpm_calls == 4 && !outstanding_maps);
+    assert(writes == before + 4 && strstr(response, "floor_attempts=0xf floor_ack=0xf attempted=1") &&
+        strstr(response, "on=0x80282000 after=0x222001 restored=1"));
+    assert(!ri_venus_domain_probe_sysctl(NULL, &req) && rpm_calls == 4 && writes == before + 4);
+    puts("River parent GDSC probe uses four exact floor votes and stops on partial acknowledgement.");
 }

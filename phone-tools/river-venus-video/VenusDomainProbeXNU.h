@@ -1,24 +1,19 @@
 /* Opt-in parent power-domain qualification with Venus firmware stopped. */
 static int ri_venus_domain_probe_attempted;
 
-static bool ri_venus_domain_probe_opted_in(void)
+static bool ri_venus_domain_probe_opted_in(unsigned operation)
 {
     DTEntry root;
     const void *property;
     unsigned size;
     return SecureDTLookupEntry(NULL, "/", &root) == kSuccess &&
         SecureDTGetProperty(root, "river-venus-gdsc-test", &property, &size) == kSuccess &&
-        size == sizeof(uint32_t) && *(const uint32_t *)property == 1;
+        size == sizeof(uint32_t) && *(const uint32_t *)property == operation;
 }
 
-static bool ri_venus_domain_probe_owner(struct ri_venus_gcc_port *port,
-    enum RiverVenusDomain domain, bool branchesOff)
+static bool ri_venus_domain_probe_isolated(struct ri_venus_gcc_port *port)
 {
     lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
-    if (domain != RiverVenusParent || branchesOff || ri_adsp_start.vote_attempts != 0xf ||
-        ri_adsp_start.vote_acks != 0xf) {
-        return false;
-    }
     /* This experiment touches the parent GDSCR only. Both controller
      * roots and both interface branches must still be gated. */
     static const unsigned clocks[] = {0x1c, 0x2c, 0x20, 0x24};
@@ -31,6 +26,13 @@ static bool ri_venus_domain_probe_owner(struct ri_venus_gcc_port *port,
     return ri_rd(port->gcc, 0x28) == 0x00222001;
 }
 
+static bool ri_venus_domain_probe_owner(struct ri_venus_gcc_port *port,
+    enum RiverVenusDomain domain, bool branchesOff)
+{
+    return domain == RiverVenusParent && !branchesOff && ri_venus_floor_ready() &&
+        ri_venus_domain_probe_isolated(port);
+}
+
 static int ri_venus_domain_probe_sysctl SYSCTL_HANDLER_ARGS
 {
     if (!kauth_cred_issuser(kauth_cred_get())) {
@@ -38,10 +40,10 @@ static int ri_venus_domain_probe_sysctl SYSCTL_HANDLER_ARGS
     }
     uint32_t operation;
     if (!req->oldptr || req->oldlen < 256 || !req->newptr || req->newlen != sizeof(operation) ||
-        SYSCTL_IN(req, &operation, sizeof(operation)) || operation != 1) {
+        SYSCTL_IN(req, &operation, sizeof(operation)) || (operation != 1 && operation != 2)) {
         return EINVAL;
     }
-    if (!ri_venus_domain_probe_opted_in()) {
+    if (!ri_venus_domain_probe_opted_in(operation)) {
         return ENOTSUP;
     }
 
@@ -51,8 +53,20 @@ static int ri_venus_domain_probe_sysctl SYSCTL_HANDLER_ARGS
     bool attempted = false;
     bool cycle = false;
     lck_mtx_lock(&ri_adsp_lock);
-    unsigned floor = ri_adsp_start.vote_acks;
-    if (!ri_venus_domain_probe_attempted && floor == 0xf && ri_venus_gcc_bind(&port) &&
+    bool eligible = !ri_venus_domain_probe_attempted && ri_venus_gcc_bind(&port) &&
+        ri_venus_domain_probe_isolated(&port);
+    if (eligible) {
+        before = ri_rd(port.gcc, 0x18);
+        eligible = before == 0x00222001;
+    }
+    if (operation == 2 && eligible) {
+        ri_venus_floor_acquire();
+    }
+    unsigned attempts = ri_venus_floor_attempts, floor = ri_venus_floor_acks;
+    if (ri_adsp_start.vote_attempts == 0xf && ri_adsp_start.vote_acks == 0xf) {
+        floor = 0xf;
+    }
+    if (eligible && ri_venus_floor_ready() && ri_venus_domain_probe_isolated(&port) &&
         ri_venus_gcc_domain_read(&port, RiverVenusParent, &before) && before == 0x00222001) {
         ri_venus_domain_probe_attempted = 1;
         attempted = true;
@@ -64,8 +78,8 @@ static int ri_venus_domain_probe_sysctl SYSCTL_HANDLER_ARGS
     }
     lck_mtx_unlock(&ri_adsp_lock);
     char result[256];
-    snprintf(result, sizeof(result), "floor_ack=%#x attempted=%u before=%#x on=%#x after=%#x "
-        "restored=%u phase=%u firmware_started=0", floor, attempted, before, on_value, after,
+    snprintf(result, sizeof(result), "floor_attempts=%#x floor_ack=%#x attempted=%u before=%#x on=%#x after=%#x "
+        "restored=%u phase=%u firmware_started=0", attempts, floor, attempted, before, on_value, after,
         attempted && cycle && after == before, (unsigned)lease.phase);
     return SYSCTL_OUT(req, result, strlen(result) + 1);
 }
