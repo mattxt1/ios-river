@@ -5,7 +5,7 @@
 #include "jeita-compare.h"
 
 enum {
-    RiverVetoMaxPackUV = 4000000,
+    RiverVetoMaxPackUV = 4025000,
     RiverVetoFloatUV = 4100000,
     RiverVetoLimitUA = 100000,
 };

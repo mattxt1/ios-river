@@ -120,9 +120,9 @@ int main(void)
     assert(r.initial_voltage_uv == 3968000 && r.initial_current_ua == -19000);
     assert(r.stopped && r.thermal_restored && r.limits_restored && f.stops == 1 && f.fcc == 9 && f.fv == 73);
     f = reset();
-    f.voltage_uv = 4000000;
+    f.voltage_uv = RiverVetoMaxPackUV;
     r = river_charge_qualify_veto(&io, &f);
-    assert(!r.attempted && !f.starts && !f.stops && r.initial_voltage_uv == 4000000);
+    assert(!r.attempted && !f.starts && !f.stops && r.initial_voltage_uv == RiverVetoMaxPackUV);
     f = reset();
     f.source = false;
     r = river_charge_qualify_veto(&io, &f);

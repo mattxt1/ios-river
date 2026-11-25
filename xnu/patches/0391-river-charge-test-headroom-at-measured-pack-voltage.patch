@@ -1,0 +1,11 @@
+--- a/bsd/dev/river_charge_veto.h
++++ b/bsd/dev/river_charge_veto.h
+@@ -3,7 +3,7 @@
+ 
+ 
+ enum {
+-    RiverVetoMaxPackUV = 4000000,
++    RiverVetoMaxPackUV = 4025000,
+     RiverVetoFloatUV = 4100000,
+     RiverVetoLimitUA = 100000,
+ };
