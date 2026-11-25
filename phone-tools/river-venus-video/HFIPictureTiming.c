@@ -56,7 +56,8 @@ bool
 RiverHFITakePicture(struct RiverHFIPictureTiming *timing, const struct RiverHFICompletedFrame *frame,
     uint64_t *clientPicture)
 {
-    if (!frame || frame->error || frame->flags & RiverHFIOutputTimestampInvalid) {
+    if (!frame || !frame->payloadBytes || frame->error ||
+        (frame->flags & (RiverHFIOutputTimestampInvalid | RiverHFIOutputCodecConfig))) {
         return false;
     }
     return take(timing, frame->timestampUS, clientPicture);

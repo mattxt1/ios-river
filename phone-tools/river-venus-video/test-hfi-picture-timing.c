@@ -14,8 +14,12 @@ main(void)
     }
     assert(!RiverHFIReservePicture(&timing, 55, 80, &current) && !current);
     for (unsigned i = RiverHFIMaxPendingPictures; i > 0; i--) {
-        struct RiverHFICompletedFrame frame = {.timestampUS = wire[i - 1],
-            .flags = RiverHFIOutputTimestampInvalid};
+        struct RiverHFICompletedFrame frame = {.timestampUS = wire[i - 1]};
+        assert(!RiverHFITakePicture(&timing, &frame, &current));
+        frame.payloadBytes = 4096;
+        frame.flags = RiverHFIOutputTimestampInvalid;
+        assert(!RiverHFITakePicture(&timing, &frame, &current));
+        frame.flags = RiverHFIOutputCodecConfig;
         assert(!RiverHFITakePicture(&timing, &frame, &current));
         frame.flags = 0;
         assert(RiverHFITakePicture(&timing, &frame, &current) && current == i);
