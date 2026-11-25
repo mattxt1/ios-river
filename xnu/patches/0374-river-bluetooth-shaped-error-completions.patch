@@ -1,0 +1,95 @@
+--- a/bsd/dev/river_bt_stream.h
++++ b/bsd/dev/river_bt_stream.h
+@@ -15,7 +15,7 @@
+ extern bool RiverBluetoothSetAddress(const uint8_t *address);
+ #define RIVER_BT_NATIVE_HELPER "/usr/local/bin/river-bluetooth-native"
+ 
+-enum { RIVER_BT_TRACE_SESSIONS = 4, RIVER_BT_TRACE_RECORDS = 64 };
++enum { RIVER_BT_TRACE_SESSIONS = 4, RIVER_BT_TRACE_RECORDS = 112 };
+ /* Publish authenticated process identities for the independent exit path.
+  * Keep entries through socket close so process exit may follow disconnect. */
+ static uint64_t river_bt_trace_process[RIVER_BT_TRACE_SESSIONS];
+@@ -57,6 +57,7 @@
+  bool native;
+  bool trace;
+  bool reporting_mode;
++ bool vendor_completion_mode;
+  bool reporting_owner;
+  struct river_bt_reporting reporting;
+  int trace_pid;
+@@ -477,14 +478,16 @@
+  * opcode space. Return Unknown HCI Command with the current command credit.
+  * A full client socket leaves the original command queued for later. */
+ static int
+-river_bt_reject_vendor(const uint8_t *command)
+-{
+- uint8_t event[] = {RIVER_H4_EVENT, 0x0e, 4, river_bt.command_credit,
++river_bt_reject_vendor(const uint8_t *command, unsigned size)
++{
++ uint8_t event[15] = {RIVER_H4_EVENT, 0x0e, 4, river_bt.command_credit,
+      command[1], command[2], 1};
+- int error = ctl_enqueuedata(river_bt.control, river_bt.unit, event, sizeof(event), 0);
++ unsigned opcode = command[1] | (unsigned)command[2] << 8;
++ bool shaped = river_bt.vendor_completion_mode && river_bt.reporting_owner &&
++     river_bt_vendor_completion(opcode, command, size, event);
++ int error = ctl_enqueuedata(river_bt.control, river_bt.unit, event, shaped ? sizeof(event) : 7, 0);
+  if (!error && river_bt.rejected_vendor++ < 16)
+-  printf("RIVER BT: unsupported Apple vendor opcode=%#x\n",
+-      (unsigned)command[1] | (unsigned)command[2] << 8);
++  printf("RIVER BT: unsupported Apple vendor opcode=%#x extended_completion=%u\n", opcode, shaped);
+  return error;
+ }
+ 
+@@ -544,7 +547,7 @@
+        river_bt.trace_pid, (unsigned)header[1] | (unsigned)header[2] << 8,
+        reply[6], next_reporting);
+  } else if (river_bt.native && index == 0 && (header[2] & 0xfc) == 0xfc) {
+-  int error = river_bt_reject_vendor(header);
++  int error = river_bt_reject_vendor(header, (unsigned)size);
+   if (error) return error == ENOBUFS || error == ENOMEM;
+   if (river_bt_trace_next())
+    printf("RIVER BT: trace pid=%d reject opcode=0x%04x status=1\n",
+@@ -654,10 +657,11 @@
+ river_bt_register_stream(vm_offset_t smem, vm_offset_t ipc)
+ {
+  uint32_t mode = 0;
+- if (!PE_parse_boot_argn("rivbt", &mode, sizeof(mode)) || mode < 2 || mode > 5) return;
++ if (!PE_parse_boot_argn("rivbt", &mode, sizeof(mode)) || mode < 2 || mode > 6) return;
+  river_bt.native = mode >= 3;
+  river_bt.trace = mode >= 4;
+- river_bt.reporting_mode = mode == 5;
++ river_bt.reporting_mode = mode >= 5;
++ river_bt.vendor_completion_mode = mode == 6;
+  struct river_bt_smd_item items[5] = {};
+  if (!smem || !ipc || !river_bt_lookup(smem, items) ||
+      !river_bt_named_channel(smem, items[0].offset, 7, "APPS_RIVA_BT_CMD") ||
+--- a/bsd/dev/river_bt_reporting.h
++++ b/bsd/dev/river_bt_reporting.h
+@@ -59,3 +59,27 @@
+  }
+  return length;
+ }
++
++/* The Apple vendor parser needs a return byte for its sub-opcode and
++ * a minimum response width to deliver completion. Keep Unknown HCI
++ * Command exactly as before; these bytes claim no vendor feature. Only
++ * shape the four selectors observed on River's stock startup trace. */
++static bool
++river_bt_vendor_completion(unsigned opcode, const uint8_t *command, unsigned size, uint8_t event[15])
++{
++ switch (opcode) {
++ case 0xfce2:
++ case 0xfce9:
++  if (size < 5 || !command[3])
++   return false;
++  event[7] = command[4];
++  break;
++ case 0xfd47:
++ case 0xfd48:
++  break;
++ default:
++  return false;
++ }
++ event[2] = 12;
++ return true;
++}
