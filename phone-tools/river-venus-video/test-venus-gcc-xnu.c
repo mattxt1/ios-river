@@ -1,4 +1,5 @@
 #include "VenusClock.h"
+#include "VenusEarlyPower.h"
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>
@@ -131,6 +132,67 @@ static bool owns(struct ri_venus_gcc_port *port, enum RiverVenusDomain domain, b
     return admitted && (!branchesOff || !(registers[0x1c / 4] & 1));
 }
 
+static bool quiet = true;
+static unsigned branch_log[8], branch_steps;
+static unsigned denied_branch = RiverVenusBranchCount, uncertain_branch = RiverVenusBranchCount;
+static bool isolated(void *context) { return context && quiet; }
+static enum RiverVenusWrite set_branch(void *context, enum RiverVenusBranch branch, bool on)
+{
+    assert(branch_steps < sizeof(branch_log) / sizeof(*branch_log));
+    branch_log[branch_steps++] = (unsigned)branch + (on ? 0 : RiverVenusBranchCount);
+    if (on && (unsigned)branch == denied_branch) {
+        return RiverVenusWriteUnchanged;
+    }
+    enum RiverVenusWrite result = ri_venus_gcc_branch(context, (enum ri_venus_branch)branch, on);
+    return on && (unsigned)branch == uncertain_branch ? RiverVenusWriteUnknown : result;
+}
+
+static void test_early_power(struct ri_venus_gcc_port *port)
+{
+    struct RiverVenusEarlyPowerIO io = {
+        .domain = ri_venus_domain_io, .rate = ri_venus_clock_io,
+        .ownedAndQuiescent = isolated, .branch = set_branch,
+    };
+    uint32_t inherited[sizeof(registers) / sizeof(*registers)];
+    memcpy(inherited, registers, sizeof(inherited));
+    struct RiverVenusEarlyPower state = {0};
+    unsigned old_writes = writes;
+    quiet = false;
+    assert(!RiverVenusEarlyPowerStart(&state, &io, port) && writes == old_writes);
+    quiet = true;
+    assert(RiverVenusEarlyPowerStart(&state, &io, port) && state.confirmedBranches == 15);
+    assert(registers[0x18 / 4] == 0x80282000 && registers[0x28 / 4] == 0x80282000);
+    quiet = false;
+    assert(!RiverVenusEarlyPowerStop(&state, &io, port) && state.phase == RiverVenusDomainOwned);
+    quiet = true;
+    assert(RiverVenusEarlyPowerStop(&state, &io, port) && state.phase == RiverVenusDomainIdle);
+    assert(branch_steps == 8 && !memcmp(registers, inherited, sizeof(registers)));
+    for (unsigned i = 0; i < branch_steps; i++) {
+        assert(branch_log[i] == i);
+    }
+    for (unsigned failure = 0; failure < RiverVenusBranchCount; failure++) {
+        branch_steps = 0;
+        denied_branch = failure;
+        assert(!RiverVenusEarlyPowerStart(&state, &io, port) && state.phase == RiverVenusDomainIdle);
+        assert(branch_steps == 2 * failure + 1 && !state.confirmedBranches);
+        assert(!memcmp(registers, inherited, sizeof(registers)));
+    }
+    denied_branch = RiverVenusBranchCount;
+    for (unsigned failure = 0; failure < RiverVenusBranchCount; failure++) {
+        branch_steps = 0;
+        uncertain_branch = failure;
+        assert(!RiverVenusEarlyPowerStart(&state, &io, port) && state.phase == RiverVenusDomainQuarantined);
+        assert(branch_steps == failure + 1 && state.confirmedBranches == (1U << failure) - 1);
+        old_writes = writes;
+        assert(!RiverVenusEarlyPowerStop(&state, &io, port) &&
+            !RiverVenusEarlyPowerStart(&state, &io, port) && writes == old_writes);
+        /* Reset only the simulated machine between fault cases. */
+        state = (struct RiverVenusEarlyPower){0};
+        memcpy(registers, inherited, sizeof(registers));
+    }
+    puts("Venus early clock/domain sequencing restores confirmed writes and contains ambiguous failures.");
+}
+
 int main(void)
 {
     struct ri_venus_gcc_port port = {.verify = owns};
@@ -207,4 +269,5 @@ int main(void)
         strstr(response, "on=0x80282000 after=0x222001 restored=1"));
     assert(!ri_venus_domain_probe_sysctl(NULL, &req) && rpm_calls == 4 && writes == before + 4);
     puts("River parent GDSC probe uses four exact floor votes and stops on partial acknowledgement.");
+    test_early_power(&port);
 }
