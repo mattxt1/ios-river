@@ -19,7 +19,7 @@
   int error = ctl_enqueuedata(river_bt.control, river_bt.unit, event, shaped ? sizeof(event) : 7, 0);
   if (!error && river_bt.rejected_vendor++ < 16)
 -  printf("RIVER BT: unsupported Apple vendor opcode=%#x extended_completion=%u\n", opcode, shaped);
-+  printf("RIVER BT: unsupported Apple vendor opcode=%#x extended_completion=%u parameter_bytes=%u\n", opcode, shaped, command[3]);
++  printf("RIVER BT: unsupported Apple vendor opcode=%#x extended_completion=%u parameter_bytes=%u\n", opcode, shaped, (unsigned)command[3]);
   return error;
  }
  
@@ -57,7 +57,7 @@
    break;
   default:
 -  return false;
-+  if (!uniform)
++  if (!uniform || (opcode & 0xfc00) != 0xfc00)
 +   return false;
 +  break;
   }
