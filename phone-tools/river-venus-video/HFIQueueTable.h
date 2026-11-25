@@ -10,6 +10,7 @@ enum {
     RiverHFIQueueTableBytes = 192,
     RiverHFIQueueBytes = 1024 * 50 * 16,
     RiverHFIUCRegionBytes = 3 * 1024 * 1024,
+    RiverHFISFRBytes = 4096,
     RiverHFIQueueAllocationBytes = RiverHFIUCRegionBytes - 2 * 4096,
 };
 
@@ -18,6 +19,9 @@ enum {
  * On rejection the allocation is unchanged.
  */
 bool RiverHFIInitQueueTable(void *storage, size_t bytes, uint64_t iova);
+/* Prepare the whole unpublished region, including three empty rings and
+ * the 4 KiB SFR length header. The owner publishes it to DMA after return. */
+bool RiverHFIPrepareRegion(void *storage, size_t bytes, uint64_t iova);
 
 struct RiverHFIRegisterValue { uint32_t offset, value; };
 enum { RiverHFIRegionRegisterCount = 5 };

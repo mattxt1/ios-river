@@ -1,5 +1,7 @@
 #include "HFIQueueTable.h"
 
+#include <string.h>
+
 static void word(uint8_t *bytes, unsigned index, uint32_t value)
 {
     for (unsigned i = 0; i < 4; i++) {
@@ -44,5 +46,19 @@ bool RiverHFIPlanMemoryMap(uint64_t iova, size_t mappedBytes,
     writes[2] = (struct RiverHFIRegisterValue){0x000d2054, base};       /* SCIACMDARG2 */
     writes[3] = (struct RiverHFIRegisterValue){0x000d2050, 1};          /* SCIACMDARG1 */
     writes[4] = (struct RiverHFIRegisterValue){0x000d205c, base + RiverHFIQueueAllocationBytes};
+    return true;
+}
+
+bool RiverHFIPrepareRegion(void *storage, size_t bytes, uint64_t iova)
+{
+    if (!storage || bytes != RiverHFIUCRegionBytes || !iova || (iova & 0x3fff) ||
+        iova > UINT32_MAX - (RiverHFIUCRegionBytes - 1)) {
+        return false;
+    }
+    memset(storage, 0, bytes);
+    if (!RiverHFIInitQueueTable(storage, bytes, iova)) {
+        return false;
+    }
+    word((uint8_t *)storage + RiverHFIQueueAllocationBytes, 0, RiverHFISFRBytes);
     return true;
 }

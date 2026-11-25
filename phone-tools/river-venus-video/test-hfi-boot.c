@@ -2,6 +2,8 @@
 #include "HFIPageTable.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 struct fixture {
     unsigned writes, reads, delays, failWrite;
@@ -43,6 +45,19 @@ static void wait_port(void *context, unsigned microseconds)
 
 int main(void)
 {
+    uint8_t *pool = malloc(RiverHFIUCRegionBytes);
+    assert(pool);
+    memset(pool, 0x12, RiverHFIUCRegionBytes);
+    assert(!RiverHFIPrepareRegion(pool, RiverHFIUCRegionBytes - 1, RIVER_HFI_QUEUE_IOVA));
+    assert(pool[0] == 0x12 && pool[RiverHFIUCRegionBytes - 1] == 0x12);
+    assert(RiverHFIPrepareRegion(pool, RiverHFIUCRegionBytes, RIVER_HFI_QUEUE_IOVA));
+    const uint8_t *sfr = pool + RiverHFIQueueAllocationBytes;
+    assert(sfr[0] == 0 && sfr[1] == 16 && !sfr[2] && !sfr[3]);
+    for (unsigned offset = RiverHFIQueueTableBytes; offset < RiverHFIUCRegionBytes; offset++) {
+        assert(pool[offset] == (offset == RiverHFIQueueAllocationBytes + 1 ? 16 : 0));
+    }
+    free(pool);
+
     struct fixture f = {.held = true, .terminal = 1};
     const struct RiverHFIBootPort port = {held, read_port, write_port, wait_port, &f};
     struct RiverHFIBoot boot = {0};
