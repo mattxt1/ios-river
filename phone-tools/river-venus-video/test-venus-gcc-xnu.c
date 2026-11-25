@@ -1,6 +1,8 @@
 #include "VenusClock.h"
 #include <assert.h>
+#include <errno.h>
 #include <stdio.h>
+#include <string.h>
 
 typedef uintptr_t vm_offset_t;
 static uint32_t registers[12];
@@ -37,6 +39,43 @@ static void ri_wr(vm_offset_t base, unsigned offset, uint32_t value)
 static void delay(unsigned duration) { waits += duration; }
 
 #include "VenusGCCXNU.h"
+
+typedef int DTEntry;
+static uint32_t opt_in;
+static int ri_adsp_lock;
+static struct { unsigned vote_acks; } ri_adsp_start;
+struct sysctl_req { const void *newptr; size_t newlen; char *oldptr; size_t oldlen; };
+#define SYSCTL_HANDLER_ARGS (void *oidp, struct sysctl_req *req)
+#define SYSCTL_IN(req, value, size) (memcpy((value), (req)->newptr, (size)), 0)
+#define SYSCTL_PROC(...)
+#define LCK_MTX_ASSERT_OWNED 1
+#define kSuccess 0
+static int SecureDTLookupEntry(void *start, const char *name, DTEntry *entry)
+{
+    assert(!start && !strcmp(name, "/"));
+    *entry = 1;
+    return 0;
+}
+static int SecureDTGetProperty(DTEntry entry, const char *name, const void **property, unsigned *size)
+{
+    assert(entry == 1 && !strcmp(name, "river-venus-gdsc-test"));
+    *property = &opt_in;
+    *size = sizeof(opt_in);
+    return 0;
+}
+static bool kauth_cred_issuser(int uid) { return uid == 0; }
+static int kauth_cred_get(void) { return 0; }
+static void lck_mtx_assert(int *lock, int state) { assert(*lock == 1 && state == 1); }
+static void lck_mtx_lock(int *lock) { assert(!*lock); *lock = 1; }
+static void lck_mtx_unlock(int *lock) { assert(*lock == 1); *lock = 0; }
+static int sysctl_handle_string(void *oid, const char *line, int length, struct sysctl_req *req)
+{
+    assert(!oid && !length && strlen(line) < req->oldlen);
+    strcpy(req->oldptr, line);
+    return 0;
+}
+
+#include "VenusDomainProbeXNU.h"
 
 static bool owns(struct ri_venus_gcc_port *port, enum RiverVenusDomain domain, bool branchesOff)
 {
@@ -77,4 +116,20 @@ int main(void)
     assert(ri_venus_gcc_branch(&port, RI_VENUS_AHB, true) == RiverVenusWriteUnknown);
     assert(waits - before == 500 && registers[0x20 / 4] == 0x80004111);
     puts("River native Venus GCC gates, exact register map and branch status tests passed.");
+
+    char response[256];
+    uint32_t operation = 1;
+    struct sysctl_req req = {&operation, sizeof(operation), response, sizeof(response)};
+    before = writes;
+    assert(ri_venus_domain_probe_sysctl(NULL, &req) == ENOTSUP && writes == before);
+    opt_in = 1;
+    assert(!ri_venus_domain_probe_sysctl(NULL, &req) && writes == before && strstr(response, "attempted=0"));
+    ri_adsp_start.vote_acks = 0xf;
+    assert(!ri_venus_domain_probe_sysctl(NULL, &req) && writes == before && strstr(response, "attempted=0"));
+    registers[0x20 / 4] = 0x80004110;
+    stalled = false;
+    assert(!ri_venus_domain_probe_sysctl(NULL, &req) && writes == before + 4 &&
+        strstr(response, "on=0x80282000 after=0x222001 restored=1"));
+    assert(!ri_venus_domain_probe_sysctl(NULL, &req) && writes == before + 4 && strstr(response, "attempted=0"));
+    puts("River parent GDSC probe borrows a confirmed floor and restores the original timing.");
 }

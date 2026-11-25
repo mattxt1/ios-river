@@ -1,0 +1,73 @@
+/* Opt-in parent power-domain qualification with Venus firmware stopped. */
+static int ri_venus_domain_probe_attempted;
+
+static bool ri_venus_domain_probe_opted_in(void)
+{
+    DTEntry root;
+    const void *property;
+    unsigned size;
+    return SecureDTLookupEntry(NULL, "/", &root) == kSuccess &&
+        SecureDTGetProperty(root, "river-venus-gdsc-test", &property, &size) == kSuccess &&
+        size == sizeof(uint32_t) && *(const uint32_t *)property == 1;
+}
+
+static bool ri_venus_domain_probe_owner(struct ri_venus_gcc_port *port,
+    enum RiverVenusDomain domain, bool branchesOff)
+{
+    lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
+    if (domain != RiverVenusParent || branchesOff || ri_adsp_start.vote_acks != 0xf) {
+        return false;
+    }
+    /* This experiment touches the parent GDSCR only. Both controller
+     * roots and both interface branches must still be gated. */
+    static const unsigned clocks[] = {0x1c, 0x2c, 0x20, 0x24};
+    for (unsigned i = 0; i < sizeof(clocks) / sizeof(*clocks); i++) {
+        uint32_t branch = ri_rd(port->gcc, clocks[i]);
+        if ((branch & 0xf0000003) != 0x80000000) {
+            return false;
+        }
+    }
+    return ri_rd(port->gcc, 0x28) == 0x00222001;
+}
+
+static int ri_venus_domain_probe_sysctl SYSCTL_HANDLER_ARGS
+{
+    if (!kauth_cred_issuser(kauth_cred_get())) {
+        return EPERM;
+    }
+    uint32_t operation;
+    if (!req->oldptr || req->oldlen < 256 || !req->newptr || req->newlen != sizeof(operation) ||
+        SYSCTL_IN(req, &operation, sizeof(operation)) || operation != 1) {
+        return EINVAL;
+    }
+    if (!ri_venus_domain_probe_opted_in()) {
+        return ENOTSUP;
+    }
+
+    struct ri_venus_gcc_port port = {.verify = ri_venus_domain_probe_owner};
+    struct RiverVenusDomainLease lease = {0};
+    uint32_t before = 0, powered = 0, after = 0;
+    bool attempted = false;
+    bool cycle = false;
+    lck_mtx_lock(&ri_adsp_lock);
+    unsigned floor = ri_adsp_start.vote_acks;
+    if (!ri_venus_domain_probe_attempted && floor == 0xf && ri_venus_gcc_bind(&port) &&
+        ri_venus_gcc_domain_read(&port, RiverVenusParent, &before) && before == 0x00222001) {
+        ri_venus_domain_probe_attempted = 1;
+        attempted = true;
+        if (RiverVenusDomainEnable(RiverVenusParent, &lease, &ri_venus_domain_io, &port)) {
+            powered = ri_rd(port.gcc, 0x18);
+            cycle = RiverVenusDomainDisable(RiverVenusParent, &lease, &ri_venus_domain_io, &port, true);
+        }
+        after = ri_rd(port.gcc, 0x18);
+    }
+    lck_mtx_unlock(&ri_adsp_lock);
+    char result[256];
+    snprintf(result, sizeof(result), "floor_ack=%#x attempted=%u before=%#x on=%#x after=%#x "
+        "restored=%u phase=%u firmware_started=0", floor, attempted, before, powered, after,
+        attempted && cycle && after == before, (unsigned)lease.phase);
+    return sysctl_handle_string(oidp, result, 0, req);
+}
+
+SYSCTL_PROC(_debug, OID_AUTO, river_venus_parent_gdsc_test, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
+    NULL, 0, ri_venus_domain_probe_sysctl, "A", "Cycle the isolated Venus parent domain once");
