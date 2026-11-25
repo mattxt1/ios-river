@@ -6,11 +6,11 @@
 
 typedef unsigned long vm_offset_t;
 typedef int DTEntry;
-static const unsigned ppid[] = {0x201, 0x210, 0x211, 0x215, 0x216};
+static const unsigned ppid[] = {0x201, 0x210, 0x211, 0x213, 0x215, 0x216};
 static int ri_power_ready, ri_power_busy;
 static uint32_t opt_in;
 static bool root, held, duplicate;
-static uint8_t banks[5][256];
+static uint8_t banks[6][256];
 static unsigned maps, writes;
 
 #define kSuccess 0
@@ -47,20 +47,20 @@ static vm_offset_t ri_map(vm_offset_t address) { maps++; return address; }
 static uint32_t ri_rd(vm_offset_t address, unsigned reg)
 {
     if (address == 0x0200a000) {
-        assert(reg == 0x710);
+        assert(reg == 0x714);
         return 0;
     }
     assert(address == 0x0200f000);
     if (!reg) return 0x20010000;
     unsigned entry = (reg - 0x800) / 4;
     if (duplicate && entry == 450) return 0x216 << 8;
-    return entry < 5 ? ppid[entry] << 8 : 0;
+    return entry < 6 ? ppid[entry] << 8 : 0;
 }
 static bool ri_power_read(vm_offset_t addr, unsigned reg, unsigned count, uint32_t *value)
 {
     assert(addr >= 0x02c00000 && count == 1 && reg < 256);
     unsigned bank = (unsigned)(addr - 0x02c00000) / 0x8000;
-    assert(bank < 5);
+    assert(bank < 6);
     *value = banks[bank][reg];
     return true;
 }
@@ -68,16 +68,16 @@ static bool ri_spmi_acquire(void) { assert(!held); held = true; return true; }
 static void ri_spmi_release(bool timeout) { assert(held && !timeout); held = false; }
 static bool ri_spmi_read_locked(vm_offset_t addr, unsigned reg, unsigned count, uint32_t *value, bool *timeout)
 {
-    assert(held && addr == 0x02c20000);
+    assert(held && addr == 0x02c28000);
     *timeout = false;
     return ri_power_read(addr, reg, count, value);
 }
 static bool ri_spmi_write_locked(vm_offset_t addr, unsigned reg, uint8_t value, bool *timeout)
 {
-    assert(held && addr == 0x02420000 && (reg == 0x51 || reg == 0x53));
+    assert(held && addr == 0x02428000 && (reg == 0x51 || reg == 0x53));
     assert(banks[1][0x42] == 0 && banks[1][0x06] == 7);
     *timeout = false;
-    banks[4][reg] = value;
+    banks[5][reg] = value;
     writes++;
     return true;
 }
@@ -108,8 +108,9 @@ int main(void)
     banks[0][4] = 0x51;
     banks[0][5] = 0x25;
     banks[1][6] = 7;
-    banks[4][0x53] = 0x8f;
-    banks[3][0x0b] = 1;
+    banks[5][0x53] = 0x8f;
+    banks[3][0x10] = 0x10;
+    banks[4][0x0b] = 1;
     request.newptr = NULL;
     assert(ri_wdog_probe_sysctl(NULL, 0, &request) == 0 && !writes &&
            strstr(response, "configured=0 enable=0 timing=0x8f"));
@@ -117,12 +118,15 @@ int main(void)
     assert(ri_wdog_probe_sysctl(NULL, 1, &request) == EIO && !writes);
     assert(ri_wdog_probe_sysctl(NULL, 1, &request) == ENOTSUP && !writes);
     ri_wdog_probe = (struct ri_wdog_probe){0};
-    banks[3][0x0b] = 0;
+    banks[3][0x10] = 0;
+    banks[4][0x0b] = 0;
+    banks[2][0x0b] = 0x94;
     assert(ri_wdog_probe_sysctl(NULL, 1, &request) == 0 && writes == 2);
     assert(strstr(response, "configured=1") && strstr(response, "cutoff_verified=0"));
     banks[2][0x0b] = 0x95;
-    banks[3][0x0b] = 1;
-    banks[4][0x18] = 2;
+    banks[3][0x10] = 0x10;
+    banks[4][0x0b] = 1;
+    banks[5][0x18] = 2;
     request.newptr = NULL;
     assert(ri_wdog_probe_sysctl(NULL, 0, &request) == 0 && writes == 2 && strstr(response, "bark=1"));
     request.newptr = &command;
@@ -131,6 +135,6 @@ int main(void)
     assert(ri_wdog_probe_sysctl(NULL, 2, &request) == EIO && writes == 2);
     banks[1][0x42] = 0;
     assert(ri_wdog_probe_sysctl(NULL, 2, &request) == 0 && writes == 4);
-    assert(banks[4][0x51] == 0 && banks[4][0x53] == 0x8f && !held && !ri_power_busy);
+    assert(banks[5][0x51] == 0 && banks[5][0x53] == 0x8f && !held && !ri_power_busy);
     puts("River XNU watchdog request gates, latched bark, and disabled restoration passed.");
 }

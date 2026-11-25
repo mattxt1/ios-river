@@ -1,6 +1,7 @@
 /* One opt-in watchdog qualification while the charger remains disabled. */
-enum ri_wdog_bank { RI_WDOG_REVID, RI_WDOG_CHGR, RI_WDOG_DCDC, RI_WDOG_TYPEC, RI_WDOG_MISC, RI_WDOG_BANKS };
-static const unsigned ri_wdog_ppid[RI_WDOG_BANKS] = {0x201, 0x210, 0x211, 0x215, 0x216};
+enum ri_wdog_bank { RI_WDOG_REVID, RI_WDOG_CHGR, RI_WDOG_DCDC, RI_WDOG_USBIN,
+    RI_WDOG_TYPEC, RI_WDOG_MISC, RI_WDOG_BANKS };
+static const unsigned ri_wdog_ppid[RI_WDOG_BANKS] = {0x201, 0x210, 0x211, 0x213, 0x215, 0x216};
 
 struct ri_wdog_probe {
     vm_offset_t core;
@@ -93,8 +94,10 @@ static bool
 ri_wdog_detached(void *context)
 {
     struct ri_wdog_probe *probe = context;
-    uint32_t path, typec;
-    return ri_wdog_sample(probe, RI_WDOG_DCDC, 0x0b, &path) && !(path & 0x19) &&
+    uint32_t path, typec, usb;
+    /* The input selector can retain USBIN after its source stops being valid. */
+    return ri_wdog_sample(probe, RI_WDOG_DCDC, 0x0b, &path) && !(path & 1) &&
+        ri_wdog_sample(probe, RI_WDOG_USBIN, 0x10, &usb) && !(usb & 0x10) &&
         ri_wdog_sample(probe, RI_WDOG_TYPEC, 0x0b, &typec) && !(typec & 1) &&
         ri_wdog_disabled(probe);
 }
@@ -198,17 +201,19 @@ ri_wdog_probe_sysctl SYSCTL_HANDLER_ARGS
     }
     char result[256];
     if (!error) {
-        uint32_t latch, path;
+        uint32_t latch, path, usb, typec;
         uint8_t enable, timing;
         if (!ri_wdog_disabled(probe) || !ri_wdog_read(probe, RIVER_WDOG_ENABLE, &enable) ||
             !ri_wdog_read(probe, RIVER_WDOG_TIMING, &timing) ||
             !ri_wdog_sample(probe, RI_WDOG_MISC, 0x18, &latch) ||
-            !ri_wdog_sample(probe, RI_WDOG_DCDC, 0x0b, &path)) {
+            !ri_wdog_sample(probe, RI_WDOG_DCDC, 0x0b, &path) ||
+            !ri_wdog_sample(probe, RI_WDOG_USBIN, 0x10, &usb) ||
+            !ri_wdog_sample(probe, RI_WDOG_TYPEC, 0x0b, &typec)) {
             error = EIO;
         } else {
             snprintf(result, sizeof(result), "configured=%u enable=%#x timing=%#x latch=%#x bark=%u "
-                "path=%#x charger_disabled=1 cutoff_verified=0 saved=%u fault=%u",
-                probe->state.configured, enable, timing, latch, (latch >> 1) & 1, path,
+                "path=%#x usb=%#x typec=%#x charger_disabled=1 cutoff_verified=0 saved=%u fault=%u",
+                probe->state.configured, enable, timing, latch, (latch >> 1) & 1, path, usb, typec,
                 probe->state.saved, probe->state.fault);
         }
     }
