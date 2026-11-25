@@ -5,6 +5,23 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## Fixed fabric observer requires real retained clock ownership (2026-11-24 Eastern)
+
+New isolated native controller capture reads only MODE0058f00c/BKE00418300 twice;
+root debug.river_venus_fabric_observer is cache-only and never triggers capture.
+No clock/RPM/GDSC/SCM/SMMU/register write. Existing owner must hold source-proved
+both-context SYSMMNOC>=19000kHz/BIMC>=38000kHz exact ACKs or genuine qualified
+borrowed baselines; otherwise zero maps/reads and immutable GATED. These are
+sufficient fixed-PIL floors, not claimed silicon MMIO minima. GPLL0/CX/private
+Venus branch proof alone is insufficient for these fabric registers. Alternative
+configuration-owner access needs real prepared/enabled/no-suspend lifetime proof,
+not an unchecked override; none is installed.82 actual-native ASan/UBSan cases,
+strict arm64 and emitted no-write/SCM/delay scope, source/patch checks pass.
+Max2 maps/4reads,366/512 record; mode2/BKE0 compatibility grants no ownership.
+See tools/river-venus-intake/FABRIC-OBSERVER.md for exact controller callpoint and
+same-live-interval inherited borrowing; historical readback is not a new lease.
+No worker device/camera/native build or new slot. Main owns all integration/use.
+
 ## VIDC-only AP NoC provider and fabric demand plan (2026-11-24 Eastern)
 
 Main reports INFO restore/format supported on7FD8B572 without active SMMU ops.
