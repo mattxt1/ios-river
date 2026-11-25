@@ -1,0 +1,371 @@
+--- a/bsd/dev/river_venus_fabric_test.h
++++ b/bsd/dev/river_venus_fabric_test.h
+@@ -352,3 +352,5 @@
+ 
+ SYSCTL_PROC(_debug, OID_AUTO, river_venus_fabric_test, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
+     NULL, 0, ri_venus_test_fabric_sysctl, "A", "Explicit retained River Venus fabric clock qualification");
++
++#include "river_venus_pas_native.h"
+--- /dev/null
++++ b/bsd/dev/river_venus_memory_stage.h
+@@ -0,0 +1,93 @@
++#ifndef RIVER_VENUS_MEMORY_STAGE_XNU_H
++#define RIVER_VENUS_MEMORY_STAGE_XNU_H
++
++/* Include beside the existing River PIL code. No dispatch or sysctl is
++ * installed by this header. */
++enum {
++    RI_VENUS_STAGE_PAGE = 0x4000,
++    RI_VENUS_STAGE_BYTES = 0x500000,
++    RI_VENUS_STAGE_MDT_BYTES = 6812,
++};
++#define RI_VENUS_STAGE_BASE UINT64_C(0x80000000)
++
++enum ri_venus_stage_operation {
++    RI_VENUS_STAGE_MDT, RI_VENUS_STAGE_IMAGE, RI_VENUS_STAGE_CLEAR,
++};
++
++struct ri_venus_stage_owner {
++    bool (*access_held)(void *context, enum ri_venus_stage_operation operation);
++    void *context;
++};
++
++static inline bool
++ri_venus_stage_file_matches(enum ri_venus_stage_operation op, const void *data, size_t bytes)
++{
++    static const uint8_t mdt_sha[32] = {
++        0x9a,0x9d,0xe4,0x5a,0x0d,0xbb,0x7f,0x20,0x2a,0x7c,0xa4,0x72,0x38,0xe8,0xf7,0xce,
++        0x08,0x8e,0x24,0xbf,0xa1,0x8d,0x32,0xa8,0x95,0x39,0xfd,0x91,0x44,0xe4,0x94,0x4d,
++    };
++    static const uint8_t image_sha[32] = {
++        0x16,0x11,0xd5,0xf0,0xe8,0x99,0x09,0x89,0xda,0xce,0x9c,0x04,0xec,0x45,0xe2,0x48,
++        0xaa,0x0b,0x0c,0x20,0x75,0x31,0xfa,0xf1,0x86,0x7a,0x76,0x7e,0x3e,0x91,0xfe,0x23,
++    };
++    if (op == RI_VENUS_STAGE_CLEAR) {
++        return !data && !bytes;
++    }
++    if (!data || (op == RI_VENUS_STAGE_MDT ? bytes != RI_VENUS_STAGE_MDT_BYTES : bytes != RI_VENUS_STAGE_BYTES)) {
++        return false;
++    }
++    SHA256_CTX ctx;
++    uint8_t hash[32];
++    SHA256_Init(&ctx);
++    SHA256_Update(&ctx, data, bytes);
++    SHA256_Final(hash, &ctx);
++    return memcmp(hash, op == RI_VENUS_STAGE_MDT ? mdt_sha : image_sha, sizeof(hash)) == 0;
++}
++
++/* The caller owns an immutable private input, this transaction's unique PAS9
++ * session and proven XPU access for the current phase. After a partial write
++ * this returns false and the caller quarantines the range. It must not retry,
++ * clear or release unless its independent lifecycle proves those actions. */
++static inline bool
++ri_venus_stage_window(const struct ri_venus_stage_owner *owner, enum ri_venus_stage_operation op,
++    const uint8_t *data, size_t bytes)
++{
++    if ((unsigned)op > RI_VENUS_STAGE_CLEAR || !owner || !owner->access_held ||
++        !owner->access_held(owner->context, op) || PAGE_SIZE != RI_VENUS_STAGE_PAGE ||
++        !ri_venus_stage_file_matches(op, data, bytes)) {
++        return false;
++    }
++    unsigned extent = op == RI_VENUS_STAGE_MDT ? RI_VENUS_STAGE_PAGE : RI_VENUS_STAGE_BYTES;
++    /* These checks require the explicit XNU RAM exclusion. The owner
++     * separately proves secure access. */
++    for (unsigned offset = 0; offset < extent; offset += RI_VENUS_STAGE_PAGE) {
++        ppnum_t page = (ppnum_t)((RI_VENUS_STAGE_BASE + offset) / RI_VENUS_STAGE_PAGE);
++        if (pmap_valid_page(page) || !pmap_is_bad_ram(page)) {
++            return false;
++        }
++    }
++    for (unsigned offset = 0; offset < extent; offset += RI_VENUS_STAGE_PAGE) {
++        if (!owner->access_held(owner->context, op)) {
++            return false;
++        }
++        vm_offset_t map = ml_io_map_unmappable(RI_VENUS_STAGE_BASE + offset,
++            RI_VENUS_STAGE_PAGE, VM_WIMG_WCOMB);
++        if (!map) {
++            return false;
++        }
++        volatile uint32_t *dest = (volatile uint32_t *)map;
++        for (unsigned word = 0; word < RI_VENUS_STAGE_PAGE / sizeof(uint32_t); word++) {
++            uint32_t value = 0;
++            size_t src = offset + word * sizeof(value);
++            if (data && src < bytes) {
++                memcpy(&value, data + src, sizeof(value));
++            }
++            dest[word] = value;
++        }
++        __asm__ volatile("dsb sy" ::: "memory");
++        ml_io_unmap(map, RI_VENUS_STAGE_PAGE);
++    }
++    return true;
++}
++
++#endif
+--- /dev/null
++++ b/bsd/dev/river_venus_pas_policy.h
+@@ -0,0 +1,64 @@
++/* Host-tested, unwired PAS9 diagnostic lifecycle policy. No hardware callbacks. */
++#ifndef RIVER_VENUS_PAS9_POLICY_H
++#define RIVER_VENUS_PAS9_POLICY_H
++#ifndef KERNEL
++#include <stdint.h>
++#include <stdbool.h>
++#endif
++enum v9_action { V9_IDLE, V9_ACQUIRE, V9_STAGE_MDT, V9_INIT_IMAGE, V9_MEM_SETUP,
++ V9_STAGE_SEGMENTS, V9_AUTH_RESET, V9_SHUTDOWN, V9_CONFIRM_ACCESS, V9_CLEAR_STAGING,
++ V9_RELEASE_RESOURCES, V9_COMPLETE, V9_QUARANTINE };
++enum v9_completion { V9_RETURNED, V9_COMPLETION_UNKNOWN };
++/* External qualification only; no caller mask can itself prove these facts. */
++enum v9_prerequisite { V9_STOCK_BUNDLE=1, V9_RESERVED_EXCLUDED_RAM=2,
++ V9_RESOURCE_OWNERS=4, V9_EXCLUSIVE_PAS9_REQUESTER=8, V9_TRANSPORT_RESULT_CONTRACT=16,
++ V9_CACHE_MAPPING_CONTRACT=32, V9_RECOVERY_RESERVATION=64, V9_NO_SESSION_DMA=128 };
++#define V9_REQUIRED 255u
++struct v9_state { enum v9_action action; bool consumed, failed;
++ int64_t first_status, first_secure_result; };
++static inline bool v9_begin(struct v9_state *s, uint32_t qualified)
++{
++ if (!s || s->consumed || s->action!=V9_IDLE || qualified!=V9_REQUIRED) return false;
++ s->consumed=true;s->action=V9_ACQUIRE;return true;
++}
++/* All results must identify the expected issued action. Unknown completion
++ * (SMC did not return, interrupted-resume exhaustion, lost result) quarantines
++ * resources/RAM: no second call, shutdown, unmap, clear or release is allowed.
++ * Ordinary returned errors preserve the original status and use one shutdown
++ * after any PAS attempt, or local release before PAS. Cleanup failures retain
++ * resources; normal completion never returns the boot reservation to XNU. */
++static inline bool v9_result(struct v9_state *s, enum v9_action issued,
++ enum v9_completion completion, int64_t status, int64_t secure_result)
++{
++ if (!s || !s->consumed || s->action!=issued || issued<=V9_IDLE || issued>=V9_COMPLETE)
++  return false;
++ if (completion!=V9_RETURNED && completion!=V9_COMPLETION_UNKNOWN) return false;
++ if (completion==V9_COMPLETION_UNKNOWN) {
++  if (!s->failed) {s->first_status=status;s->first_secure_result=secure_result;}
++  s->failed=true;s->action=V9_QUARANTINE;return true;
++ }
++ bool error=status!=0 || secure_result!=0;
++ if (error) {
++  if (!s->failed) {s->first_status=status;s->first_secure_result=secure_result;}
++  s->failed=true;
++  if (issued>=V9_SHUTDOWN) s->action=V9_QUARANTINE;
++  else if (issued>=V9_INIT_IMAGE) s->action=V9_SHUTDOWN;
++  else s->action=issued==V9_STAGE_MDT ? V9_CLEAR_STAGING : V9_RELEASE_RESOURCES;
++  return true;
++ }
++ switch (issued) {
++ case V9_ACQUIRE:s->action=V9_STAGE_MDT;break;
++ case V9_STAGE_MDT:s->action=V9_INIT_IMAGE;break;
++ case V9_INIT_IMAGE:s->action=V9_MEM_SETUP;break;
++ case V9_MEM_SETUP:s->action=V9_STAGE_SEGMENTS;break;
++ case V9_STAGE_SEGMENTS:s->action=V9_AUTH_RESET;break;
++ case V9_AUTH_RESET:s->action=V9_SHUTDOWN;break; /* No decode/HFI/session. */
++ case V9_SHUTDOWN:s->action=V9_CONFIRM_ACCESS;break;
++ case V9_CONFIRM_ACCESS:s->action=V9_CLEAR_STAGING;break;
++ case V9_CLEAR_STAGING:s->action=V9_RELEASE_RESOURCES;break;
++ case V9_RELEASE_RESOURCES:s->action=V9_COMPLETE;break;
++ default:return false;
++ }
++ return true;
++}
++#endif
+--- /dev/null
++++ b/bsd/dev/river_venus_pas_native.h
+@@ -0,0 +1,197 @@
++/* One PAS9 transaction, called by the serialized native resource owner.
++ * No sysctl or automatic start is defined here. */
++#ifndef RIVER_VENUS_PAS_NATIVE_H
++#define RIVER_VENUS_PAS_NATIVE_H
++
++#include "river_venus_pas_policy.h"
++#include "river_venus_memory_stage.h"
++
++enum { RI_VENUS_PAS = 9, RI_VENUS_PAS_RESUME_LIMIT = 1024 };
++
++struct ri_venus_pas_resources {
++    bool (*acquire)(void *context);
++    bool (*pas_held)(void *context, enum v9_action action);
++    bool (*confirm_ap_access)(void *context);
++    bool (*release)(void *context);
++    struct ri_venus_stage_owner stage;
++    void *context;
++};
++
++struct ri_venus_pas_record {
++    struct v9_state transaction;
++    struct {
++        bool issued, returned;
++        int64_t status;
++        uint64_t secure;
++    } call[4];
++};
++
++struct ri_venus_pas_inputs {
++    const uint8_t *mdt;
++    uint8_t *image;
++};
++
++/* The packed boot tree is immutable. Allocate the assembled image before
++ * acquiring either resource mutex, and verify the same exact bytes that
++ * the reserved-memory stage will accept. */
++static inline bool
++ri_venus_pas_prepare_inputs(struct ri_venus_pas_inputs *inputs)
++{
++    if (!inputs || inputs->image) {
++        return false;
++    }
++    static const struct {
++        const char *name;
++        unsigned bytes, offset;
++    } files[] = {
++        {"river-venus-mdt", RI_VENUS_STAGE_MDT_BYTES, 0},
++        {"river-venus-segment-2", 928492, 0},
++        {"river-venus-segment-3", 29456, 0x100000},
++        {"river-venus-segment-4", 32, 0x4ff000},
++    };
++    DTEntry root;
++    if (SecureDTLookupEntry(NULL, "/", &root) != kSuccess) {
++        return false;
++    }
++    const void *data[4];
++    for (unsigned i = 0; i < 4; i++) {
++        unsigned bytes;
++        if (SecureDTGetProperty(root, files[i].name, &data[i], &bytes) != kSuccess ||
++            bytes != files[i].bytes) {
++            return false;
++        }
++    }
++    if (!ri_venus_stage_file_matches(RI_VENUS_STAGE_MDT, data[0], files[0].bytes)) {
++        return false;
++    }
++    uint8_t *image = kalloc_data(RI_VENUS_STAGE_BYTES, Z_WAITOK | Z_ZERO);
++    if (!image) {
++        return false;
++    }
++    for (unsigned i = 1; i < 4; i++) {
++        memcpy(image + files[i].offset, data[i], files[i].bytes);
++    }
++    if (!ri_venus_stage_file_matches(RI_VENUS_STAGE_IMAGE, image, RI_VENUS_STAGE_BYTES)) {
++        kfree_data(image, RI_VENUS_STAGE_BYTES);
++        return false;
++    }
++    inputs->mdt = data[0];
++    inputs->image = image;
++    return true;
++}
++
++static inline void
++ri_venus_pas_free_inputs(struct ri_venus_pas_inputs *inputs)
++{
++    if (inputs && inputs->image) {
++        kfree_data(inputs->image, RI_VENUS_STAGE_BYTES);
++        *inputs = (struct ri_venus_pas_inputs){0};
++    }
++}
++
++static bool
++ri_venus_pas_request(enum v9_action action, unsigned *index, uint64_t *function,
++    uint64_t *arginfo, uint64_t *a1, uint64_t *a2)
++{
++    *a1 = 0;
++    *a2 = 0;
++    switch (action) {
++    case V9_INIT_IMAGE:
++        *index = 0;
++        *function = 0x42000201;
++        *arginfo = 0x82;
++        *a1 = RI_VENUS_STAGE_BASE;
++        return true;
++    case V9_MEM_SETUP:
++        *index = 1;
++        *function = 0x42000202;
++        *arginfo = 3;
++        *a1 = RI_VENUS_STAGE_BASE;
++        *a2 = RI_VENUS_STAGE_BYTES;
++        return true;
++    case V9_AUTH_RESET:
++        *index = 2;
++        *function = 0x42000205;
++        *arginfo = 1;
++        return true;
++    case V9_SHUTDOWN:
++        *index = 3;
++        *function = 0x42000206;
++        *arginfo = 1;
++        return true;
++    default:
++        return false;
++    }
++}
++
++static inline bool
++ri_venus_pas_run_locked(struct ri_venus_pas_record *record, const struct ri_venus_pas_resources *owner,
++    const uint8_t *mdt, size_t mdt_bytes, const uint8_t *image, size_t image_bytes)
++{
++    lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
++    lck_mtx_assert(&ri_rpm_lock, LCK_MTX_ASSERT_OWNED);
++    if (!record || !owner || !owner->acquire || !owner->pas_held ||
++        !owner->stage.access_held || !owner->confirm_ap_access || !owner->release ||
++        !ri_venus_stage_file_matches(RI_VENUS_STAGE_MDT, mdt, mdt_bytes) ||
++        !ri_venus_stage_file_matches(RI_VENUS_STAGE_IMAGE, image, image_bytes) ||
++        !v9_begin(&record->transaction, V9_REQUIRED)) {
++        return false;
++    }
++    struct v9_state *state = &record->transaction;
++    /* Each ordinary transition moves forward through the finite policy.
++     * Uncertain resource transition, partial staging or SMC completion
++     * terminates without a second request, zeroing or removal. */
++    for (unsigned attempt = 0; attempt < V9_COMPLETE && state->action < V9_COMPLETE; attempt++) {
++        enum v9_action action = state->action;
++        bool definite = false;
++        int64_t status = EIO;
++        uint64_t secure = 0;
++        unsigned index;
++        uint64_t function, arginfo, a1, a2;
++
++        if (ri_venus_pas_request(action, &index, &function, &arginfo, &a1, &a2)) {
++            if (owner->pas_held(owner->context, action) && !record->call[index].issued) {
++                record->call[index].issued = true;
++                status = river_scm_call(function, RI_VENUS_PAS_RESUME_LIMIT, arginfo,
++                    RI_VENUS_PAS, a1, a2, &secure, &definite);
++                record->call[index].returned = definite;
++                record->call[index].status = status;
++                record->call[index].secure = secure;
++            }
++        } else {
++            switch (action) {
++            case V9_ACQUIRE:
++                definite = owner->acquire(owner->context);
++                break;
++            case V9_STAGE_MDT:
++                definite = ri_venus_stage_window(&owner->stage, RI_VENUS_STAGE_MDT, mdt, mdt_bytes);
++                break;
++            case V9_STAGE_SEGMENTS:
++                definite = ri_venus_stage_window(&owner->stage, RI_VENUS_STAGE_IMAGE, image, image_bytes);
++                break;
++            case V9_CONFIRM_ACCESS:
++                definite = owner->confirm_ap_access(owner->context);
++                break;
++            case V9_CLEAR_STAGING:
++                definite = ri_venus_stage_window(&owner->stage, RI_VENUS_STAGE_CLEAR, NULL, 0);
++                break;
++            case V9_RELEASE_RESOURCES:
++                definite = owner->release(owner->context);
++                break;
++            default:
++                break;
++            }
++            status = definite ? 0 : EIO;
++        }
++        /* v9_result only tests secure for zero, but keep the full unsigned
++         * register value in the immutable per-call record. */
++        if (!v9_result(state, action, definite ? V9_RETURNED : V9_COMPLETION_UNKNOWN,
++                status, (int64_t)secure)) {
++            state->action = V9_QUARANTINE;
++            break;
++        }
++    }
++    return state->action == V9_COMPLETE && !state->failed;
++}
++
++#endif
