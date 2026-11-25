@@ -1,3 +1,19 @@
+## 2026-11-25: Bounded stock boot audit supports practical AP-only MODE profile
+
+Exact matching SBL/ABL audit found no positive ordinary competing Venus
+producer or boot-display Venus dependency. Actual ABL code stores MDSS GDSCR
+0184d078;33 registered clocks include MDP/MDSS/DSI, no Venus. Bounded scans of
+source-correct VIDC01d00000..01dff000, VenusGCC and MODE yielded no PC-literal
+or adjacent movw/movt candidates. Raw hits remain data/instruction candidates,
+not accesses; stripped SBL/indirect code prevent a no-prior-use contract.
+STOCK-BOOT-VENUS-AUDIT.md proposes the practical one-shot: current AP locks,
+both gates stable222001, no-start image, fresh real4ACK grant/running GCC,
+MODE0→2→0 immediately restored, BKE unchanged, immutable same-boot evidence.
+No observed secure competitor or concrete hardware blocker found. Universal
+secure-world exclusion is a claim limit, not prerequisite for this narrow test;
+stock active-decoder AXI halt is not by itself a reason to block inherited-off
+controller qualification. No observer, device, build or active-code change.
+
 ## 2026-11-25: Software-off profile gives AP-only quiescence evidence
 
 Added typed passive parent/core0 GDSCR predicate: exact reviewed no-start AP

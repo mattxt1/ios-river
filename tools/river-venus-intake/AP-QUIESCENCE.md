@@ -1,5 +1,14 @@
 # Current ordinary-AP quiescence versus a drained/exclusive port
 
+Scope clarification after the bounded SBL/ABL audit: no positive ordinary
+competing Venus producer or concrete secure-world interference was found.
+For the one inherited-collapsed no-start MODE episode, universal secure-agent
+exclusion and a new active drain operation are not practical prerequisites.
+The stronger proof distinctions below are limits on claims, not automatic
+hardware blockers. See STOCK-BOOT-VENUS-AUDIT.md for the scoped practical
+profile combining current AP locks, stable off gates, real grant and exact
+immediate restoration. The existing candidate remains inactive in this worker.
+
 The proposed distinguishing test is source-backed for **ordinary AP producer
 quiescence**, conditional on the exact reviewed no-start diagnostic profile
 and the current owning locks. It is not, by itself, the stronger proof of no
