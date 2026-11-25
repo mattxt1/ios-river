@@ -3,6 +3,7 @@
  * other pstore data or write persistent RAM. */
 #ifndef RIVER_FACTORY_PMSG_HOST
 #include <kern/kalloc.h>
+extern boolean_t pmap_valid_page(ppnum_t page);
 #endif
 
 static int
