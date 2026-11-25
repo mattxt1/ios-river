@@ -1,3 +1,16 @@
+## 2026-11-25: Fixed inherited SCM crypto route native qualifier
+
+Added default-off fixed read-only qualifier and XNU adapter,138 ASan/UBSan
+cases + strict arm64 compile + inactive2header patch fixture pass. Exact RPM
+PCNOC/SNOC/BIMC gate metadata and actual cryptoPCNOC→SNOC→BIMC1 route pinned;
+crypto clocks/APvote, source configs, real PCNOC QoS access clock, private
+crypto MODE/priority, shared bridge MODE/priority+BKE passively bracketed.
+Nine fixed pages/46reads/4ownerchecks/zero writes,200byte immutable result.
+No inferred missing parentRPM vote; missing APcrypto bits are explicit mask.
+SCM-CRYPTO-BORROW.md gives exact table/currentPASwindow integration and cache
+limits. Current normal gate status can qualify borrowed path, without further
+hypothetical votes. No device/OBS/native build/main-source changes; main wires.
+
 ## 2026-11-25: Shortest real PAS-to-HFI dependency handoff
 
 FIRST-HFI-DEPENDENCIES.md separates PAS authentication from real SYS_INIT/version
