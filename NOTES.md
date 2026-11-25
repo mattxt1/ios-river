@@ -1,3 +1,16 @@
+## 2026-11-24: Retained-grant physical fabric observer
+
+Resolved exact RPM SYS/BIMC branch+domain records and passive HAL operations,
+GCC CMD/CFG/CBCR readback addresses, and actual optional QoS clock path (no
+additional target config-clock child). Added isolated header-only live observer
+using coordinator f56b930 dedicated hold qualification, current ID/port checks,
+physical ON/clean/mux gates and GCC brackets around ONLY MODE/BKE readback.
+117 actual-hold ASan/UBSan cases + strict arm64 compile,544 original passive
+HAL cases and patch fixture pass. No inferred Hz, new requests/writes/triggers,
+native build, coordinator edits or device use. FABRIC-LIVE-OBSERVER.md gives
+awake GCC aperture precondition and exact integration; maximum4maps/12GCC+
+4fabric reads, immutable330/512-byte root cache. All live control stays in main.
+
 ## 2026-11-24: Exact RPM execution qualifies saturated rate selection
 
 Executed pinned RPM Thumb bytes offline: actual DAL resolves SYS400MHz/BIMC
