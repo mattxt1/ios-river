@@ -1,0 +1,372 @@
+--- a/bsd/dev/river_venus_fabric_test.h
++++ b/bsd/dev/river_venus_fabric_test.h
+@@ -201,6 +201,10 @@
+ SYSCTL_PROC(_debug,OID_AUTO,river_venus_fabric_live_observer,CTLTYPE_STRING|CTLFLAG_RD|CTLFLAG_LOCKED,NULL,0,
+  river_venus_fabric_live_observer_sysctl,"A","Cached held-grant GCC and fixed MODE/BKE observations");
+ #endif
++#include "vidc_noc_provider.h"
++#include "river_venus_ap_quiescence.h"
++#include "river_venus_private_mode_episode.h"
++
+ /* Explicit retained clock diagnostic for the source-qualified River RPM.
+  * The boot harness pins the board and retail RPM build before enabling
+  * this ADT property. A normal boot can read no active test result. */
+@@ -219,14 +223,55 @@
+ }
+ 
+ static bool
+-ri_venus_test_fabric_enabled(void)
++ri_venus_test_fabric_enabled(uint32_t operation)
+ {
+     DTEntry root;
+     const void *property;
+     unsigned size;
+-    return SecureDTLookupEntry(NULL, "/", &root) == kSuccess &&
+-        SecureDTGetProperty(root, "river-venus-fabric-test", &property, &size) == kSuccess &&
+-        size == sizeof(uint32_t) && *(const uint32_t *)property == 1;
++    if (SecureDTLookupEntry(NULL, "/", &root) != kSuccess ||
++        SecureDTGetProperty(root, "river-venus-fabric-test", &property, &size) != kSuccess ||
++        size != sizeof(uint32_t) || *(const uint32_t *)property != operation) {
++        return false;
++    }
++    /* The MODE profile must not enable the separate GDSC power episode. */
++    return operation == 1 ||
++        SecureDTGetProperty(root, "river-venus-gdsc-test", &property, &size) != kSuccess;
++}
++
++struct ri_venus_mode_authority_context {
++    vm_offset_t gcc;
++    struct ri_venus_fabric_hold_port *port;
++};
++
++static bool
++ri_venus_mode_gdsc_read(void *context, uint32_t address, uint32_t *value)
++{
++    struct ri_venus_mode_authority_context *mode = context;
++    if (!mode->gcc || (address != RVQ_PARENT_PA && address != RVQ_CORE0_PA)) {
++        return false;
++    }
++    *value = ri_rd(mode->gcc, address - 0x0184c000);
++    return true;
++}
++
++static bool
++ri_venus_mode_authority(void *context)
++{
++    struct ri_venus_mode_authority_context *mode = context;
++    if (!ri_venus_test_fabric_owns(mode->port) || !ri_venus_test_fabric_enabled(2)) {
++        return false;
++    }
++    /* Admission covers the reviewed ordinary AP writers only. The packed
++     * diagnostic has no Venus PAS, DMA, decode or GDSC-start operation.
++     * Both GDSCs must independently read as inherited and collapsed. */
++    const struct rvq_profile profile = {
++        .exact_reviewed_image = true,
++        .current_adsp_lock_owned = true,
++        .current_rpm_lock_owned = true,
++        .no_enabled_ap_venus_start_route = true,
++    };
++    const struct rvq_io io = {mode, ri_venus_mode_gdsc_read};
++    return rvq_observe(profile, &io).result == RVQ_ORDINARY_AP_QUIET;
+ }
+ 
+ static int
+@@ -237,10 +282,10 @@
+     }
+     uint32_t operation;
+     if (!req->oldptr || req->oldlen < 256 || !req->newptr || req->newlen != sizeof(operation) ||
+-        SYSCTL_IN(req, &operation, sizeof(operation)) || operation != 1) {
++        SYSCTL_IN(req, &operation, sizeof(operation)) || (operation != 1 && operation != 2)) {
+         return EINVAL;
+     }
+-    if (!ri_venus_test_fabric_enabled()) {
++    if (!ri_venus_test_fabric_enabled(operation)) {
+         return ENOTSUP;
+     }
+     if (!lck_mtx_try_lock(&ri_adsp_lock)) {
+@@ -258,6 +303,7 @@
+     ri_venus_test_fabric_consumed = true;
+     vm_offset_t aux = ml_io_map_unmappable(0x60000, 0x8000, VM_WIMG_IO);
+     vm_offset_t ipc = ml_io_map_unmappable(0x0b010000, 0x4000, VM_WIMG_IO);
++    bool preserve = false;
+     if (aux && ipc && ri_rpm_channel.ready && ri_rpm_layout(river_smd_smem)) {
+         ri_venus_test_fabric_port = (struct ri_venus_fabric_hold_port){
+             .smem = river_smd_smem, .aux = aux, .ipc = ipc + 0x1008, .owns = ri_venus_test_fabric_owns,
+@@ -265,16 +311,28 @@
+         ri_venus_test_fabric_owns_window = true;
+         (void)RiverVenusHoldFabric(&ri_venus_test_fabric_hold, &ri_venus_fabric_hold_io,
+             &ri_venus_test_fabric_port);
+-        ri_venus_fabric_live_capture_locked(&ri_venus_test_fabric_hold, &ri_venus_test_fabric_port);
++        if (operation == 1) {
++            ri_venus_fabric_live_capture_locked(&ri_venus_test_fabric_hold, &ri_venus_test_fabric_port);
++        } else {
++            struct ri_venus_mode_authority_context mode = {
++                .gcc = ri_map(0x0184c000), .port = &ri_venus_test_fabric_port,
++            };
++            const struct ri_vnm_authority authority = {&mode, ri_venus_mode_authority};
++            (void)ri_venus_private_mode_episode_locked(&ri_venus_test_fabric_hold,
++                &ri_venus_test_fabric_port, &authority);
++            preserve = vnp_retain_dependencies(&ri_vnm_record.provider);
++        }
+         ri_venus_test_fabric_owns_window = false;
+-        ri_venus_test_fabric_port = (struct ri_venus_fabric_hold_port){0};
++        if (!preserve) {
++            ri_venus_test_fabric_port = (struct ri_venus_fabric_hold_port){0};
++        }
+     }
+     lck_mtx_unlock(&ri_rpm_lock);
+     lck_mtx_unlock(&ri_adsp_lock);
+-    if (ipc) {
++    if (ipc && !preserve) {
+         ml_io_unmap(ipc, 0x4000);
+     }
+-    if (aux) {
++    if (aux && !preserve) {
+         ml_io_unmap(aux, 0x8000);
+     }
+     char output[256];
+--- /dev/null
++++ b/bsd/dev/vidc_noc_provider.h
+@@ -0,0 +1,57 @@
++/* Isolated Venus qport8 BYPASS lease. No native adapter/entrypoint is installed.
++ * Caller serializes all port/fabric users and holds qualified fabric clocks.
++ */
++#ifndef RIVER_VENUS_VIDC_NOC_PROVIDER_H
++#define RIVER_VENUS_VIDC_NOC_PROVIDER_H
++#ifndef KERNEL
++#include <stdint.h>
++#include <stdbool.h>
++#endif
++#define VNP_MODE_PA 0x0058f00cu
++#define VNP_BIMC_BKE_PA 0x00418300u
++enum vnp_result {VNP_REFUSED,VNP_BORROWED,VNP_APPLIED,VNP_RESTORED,VNP_READ_FAILED,
++ VNP_SHARED_BIMC_OWNER_NEEDED,VNP_UNSUPPORTED_MODE,VNP_CHANGED_CLEAN,VNP_QUARANTINED};
++enum vnp_write {VNP_WRITE_CONFIRMED,VNP_WRITE_UNKNOWN};
++struct vnp_io {void*ctx;bool(*read)(void*,uint32_t,uint32_t*);enum vnp_write(*write_ordered)(void*,uint32_t,uint32_t);};
++struct vnp_admission {bool exact_board_and_map,exclusive_venus_port,fabric_clocks_held,dma_quiesced,other_fabric_writers_serialized;};
++struct vnp_state {bool acquired,release_consumed,poisoned,held,changed;uint32_t baseline_mode,baseline_bke;enum vnp_result acquire_result,release_result;};
++static inline enum vnp_result vnp_poison(struct vnp_state*s,bool release)
++{s->poisoned=true;if(release)s->release_result=VNP_QUARANTINED;else s->acquire_result=VNP_QUARANTINED;return VNP_QUARANTINED;}
++static inline enum vnp_result vnp_acquire(struct vnp_state*s,struct vnp_io*io,struct vnp_admission a)
++{
++ if(!s||!io||!io->read||!io->write_ordered)return VNP_REFUSED;
++ if(s->release_consumed)return VNP_REFUSED;
++ if(s->acquired)return s->acquire_result; /* Immutable result, no new observation. */
++ if(s->poisoned)return VNP_QUARANTINED;
++ if(!a.exact_board_and_map||!a.exclusive_venus_port||!a.fabric_clocks_held||!a.dma_quiesced||!a.other_fabric_writers_serialized)return VNP_REFUSED;
++ s->acquired=true;s->acquire_result=VNP_READ_FAILED;
++ if(!io->read(io->ctx,VNP_MODE_PA,&s->baseline_mode)||!io->read(io->ctx,VNP_BIMC_BKE_PA,&s->baseline_bke))return s->acquire_result;
++ if(s->baseline_bke&1){s->acquire_result=VNP_SHARED_BIMC_OWNER_NEEDED;return s->acquire_result;}
++ /* Unknown/reserved MODE bits and limiter/regulator history are not guessed. */
++ if((s->baseline_mode&~3u)||(s->baseline_mode!=0&&s->baseline_mode!=2)){s->acquire_result=VNP_UNSUPPORTED_MODE;return s->acquire_result;}
++ uint32_t mode,bke;
++ if(!io->read(io->ctx,VNP_MODE_PA,&mode)||!io->read(io->ctx,VNP_BIMC_BKE_PA,&bke))return s->acquire_result;
++ if(mode!=s->baseline_mode||bke!=s->baseline_bke){s->acquire_result=VNP_CHANGED_CLEAN;return s->acquire_result;}
++ if(mode==2){s->held=true;s->acquire_result=VNP_BORROWED;return s->acquire_result;}
++ if(io->write_ordered(io->ctx,VNP_MODE_PA,2)!=VNP_WRITE_CONFIRMED)return vnp_poison(s,false);
++ s->changed=true;
++ if(!io->read(io->ctx,VNP_MODE_PA,&mode)||!io->read(io->ctx,VNP_BIMC_BKE_PA,&bke)||mode!=2||bke!=s->baseline_bke)return vnp_poison(s,false);
++ s->held=true;s->acquire_result=VNP_APPLIED;return s->acquire_result;
++}
++static inline enum vnp_result vnp_release(struct vnp_state*s,struct vnp_io*io,bool dma_quiesced)
++{
++ if(!s||!io||!io->read||!io->write_ordered)return VNP_REFUSED;
++ if(s->release_consumed)return s->release_result;
++ if(s->poisoned)return VNP_QUARANTINED;
++ if(!s->held||!dma_quiesced)return VNP_REFUSED;
++ s->release_consumed=true;
++ if(!s->changed){s->held=false;s->release_result=VNP_BORROWED;return s->release_result;}
++ uint32_t mode,bke;
++ if(!io->read(io->ctx,VNP_MODE_PA,&mode)||!io->read(io->ctx,VNP_BIMC_BKE_PA,&bke)||mode!=2||bke!=s->baseline_bke)return vnp_poison(s,true);
++ if(io->write_ordered(io->ctx,VNP_MODE_PA,s->baseline_mode)!=VNP_WRITE_CONFIRMED)return vnp_poison(s,true);
++ if(!io->read(io->ctx,VNP_MODE_PA,&mode)||!io->read(io->ctx,VNP_BIMC_BKE_PA,&bke)||mode!=s->baseline_mode||bke!=s->baseline_bke)return vnp_poison(s,true);
++ s->held=false;s->release_result=VNP_RESTORED;return s->release_result;
++}
++static inline bool vnp_retain_dependencies(const struct vnp_state*s)
++{return s&&(s->held||s->poisoned);}
++#endif
+--- /dev/null
++++ b/bsd/dev/river_venus_ap_quiescence.h
+@@ -0,0 +1,53 @@
++/* Passive ordinary-AP quiescence evidence for the exact no-start profile.
++ * This result is NOT an exclusive-port/DMA-drain authority capability.
++ * It must not be cast into ri_vnm_authority.exclusive_quiescent_locked.
++ */
++#ifndef RIVER_VENUS_AP_QUIESCENCE_H
++#define RIVER_VENUS_AP_QUIESCENCE_H
++#ifndef KERNEL
++#include <stdint.h>
++#include <stdbool.h>
++#endif
++#define RVQ_PARENT_PA 0x0184c018u
++#define RVQ_CORE0_PA 0x0184c028u
++#define RVQ_INHERITED_GDSCR 0x00222001u
++#define RVQ_PWR_ON (1u<<31)
++#define RVQ_HW_CONTROL (1u<<1)
++#define RVQ_SW_OVERRIDE (1u<<2)
++#define RVQ_SW_COLLAPSE 1u
++struct rvq_profile {
++ bool exact_reviewed_image;
++ bool current_adsp_lock_owned,current_rpm_lock_owned;
++ /* A source/profile assertion, not a conclusion from these registers. */
++ bool no_enabled_ap_venus_start_route;
++};
++struct rvq_io {void*context;bool(*read_fixed_gcc)(void*,uint32_t,uint32_t*);};
++enum rvq_result {RVQ_UNAVAILABLE,RVQ_READ_FAILED,RVQ_CHANGED,RVQ_NOT_INHERITED_OFF,RVQ_ORDINARY_AP_QUIET};
++struct rvq_observation {
++ enum rvq_result result;unsigned reads;
++ uint32_t parent_first,core_first,core_last,parent_last;
++ bool ordinary_ap_quiet;
++ /* Always false: this observer cannot prove either stronger property. */
++ bool inherited_transactions_drained,exclusive_against_secure_agents;
++};
++static inline bool rvq_software_off(uint32_t value)
++{
++ return (value&(RVQ_PWR_ON|RVQ_HW_CONTROL|RVQ_SW_OVERRIDE|RVQ_SW_COLLAPSE))==RVQ_SW_COLLAPSE;
++}
++static inline struct rvq_observation rvq_observe(struct rvq_profile p,const struct rvq_io*io)
++{
++ struct rvq_observation r={0};
++ if(!p.exact_reviewed_image||!p.current_adsp_lock_owned||!p.current_rpm_lock_owned||
++  !p.no_enabled_ap_venus_start_route||!io||!io->read_fixed_gcc)return r;
++ const uint32_t addresses[4]={RVQ_PARENT_PA,RVQ_CORE0_PA,RVQ_CORE0_PA,RVQ_PARENT_PA};
++ uint32_t*words[4]={&r.parent_first,&r.core_first,&r.core_last,&r.parent_last};
++ r.result=RVQ_READ_FAILED;
++ for(unsigned i=0;i<4;i++){r.reads++;if(!io->read_fixed_gcc(io->context,addresses[i],words[i]))return r;}
++ r.result=RVQ_CHANGED;
++ if(r.parent_first!=r.parent_last||r.core_first!=r.core_last)return r;
++ r.result=RVQ_NOT_INHERITED_OFF;
++ if(!rvq_software_off(r.parent_first)||!rvq_software_off(r.core_first)||
++  r.parent_first!=RVQ_INHERITED_GDSCR||r.core_first!=RVQ_INHERITED_GDSCR)return r;
++ r.result=RVQ_ORDINARY_AP_QUIET;r.ordinary_ap_quiet=true;return r;
++}
++#endif
+--- /dev/null
++++ b/bsd/dev/river_venus_private_mode_episode.h
+@@ -0,0 +1,126 @@
++/* Opt-in controller-only qualification, not a decode/start path.
++ * Include after vidc_noc_provider.h and river_venus_fabric_live_observer.h.
++ * ri_rpm_lock AND the separately reviewed exclusive/quiescent port authority
++ * stay held for the whole synchronous episode. No entrypoint starts it.
++ */
++#ifndef RIVER_VENUS_PRIVATE_MODE_EPISODE_H
++#define RIVER_VENUS_PRIVATE_MODE_EPISODE_H
++struct ri_vnm_authority {
++ void*context;
++ /* Current same-boot static source/profile ownership + exclusive qport8
++  * writer serialization + no Venus DMA/firmware start. Read-only predicate. */
++ bool(*exclusive_quiescent_locked)(void*);
++};
++enum ri_vnm_phase {RI_VNM_NOT_TRIGGERED,RI_VNM_AUTHORITY_GATED,RI_VNM_GRANT_GATED,
++ RI_VNM_MAP_FAILED,RI_VNM_GCC_GATED,RI_VNM_ACQUIRE_FAILED,RI_VNM_RELEASE_FAILED,
++ RI_VNM_POSTCHECK_FAILED,RI_VNM_RESTORED,RI_VNM_BUSY};
++struct ri_vnm_record {
++ enum ri_vnm_phase phase;struct vnp_state provider;
++ struct ri_vfl_gcc before,after;
++ unsigned maps,gcc_reads,fabric_reads,writes,guard_checks;
++ uint32_t observed_mode,observed_bke,mode_after_apply,mode_after_restore;
++ bool mode_after_apply_valid,mode_after_restore_valid,clock_hold_admitted;
++};
++struct ri_vnm_context {
++ const struct RiverFabricHold*hold;struct ri_venus_fabric_hold_port*port;
++ const struct ri_vnm_authority*authority;
++ vm_offset_t sys,bimc,mode,bke,smem,aux,ipc;uint32_t ids[4];
++};
++static int ri_vnm_state,ri_vnm_error;
++static struct ri_vnm_record ri_vnm_record;
++static char ri_vnm_result[512];
++static char ri_vnm_initial[]="protocol=1 phase=not_triggered result_cached=0";
++static bool ri_vnm_authority_ok(const struct ri_vnm_authority*a)
++{return a&&a->exclusive_quiescent_locked&&a->exclusive_quiescent_locked(a->context);}
++static void ri_vnm_gcc(struct ri_vnm_context*c,struct ri_vfl_gcc*g)
++{
++ g->sys[0]=ri_rd(c->sys,0);g->sys[1]=ri_rd(c->sys,4);g->sys[2]=ri_rd(c->sys,8);
++ g->bimc[0]=ri_rd(c->bimc,0);g->bimc[1]=ri_rd(c->bimc,4);g->bimc[2]=ri_rd(c->bimc,16);
++ ri_vnm_record.gcc_reads+=6;
++}
++static bool ri_vnm_guard(struct ri_vnm_context*c)
++{
++ ri_vnm_record.guard_checks++;
++ if(!ri_vnm_authority_ok(c->authority)||!ri_vfl_grant_locked(c->hold,c->port)||
++  c->port->smem!=c->smem||c->port->aux!=c->aux||c->port->ipc!=c->ipc)return false;
++ for(unsigned i=0;i<4;i++)if(c->hold->replies[i].id!=c->ids[i])return false;
++ struct ri_vfl_gcc now;ri_vnm_gcc(c,&now);
++ return ri_vfl_gcc_on(&now)&&ri_vfl_same_gcc(&now,&ri_vnm_record.before);
++}
++static bool ri_vnm_read(void*context,uint32_t pa,uint32_t*out)
++{
++ struct ri_vnm_context*c=context;struct ri_vnm_record*r=&ri_vnm_record;
++ if(!out)return false;
++ if(pa==VNP_MODE_PA){*out=ri_rd(c->mode,0);r->observed_mode=*out;r->fabric_reads++;
++  if(!r->writes&&*out!=0)return false;
++  if(r->writes==1){r->mode_after_apply=*out;r->mode_after_apply_valid=true;}
++  if(r->writes==2){r->mode_after_restore=*out;r->mode_after_restore_valid=true;}
++  return true;
++ }
++ if(pa==VNP_BIMC_BKE_PA){*out=ri_rd(c->bke,0);r->observed_bke=*out;r->fabric_reads++;return *out==0xff0f0000u;}
++ return false;
++}
++static enum vnp_write ri_vnm_write(void*context,uint32_t pa,uint32_t value)
++{
++ struct ri_vnm_context*c=context;struct ri_vnm_record*r=&ri_vnm_record;
++ if(pa!=VNP_MODE_PA||r->provider.baseline_mode!=0||
++  !((r->writes==0&&value==2&&r->provider.acquired&&!r->provider.changed)||
++    (r->writes==1&&value==0&&r->provider.changed&&r->provider.held&&r->provider.release_consumed))||
++  !ri_vnm_guard(c))return VNP_WRITE_UNKNOWN;
++ /* Source ordered write, then independent provider readback. DSB completes
++  * the device store before any observation; no shared BKE write is possible. */
++ ri_wr(c->mode,0,value);__asm__ volatile("dsb sy" ::: "memory");r->writes++;
++ return VNP_WRITE_CONFIRMED;
++}
++static inline int ri_venus_private_mode_episode_locked(const struct RiverFabricHold*h,
++ struct ri_venus_fabric_hold_port*p,const struct ri_vnm_authority*a)
++{
++ lck_mtx_assert(&ri_rpm_lock,LCK_MTX_ASSERT_OWNED);
++ int state=__atomic_load_n(&ri_vnm_state,__ATOMIC_ACQUIRE);
++ if(state==2)return ri_vnm_record.phase;if(state==1)return RI_VNM_BUSY;
++ int expected=0;if(!__atomic_compare_exchange_n(&ri_vnm_state,&expected,1,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))return expected==2?ri_vnm_record.phase:RI_VNM_BUSY;
++ struct ri_vnm_record*r=&ri_vnm_record;r->phase=RI_VNM_AUTHORITY_GATED;
++ if(!ri_vnm_authority_ok(a))goto publish;
++ r->phase=RI_VNM_GRANT_GATED;if(!ri_vfl_grant_locked(h,p))goto publish;
++ r->clock_hold_admitted=true;
++ struct ri_vnm_context c={.hold=h,.port=p,.authority=a,.smem=p->smem,.aux=p->aux,.ipc=p->ipc};
++ for(unsigned i=0;i<4;i++)c.ids[i]=h->replies[i].id;
++ r->phase=RI_VNM_MAP_FAILED;r->maps++;c.sys=ri_map(0x0183d000);if(!c.sys)goto publish;
++ r->maps++;c.bimc=ri_map(0x01832024);if(!c.bimc)goto publish;
++ ri_vnm_gcc(&c,&r->before);r->phase=RI_VNM_GCC_GATED;
++ if(!ri_vfl_gcc_on(&r->before))goto publish;
++ r->phase=RI_VNM_MAP_FAILED;r->maps++;c.mode=ri_map(VNP_MODE_PA);if(!c.mode)goto publish;
++ r->maps++;c.bke=ri_map(VNP_BIMC_BKE_PA);if(!c.bke)goto publish;
++ struct vnp_io io={&c,ri_vnm_read,ri_vnm_write};
++ struct vnp_admission admission={true,true,true,true,true}; /* authority was independently required above; rechecked before stores */
++ r->phase=RI_VNM_ACQUIRE_FAILED;
++ if(!ri_vnm_guard(&c))goto publish;
++ if(vnp_acquire(&r->provider,&io,admission)!=VNP_APPLIED)goto publish;
++ r->phase=RI_VNM_RELEASE_FAILED;
++ /* No decode, DMA, firmware, callback or external work between acquire/release. */
++ if(!ri_vnm_guard(&c)){vnp_poison(&r->provider,true);goto publish;}
++ if(vnp_release(&r->provider,&io,true)!=VNP_RESTORED)goto publish;
++ r->phase=RI_VNM_POSTCHECK_FAILED;
++ if(!ri_vnm_guard(&c)){vnp_poison(&r->provider,true);goto publish;}
++ ri_vnm_gcc(&c,&r->after);
++ if(!ri_vfl_same_gcc(&r->before,&r->after)||!ri_vfl_gcc_on(&r->after)){vnp_poison(&r->provider,true);goto publish;}
++ r->phase=RI_VNM_RESTORED;
++publish:;
++ int n=snprintf(ri_vnm_result,sizeof(ri_vnm_result),
++  "protocol=1 phase=%u acquire=%u release=%u maps=%u gcc_reads=%u fabric_reads=%u writes=%u guards=%u baseline=%08x bke=%08x applied=%08x/%u restored=%08x/%u observed=%08x/%08x held=%u poisoned=%u retain_dependencies=%u clock_hold_admitted=%u release_clock_hold=0 safe_cleanup=%u effective_hz_known=0 result_cached=1",
++  (unsigned)r->phase,(unsigned)r->provider.acquire_result,(unsigned)r->provider.release_result,r->maps,r->gcc_reads,r->fabric_reads,r->writes,r->guard_checks,r->provider.baseline_mode,r->provider.baseline_bke,r->mode_after_apply,r->mode_after_apply_valid,r->mode_after_restore,r->mode_after_restore_valid,r->observed_mode,r->observed_bke,r->provider.held,r->provider.poisoned,vnp_retain_dependencies(&r->provider),r->clock_hold_admitted,
++  r->phase==RI_VNM_RESTORED);
++ ri_vnm_error=n<0||(unsigned)n>=sizeof(ri_vnm_result)?EOVERFLOW:0;
++ __atomic_store_n(&ri_vnm_state,2,__ATOMIC_RELEASE);return r->phase;
++}
++static int river_venus_private_mode_episode_sysctl SYSCTL_HANDLER_ARGS
++{
++ if(req->newptr||!kauth_cred_issuser(kauth_cred_get()))return EPERM;
++ if(!req->oldptr||req->oldlen<512)return EINVAL;
++ int state=__atomic_load_n(&ri_vnm_state,__ATOMIC_ACQUIRE);
++ if(state==1)return EBUSY;if(state==0)return sysctl_handle_string(oidp,ri_vnm_initial,0,req);
++ return ri_vnm_error?ri_vnm_error:sysctl_handle_string(oidp,ri_vnm_result,0,req);
++}
++SYSCTL_PROC(_debug,OID_AUTO,river_venus_private_mode_episode,CTLTYPE_STRING|CTLFLAG_RD|CTLFLAG_LOCKED,NULL,0,
++ river_venus_private_mode_episode_sysctl,"A","Cached private Venus MODE qualification with restoration");
++#endif
