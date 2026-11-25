@@ -3,9 +3,11 @@
  */
 #ifndef RIVER_VENUS_BUS_AGGREGATE_H
 #define RIVER_VENUS_BUS_AGGREGATE_H
+#ifndef KERNEL
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
+#endif
 struct vba_vote {uint64_t ab,ib;};
 struct vba_result {uint64_t sum_ab,max_ib,clock_hz;};
 /* msm_bus_div64 floors, except a positive sub-divisor input returns1. */

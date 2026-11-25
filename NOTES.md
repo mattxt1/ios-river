@@ -5,6 +5,22 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+## VIDC-only AP NoC provider and fabric demand plan (2026-11-24 Eastern)
+
+Main reports INFO restore/format supported on7FD8B572 without active SMMU ops.
+New isolated NoC provider owns only Venus MMSS qport8 MODE0058f00c: borrows2 or
+bounded0→2→0 with qualified idle/exclusive/clock admission, immutable outcomes
+and quarantine on uncertainty. Shared BIMC qport4 BKE00418300 is read-only and
+must already be bypass; JPEG/CPP also traverse it. No priority/BW/BKE/global
+writes, native adapter or entrypoint.100092 actual-source/mock ASan/UBSan cases
+pass. New fixed PIL304MB/s plan preserves node/other-client/floor demand, giving
+19/38MHz only with no other demand; unknown state is unavailable, remote EBI AB
+is existing aggregate, not304MB/s.100011 cases include100000 extracted stock
+node/fabric comparisons. Strict arm64 compile passes; no device/full native build.
+Source proof and tools/river-venus-intake/VIDC-FABRIC.md identify exact clocks,
+registers and remaining owner/access gates. Existing RPM/GDSC code is untouched;
+no global SMMU operation, hardware observation or new live slot by worker.
+
 ## Fixed SMMU availability diagnostic and typed secure prerequisites (2026-11-24 Eastern)
 
 Separate query-only candidate adds explicit root512-byte debug.river_venus_smmu_caps:
