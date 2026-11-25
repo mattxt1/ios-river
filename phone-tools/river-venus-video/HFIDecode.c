@@ -10,6 +10,8 @@ enum {
     LoadDone = 0x00221001, StartDone = 0x00221002, StopDone = 0x00221003,
     ReleaseResourcesDone = 0x0022100a, ReleaseBuffersDone = 0x0022100c,
     SetBuffers = 0x00011002, ReleaseBuffers = 0x0021100b, EmptyBufferDone = 0x00221007,
+    InputBuffer = 1, OutputBuffer = 2, StaticBufferMode = 0x01000001,
+    CountActual = 0x00201001, AllocationMode = 0x00201008, MinimumSize = 0x0020100c,
 };
 
 static size_t copy_words(uint8_t *output, size_t capacity, const uint32_t *words, unsigned count)
@@ -141,13 +143,55 @@ bool RiverHFIReadRequirements(const uint8_t *packet, size_t bytes, uint32_t sess
     return true;
 }
 
+size_t RiverHFISetBufferProperty(uint8_t *output, size_t capacity, uint32_t session,
+    enum RiverHFIBufferProperty property, uint32_t value)
+{
+    if (!session) {
+        return 0;
+    }
+    uint32_t type = OutputBuffer, id;
+    switch (property) {
+    case RiverHFIInputCount:
+    case RiverHFIOutputCount:
+        if (!value || value > 32) {
+            return 0;
+        }
+        type = property == RiverHFIInputCount ? InputBuffer : OutputBuffer;
+        id = CountActual;
+        break;
+    case RiverHFIOutputMinimumSize:
+        if (!value || value > 0x28000000 || (value & 4095)) {
+            return 0;
+        }
+        id = MinimumSize;
+        break;
+    case RiverHFIOutputStaticMode:
+        if (value) {
+            return 0;
+        }
+        value = StaticBufferMode;
+        id = AllocationMode;
+        break;
+    default:
+        return 0;
+    }
+    const uint32_t packet[] = {28, SetProperty, session, 1, id, type, value};
+    return copy_words(output, capacity, packet, sizeof(packet) / sizeof(*packet));
+}
+
+static bool suitable_reserved_buffer(const struct RiverHFIBufferRequirement *requirement,
+    struct RiverHFIDecodeBuffer buffer)
+{
+    return requirement && data_buffer(buffer) && !buffer.tag &&
+        requirement->actual && requirement->size && requirement->size <= buffer.capacity &&
+        (!requirement->alignment || (!(requirement->alignment & (requirement->alignment - 1)) &&
+         !(buffer.iova & (requirement->alignment - 1))));
+}
+
 size_t RiverHFISetInternalBuffer(uint8_t *output, size_t capacity, uint32_t session,
     const struct RiverHFIBufferRequirement *requirement, struct RiverHFIDecodeBuffer buffer, bool release)
 {
-    if (!session || !requirement || !data_buffer(buffer) || buffer.tag ||
-        !requirement->actual || !requirement->size || requirement->size > buffer.capacity ||
-        (requirement->alignment && ((requirement->alignment & (requirement->alignment - 1)) ||
-         (buffer.iova & (requirement->alignment - 1))))) {
+    if (!session || !suitable_reserved_buffer(requirement, buffer)) {
         return 0;
     }
     switch (requirement->type) {
@@ -165,7 +209,19 @@ size_t RiverHFISetInternalBuffer(uint8_t *output, size_t capacity, uint32_t sess
     return copy_words(output, capacity, packet, sizeof(packet) / sizeof(*packet));
 }
 
-bool RiverHFIReadInternalRelease(const uint8_t *packet, size_t bytes, uint32_t session,
+size_t RiverHFISetStaticOutput(uint8_t *output, size_t capacity, uint32_t session,
+    const struct RiverHFIBufferRequirement *requirement, struct RiverHFIDecodeBuffer buffer, bool release)
+{
+    if (!session || !suitable_reserved_buffer(requirement, buffer) || requirement->type != OutputBuffer) {
+        return 0;
+    }
+    /* One primary plane, with no separate extradata allocation. */
+    const uint32_t packet[] = {40, release ? ReleaseBuffers : SetBuffers, session,
+        OutputBuffer, buffer.capacity, 0, release ? 1 : buffer.capacity, 1, buffer.iova, 0};
+    return copy_words(output, capacity, packet, sizeof(packet) / sizeof(*packet));
+}
+
+bool RiverHFIReadBufferRelease(const uint8_t *packet, size_t bytes, uint32_t session,
     struct RiverHFIDecodeBuffer buffer, uint32_t *error)
 {
     if (!error || !data_buffer(buffer) || buffer.tag || bytes != 28 ||

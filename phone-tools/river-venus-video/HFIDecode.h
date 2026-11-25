@@ -15,6 +15,9 @@ enum RiverHFIInternalBufferType {
 
 enum { RiverHFIMaxDecodeCommandBytes = 60 };
 enum RiverHFIInputFormat { RiverHFIInputFrameSize, RiverHFIOutputFrameSize, RiverHFIOutputNV12, RiverHFIInputAnnexB };
+enum RiverHFIBufferProperty {
+    RiverHFIInputCount, RiverHFIOutputCount, RiverHFIOutputMinimumSize, RiverHFIOutputStaticMode,
+};
 enum { RiverHFIMaxRequirements = 16 };
 
 struct RiverHFIBufferRequirement {
@@ -48,11 +51,16 @@ size_t RiverHFIDecodeSetFormat(uint8_t *output, size_t capacity, uint32_t sessio
 size_t RiverHFIRequestRequirements(uint8_t *output, size_t capacity, uint32_t session);
 bool RiverHFIReadRequirements(const uint8_t *packet, size_t bytes, uint32_t session,
     struct RiverHFIBufferRequirements *requirements);
+/* Session properties for the nonsecure primary-output static NV12 route. */
+size_t RiverHFISetBufferProperty(uint8_t *output, size_t capacity, uint32_t session,
+    enum RiverHFIBufferProperty property, uint32_t value);
 /* The caller retains DMA ownership until a matching successful release
  * response or independently verified shutdown. One internal buffer per packet. */
 size_t RiverHFISetInternalBuffer(uint8_t *output, size_t capacity, uint32_t session,
     const struct RiverHFIBufferRequirement *requirement, struct RiverHFIDecodeBuffer buffer, bool release);
-bool RiverHFIReadInternalRelease(const uint8_t *packet, size_t bytes, uint32_t session,
+size_t RiverHFISetStaticOutput(uint8_t *output, size_t capacity, uint32_t session,
+    const struct RiverHFIBufferRequirement *requirement, struct RiverHFIDecodeBuffer buffer, bool release);
+bool RiverHFIReadBufferRelease(const uint8_t *packet, size_t bytes, uint32_t session,
     struct RiverHFIDecodeBuffer buffer, uint32_t *error);
 size_t RiverHFIQueueCompressedFrame(uint8_t *output, size_t capacity, uint32_t session,
     struct RiverHFIDecodeBuffer buffer, uint32_t filledBytes, uint64_t timestampUS, bool endOfStream);

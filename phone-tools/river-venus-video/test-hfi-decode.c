@@ -75,9 +75,9 @@ int main(void)
     scratch_req.type = 2;
     assert(!RiverHFISetInternalBuffer(packet, sizeof(packet), 9, &scratch_req, scratch, false));
     uint32_t released[] = {28, 0x22100c, 9, 0, 1, 0x79400000, 0};
-    assert(RiverHFIReadInternalRelease((uint8_t *)released, sizeof(released), 9, scratch, &error) && !error);
+    assert(RiverHFIReadBufferRelease((uint8_t *)released, sizeof(released), 9, scratch, &error) && !error);
     released[5] = 0x79401000;
-    assert(!RiverHFIReadInternalRelease((uint8_t *)released, sizeof(released), 9, scratch, &error));
+    assert(!RiverHFIReadBufferRelease((uint8_t *)released, sizeof(released), 9, scratch, &error));
     uint64_t stamp = UINT64_C(0x123456789);
     assert(RiverHFIQueueCompressedFrame(packet, sizeof(packet), 9, input, 400, stamp, false) == 60);
     const uint32_t etb[] = {60, 0x211004, 9, 1, 0x23456789, 16, 0, 0, 0, 4096, 400, 5, input.iova, 0, 0};
@@ -95,6 +95,25 @@ int main(void)
     assert(!RiverHFIReadCompressedDone((uint8_t *)returned, sizeof(returned), 9, input, 400, &error));
 
     const struct RiverHFIDecodeBuffer output = {0x79301000, 0x20000, 0};
+    const struct RiverHFIBufferRequirement capture_req = {.type = 2, .size = 0x1f000, .actual = 7};
+    const uint32_t set_output[] = {40, 0x11002, 9, 2, output.capacity, 0, output.capacity, 1, output.iova, 0};
+    assert(RiverHFISetStaticOutput(packet, sizeof(packet), 9, &capture_req, output, false) == 40);
+    assert(!memcmp(packet, set_output, sizeof(set_output)));
+    const uint32_t rel_output[] = {40, 0x21100b, 9, 2, output.capacity, 0, 1, 1, output.iova, 0};
+    assert(RiverHFISetStaticOutput(packet, sizeof(packet), 9, &capture_req, output, true) == 40);
+    assert(!memcmp(packet, rel_output, sizeof(rel_output)));
+    assert(!RiverHFISetStaticOutput(packet, sizeof(packet), 9, &capture_req, input, false));
+    const uint32_t minimum[] = {28, 0x11001, 9, 1, 0x20100c, 2, 0x20000};
+    assert(RiverHFISetBufferProperty(packet, sizeof(packet), 9, RiverHFIOutputMinimumSize, 0x20000) == 28);
+    assert(!memcmp(packet, minimum, sizeof(minimum)));
+    assert(!RiverHFISetBufferProperty(packet, sizeof(packet), 9, RiverHFIOutputMinimumSize, 65537));
+    const uint32_t count[] = {28, 0x11001, 9, 1, 0x201001, 1, 4};
+    assert(RiverHFISetBufferProperty(packet, sizeof(packet), 9, RiverHFIInputCount, 4) == 28);
+    assert(!memcmp(packet, count, sizeof(count)));
+    assert(!RiverHFISetBufferProperty(packet, sizeof(packet), 9, RiverHFIOutputCount, 33));
+    const uint32_t mode[] = {28, 0x11001, 9, 1, 0x201008, 2, 0x1000001};
+    assert(RiverHFISetBufferProperty(packet, sizeof(packet), 9, RiverHFIOutputStaticMode, 0) == 28);
+    assert(!memcmp(packet, mode, sizeof(mode)));
     assert(RiverHFIQueueVideoOutput(packet, sizeof(packet), 9, output) == 44);
     const uint32_t ftb[] = {44, 0x211005, 9, 0, 0, output.capacity, 0, 0, output.iova, 0, 0};
     assert(!memcmp(packet, ftb, sizeof(ftb)));
