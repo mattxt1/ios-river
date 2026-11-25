@@ -8,7 +8,7 @@ SIZE=0x800000
 WINDOW=(0x80000000,0x90000000)
 KNOWN=[(0x81800000,0x91400000),(0xeefa0000,0xef0c0000)]
 
-def fdt_regions(data):
+def fdt_nodes(data):
     if type(data) is not bytes or not 40<=len(data)<=1024*1024:
         raise ValueError('bounded FDT bytes required')
     magic,total,os,ot,orv,version,last,boot,st,ss=struct.unpack_from('>10I',data)
@@ -53,6 +53,12 @@ def fdt_regions(data):
             break
         else:raise ValueError('unknown FDT token')
     else:raise ValueError('missing FDT end')
+    return nodes, reserve
+
+
+def fdt_regions(data):
+    nodes, reserve = fdt_nodes(data)
+
     def cells(props,key,default):
         b=props.get(key)
         if b is None:return default
