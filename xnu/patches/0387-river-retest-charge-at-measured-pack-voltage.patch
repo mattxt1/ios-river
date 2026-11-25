@@ -1,0 +1,96 @@
+--- a/bsd/dev/river_charge_veto.h
++++ b/bsd/dev/river_charge_veto.h
+@@ -1,6 +1,12 @@
+ #ifndef RIVER_CHARGE_VETO_H
+ #define RIVER_CHARGE_VETO_H
+ 
++
++enum {
++    RiverVetoMaxPackUV = 4000000,
++    RiverVetoFloatUV = 4100000,
++    RiverVetoLimitUA = 100000,
++};
+ 
+ struct river_veto_reading {
+     struct river_jeita_context thermal;
+@@ -21,6 +27,8 @@
+ };
+ 
+ struct river_veto_result {
++    uint32_t initial_voltage_uv;
++    int32_t initial_current_ua;
+     bool attempted;
+     bool enabled;
+     bool positive_current_seen;
+@@ -52,7 +60,7 @@
+ 
+ static bool river_veto_in_range(const struct river_veto_reading *sample)
+ {
+-    return sample->source_confirmed && sample->voltage_uv >= 3500000 && sample->voltage_uv < 3900000 &&
++    return sample->source_confirmed && sample->voltage_uv >= 3500000 && sample->voltage_uv < RiverVetoMaxPackUV &&
+         sample->thermal.cfg == 0 && sample->thermal.cold == RiverJeitaColdInherited;
+ }
+ 
+@@ -66,12 +74,17 @@
+     struct river_veto_result result = {0};
+     struct river_chgr_limits_state original = {0};
+     struct river_veto_reading sample;
+-    if (!io->read(context, &sample) || !river_veto_in_range(&sample) || sample.command != 0 ||
++    if (!io->read(context, &sample)) {
++        return result;
++    }
++    result.initial_voltage_uv = sample.voltage_uv;
++    result.initial_current_ua = sample.current_ua;
++    if (!river_veto_in_range(&sample) || sample.command != 0 ||
+         sample.thermal.charge_state != 7 || sample.current_ua > 0 || (sample.thermal.status & 0x3f) ||
+         sample.thermal.hot != RiverJeitaHotInherited) {
+         return result;
+     }
+-    struct river_charge_permit trial = {.limits = {100000, 4000000}};
++    struct river_charge_permit trial = {.limits = {RiverVetoLimitUA, RiverVetoFloatUV}};
+     result.attempted = true;
+     if (river_chgr_prepare_limits(&original, &io->registers, context, &trial)) {
+         uint64_t deadline = io->now_ms(context) + ChargeWindowMS;
+@@ -204,7 +217,7 @@
+     struct ri_veto_case *test = context;
+     struct river_veto_reading state;
+     return test->qualified_temp && ri_veto_time(test) - test->temperature_ms < 1000 &&
+-        permit->limits.current_ua == 100000 && permit->limits.voltage_uv == 4000000 &&
++        permit->limits.current_ua == RiverVetoLimitUA && permit->limits.voltage_uv == RiverVetoFloatUV &&
+         ri_veto_read(test, &state) && river_veto_in_range(&state) && state.command == 0 &&
+         state.thermal.charge_state == 7 && state.thermal.hot == RiverJeitaHotInherited &&
+         !(state.thermal.status & 0x3f) && state.current_ua <= 0;
+@@ -221,12 +234,15 @@
+     }
+     bool timeout = false;
+     uint32_t fcc, fv;
++    uint8_t expected_fcc, expected_fv;
++    const struct river_charge_limits limits = {RiverVetoLimitUA, RiverVetoFloatUV};
+     struct river_veto_reading state;
+-    bool ok = ri_veto_read_locked(test, &state, &timeout) && river_veto_in_range(&state) &&
++    bool ok = river_chgr_limit_codes(limits, &expected_fcc, &expected_fv) &&
++        ri_veto_read_locked(test, &state, &timeout) && river_veto_in_range(&state) &&
+         state.command == 0 && state.thermal.charge_state == 7 && state.thermal.hot == RiverJeitaHotInherited &&
+         !(state.thermal.status & 0x3f) && state.current_ua <= 0 &&
+-        ri_spmi_read_locked(charger, 0x61, 1, &fcc, &timeout) && fcc == 2 &&
+-        ri_spmi_read_locked(charger, 0x70, 1, &fv, &timeout) && fv == 40 &&
++        ri_spmi_read_locked(charger, 0x61, 1, &fcc, &timeout) && fcc == expected_fcc &&
++        ri_spmi_read_locked(charger, 0x70, 1, &fv, &timeout) && fv == expected_fv &&
+         ri_veto_time(test) < deadline && ri_chgr_port_valid(port) &&
+         ri_spmi_write_locked(port->channel, 0x42, 1, &timeout);
+     ri_spmi_release(timeout);
+@@ -333,10 +349,12 @@
+     __atomic_store_n(&ri_power_busy, 0, __ATOMIC_RELEASE);
+     char output[256];
+     snprintf(output, sizeof(output), "temperature_ok=%u temp_decic=%d attempted=%u enabled=%u positive=%u "
+-        "tightened=%u veto=%u stopped=%u thermal_restored=%u limits_restored=%u charge_ua=%d hot_ua=%d",
++        "tightened=%u veto=%u stopped=%u thermal_restored=%u limits_restored=%u charge_ua=%d hot_ua=%d "
++        "initial_uv=%u initial_ua=%d",
+         test.qualified_temp, temperature, result.attempted, result.enabled, result.positive_current_seen,
+         result.threshold_changed, result.autonomous_veto_seen, result.stopped, result.thermal_restored,
+-        result.limits_restored, result.charging_current_ua, result.hot_current_ua);
++        result.limits_restored, result.charging_current_ua, result.hot_current_ua,
++        result.initial_voltage_uv, result.initial_current_ua);
+     return SYSCTL_OUT(req, output, strlen(output) + 1);
+ }
+ 

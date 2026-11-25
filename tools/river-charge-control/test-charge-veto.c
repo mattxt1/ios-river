@@ -5,6 +5,7 @@
 
 struct fake {
     uint64_t time;
+    uint32_t voltage_uv;
     uint8_t command, state, fcc, fv;
     uint16_t hot;
     bool source, no_current, missing_trip, failed_start, failed_stop;
@@ -54,7 +55,7 @@ static bool observe(void *ctx, struct river_veto_reading *out)
         .thermal = {.hot = f->hot, .cold = RiverJeitaColdInherited, .charge_state = f->state,
                     .status = f->hot == RiverJeitaHotTest && !f->missing_trip ? RiverJeitaHardHot : 0},
         .current_ua = f->command && f->state == 3 && !f->no_current ? 87000 : -19000,
-        .voltage_uv = 3750000, .command = f->command, .source_confirmed = f->source,
+        .voltage_uv = f->voltage_uv, .command = f->command, .source_confirmed = f->source,
     };
     return true;
 }
@@ -62,7 +63,7 @@ static bool observe(void *ctx, struct river_veto_reading *out)
 static bool start(void *ctx, uint64_t limit)
 {
     struct fake *f = ctx;
-    assert(limit == f->time + 4000 && f->fcc == 2 && f->fv == 40);
+    assert(limit == f->time + 4000 && f->fcc == 2 && f->fv == 50);
     f->starts++;
     f->command = 1;
     f->state = 3;
@@ -93,7 +94,7 @@ static bool sample_current(void *ctx, const struct river_charge_permit *permit)
 {
     struct fake *f = ctx;
     return f->source && !f->command && permit->limits.current_ua == 100000 &&
-        permit->limits.voltage_uv == 4000000;
+        permit->limits.voltage_uv == RiverVetoFloatUV;
 }
 
 static uint64_t time_now(void *ctx) { return ((struct fake *)ctx)->time; }
@@ -101,7 +102,8 @@ static void wait_ms(void *ctx, unsigned ms) { ((struct fake *)ctx)->time += ms; 
 
 static struct fake reset(void)
 {
-    return (struct fake){.hot = RiverJeitaHotInherited, .state = 7, .source = true, .fcc = 9, .fv = 73};
+    return (struct fake){.voltage_uv = 3968000, .hot = RiverJeitaHotInherited,
+        .state = 7, .source = true, .fcc = 9, .fv = 73};
 }
 
 int main(void)
@@ -115,7 +117,12 @@ int main(void)
     struct river_veto_result r = river_charge_qualify_veto(&io, &f);
     assert(r.attempted && r.enabled && r.positive_current_seen && r.threshold_changed && r.autonomous_veto_seen);
     assert(r.charging_current_ua == 87000 && r.hot_current_ua == -19000);
+    assert(r.initial_voltage_uv == 3968000 && r.initial_current_ua == -19000);
     assert(r.stopped && r.thermal_restored && r.limits_restored && f.stops == 1 && f.fcc == 9 && f.fv == 73);
+    f = reset();
+    f.voltage_uv = 4000000;
+    r = river_charge_qualify_veto(&io, &f);
+    assert(!r.attempted && !f.starts && !f.stops && r.initial_voltage_uv == 4000000);
     f = reset();
     f.source = false;
     r = river_charge_qualify_veto(&io, &f);

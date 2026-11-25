@@ -78,7 +78,7 @@ static bool ri_veto_source(void *context, const struct river_charge_permit *perm
     struct ri_veto_case *test = context;
     struct river_veto_reading state;
     return test->qualified_temp && ri_veto_time(test) - test->temperature_ms < 1000 &&
-        permit->limits.current_ua == 100000 && permit->limits.voltage_uv == 4000000 &&
+        permit->limits.current_ua == RiverVetoLimitUA && permit->limits.voltage_uv == RiverVetoFloatUV &&
         ri_veto_read(test, &state) && river_veto_in_range(&state) && state.command == 0 &&
         state.thermal.charge_state == 7 && state.thermal.hot == RiverJeitaHotInherited &&
         !(state.thermal.status & 0x3f) && state.current_ua <= 0;
@@ -95,12 +95,15 @@ static bool ri_veto_start(void *context, uint64_t deadline)
     }
     bool timeout = false;
     uint32_t fcc, fv;
+    uint8_t expected_fcc, expected_fv;
+    const struct river_charge_limits limits = {RiverVetoLimitUA, RiverVetoFloatUV};
     struct river_veto_reading state;
-    bool ok = ri_veto_read_locked(test, &state, &timeout) && river_veto_in_range(&state) &&
+    bool ok = river_chgr_limit_codes(limits, &expected_fcc, &expected_fv) &&
+        ri_veto_read_locked(test, &state, &timeout) && river_veto_in_range(&state) &&
         state.command == 0 && state.thermal.charge_state == 7 && state.thermal.hot == RiverJeitaHotInherited &&
         !(state.thermal.status & 0x3f) && state.current_ua <= 0 &&
-        ri_spmi_read_locked(charger, 0x61, 1, &fcc, &timeout) && fcc == 2 &&
-        ri_spmi_read_locked(charger, 0x70, 1, &fv, &timeout) && fv == 40 &&
+        ri_spmi_read_locked(charger, 0x61, 1, &fcc, &timeout) && fcc == expected_fcc &&
+        ri_spmi_read_locked(charger, 0x70, 1, &fv, &timeout) && fv == expected_fv &&
         ri_veto_time(test) < deadline && ri_chgr_port_valid(port) &&
         ri_spmi_write_locked(port->channel, 0x42, 1, &timeout);
     ri_spmi_release(timeout);
@@ -207,10 +210,12 @@ ri_veto_sysctl SYSCTL_HANDLER_ARGS
     __atomic_store_n(&ri_power_busy, 0, __ATOMIC_RELEASE);
     char output[256];
     snprintf(output, sizeof(output), "temperature_ok=%u temp_decic=%d attempted=%u enabled=%u positive=%u "
-        "tightened=%u veto=%u stopped=%u thermal_restored=%u limits_restored=%u charge_ua=%d hot_ua=%d",
+        "tightened=%u veto=%u stopped=%u thermal_restored=%u limits_restored=%u charge_ua=%d hot_ua=%d "
+        "initial_uv=%u initial_ua=%d",
         test.qualified_temp, temperature, result.attempted, result.enabled, result.positive_current_seen,
         result.threshold_changed, result.autonomous_veto_seen, result.stopped, result.thermal_restored,
-        result.limits_restored, result.charging_current_ua, result.hot_current_ua);
+        result.limits_restored, result.charging_current_ua, result.hot_current_ua,
+        result.initial_voltage_uv, result.initial_current_ua);
     return SYSCTL_OUT(req, output, strlen(output) + 1);
 }
 

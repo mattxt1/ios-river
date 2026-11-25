@@ -4,6 +4,12 @@
 #include "charger-pmic.h"
 #include "jeita-compare.h"
 
+enum {
+    RiverVetoMaxPackUV = 4000000,
+    RiverVetoFloatUV = 4100000,
+    RiverVetoLimitUA = 100000,
+};
+
 struct river_veto_reading {
     struct river_jeita_context thermal;
     int32_t current_ua;
@@ -23,6 +29,8 @@ struct river_veto_io {
 };
 
 struct river_veto_result {
+    uint32_t initial_voltage_uv;
+    int32_t initial_current_ua;
     bool attempted;
     bool enabled;
     bool positive_current_seen;

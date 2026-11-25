@@ -10,7 +10,7 @@ enum {
 
 static bool river_veto_in_range(const struct river_veto_reading *sample)
 {
-    return sample->source_confirmed && sample->voltage_uv >= 3500000 && sample->voltage_uv < 3900000 &&
+    return sample->source_confirmed && sample->voltage_uv >= 3500000 && sample->voltage_uv < RiverVetoMaxPackUV &&
         sample->thermal.cfg == 0 && sample->thermal.cold == RiverJeitaColdInherited;
 }
 
@@ -24,12 +24,17 @@ struct river_veto_result river_charge_qualify_veto(const struct river_veto_io *i
     struct river_veto_result result = {0};
     struct river_chgr_limits_state original = {0};
     struct river_veto_reading sample;
-    if (!io->read(context, &sample) || !river_veto_in_range(&sample) || sample.command != 0 ||
+    if (!io->read(context, &sample)) {
+        return result;
+    }
+    result.initial_voltage_uv = sample.voltage_uv;
+    result.initial_current_ua = sample.current_ua;
+    if (!river_veto_in_range(&sample) || sample.command != 0 ||
         sample.thermal.charge_state != 7 || sample.current_ua > 0 || (sample.thermal.status & 0x3f) ||
         sample.thermal.hot != RiverJeitaHotInherited) {
         return result;
     }
-    struct river_charge_permit trial = {.limits = {100000, 4000000}};
+    struct river_charge_permit trial = {.limits = {RiverVetoLimitUA, RiverVetoFloatUV}};
     result.attempted = true;
     if (river_chgr_prepare_limits(&original, &io->registers, context, &trial)) {
         uint64_t deadline = io->now_ms(context) + ChargeWindowMS;
