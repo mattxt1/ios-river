@@ -1,3 +1,14 @@
+## 2026-11-24: Runtime tags and exact RPM saturation/log leads
+
+Recorded coordinator-reported fastboot tags matching each pinned ELF once,
+without treating tags as byte attestation. Expanded static verifier to eleven
+bounded windows, actual SYS/BIMC definition attributes and six-clock vector,
+aggregate cap comparator, and fixed RPM-side external ring geometry. Six ELF
+fixtures remain passing. Source-local saturation is promising but both-context
+and BIMC coupled effects remain unqualified; no active adapter or log reader.
+Exact missing table/comparator/log fields are in STOCK-RPM-AUTHORITY.md follow-up.
+Report: outputs/venus-stock-rpm-authority-v2/report.json. No device or build.
+
 ## 2026-11-24: Retail RPM authority remains distinct from a frequency plan
 
 Added bounded pinned-ELF static verifier and authority handoff in
