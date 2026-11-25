@@ -1,3 +1,15 @@
+## 2026-11-24: Scion system-wide decoder bridge audit
+
+Pinned Scion public media sources05c5148b and device record077d97f. Fifteen
+Git blob/SHA256 checks, seventeen source-path assertions and two integrity
+fixtures pass. Real route is private VT provider in mediaserverd → MFC ioctl
+→ NV12 pool → private frame emission; optional zero-copy is SoC-specific.
+Exact20F66 private ABI is not automatically River16.7.16-compatible. Added
+SCION-MEDIA-BRIDGE.md with precise public app/Frame.c path and future private
+ABI/backend patch handoff; no Scion implementation/proprietary code copied,
+no registration/hardware/native build/signature edits. Existing RPM gates stand.
+Report: outputs/scion-media-audit/verification.json (outside git).
+
 ## 2026-11-24: Runtime tags and exact RPM saturation/log leads
 
 Recorded coordinator-reported fastboot tags matching each pinned ELF once,
