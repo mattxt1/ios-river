@@ -298,4 +298,17 @@ int main(void)
     before = writes;
     assert(!ri_venus_early_probe_sysctl(NULL, &req) && writes == before && strstr(response, "attempted=0"));
     puts("Opt-in native early probe checks inherited PLL vote and verifies restoration.");
+
+    operation = opt_in = 4;
+    ri_venus_early_consumed = false;
+    rpm_calls = ri_venus_floor_attempts = ri_venus_floor_acks = 0;
+    rpm_fail_at = 2;
+    assert(!ri_venus_early_probe_sysctl(NULL, &req) && writes == before &&
+        strstr(response, "floor_attempts=0x7 floor_acks=0x3 floor_reply=-1 attempted=0"));
+    ri_venus_early_consumed = false;
+    rpm_calls = ri_venus_floor_attempts = ri_venus_floor_acks = 0;
+    rpm_fail_at = 4;
+    assert(!ri_venus_early_probe_sysctl(NULL, &req) && writes > before &&
+        strstr(response, "floor_attempts=0xf floor_acks=0xf floor_reply=1 attempted=1") &&
+        strstr(response, "cfg=0x406 branches=0xf restored=1 phase=0 firmware_started=0"));
 }

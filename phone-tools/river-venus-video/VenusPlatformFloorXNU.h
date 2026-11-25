@@ -1,6 +1,7 @@
 /* The explicit Venus test can retain a board-normal CX floor and XO vote
  * for this temporary boot. It does not replace the shared voltage level. */
 static unsigned ri_venus_floor_attempts, ri_venus_floor_acks;
+static int ri_venus_floor_last_reply;
 
 static bool ri_venus_floor_ready(void)
 {
@@ -30,6 +31,7 @@ static void ri_venus_floor_acquire(void)
                 ri_venus_floor_attempts |= 1U << i;
                 int result = ri_rpm_request_locked(aux, ipc + 0x1008, false, i & 1,
                     clock ? 0x306b6c63 : 0x61706d73, clock ? 0 : 2, clock ? &xo : &floor, 1, &id);
+                ri_venus_floor_last_reply = result;
                 if (result != RI_RPM_REPLY_ACK || !id) {
                     break;
                 }

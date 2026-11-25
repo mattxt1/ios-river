@@ -6,12 +6,15 @@ struct ri_venus_early_port {
 };
 static bool ri_venus_early_consumed;
 
+static bool ri_venus_early_pll(const struct ri_venus_early_port *port)
+{
+    return port->gcc.gcc && port->pll && port->votes &&
+        (ri_rd(port->pll, 0) & (1U << 30)) && (ri_rd(port->votes, 0) & 1);
+}
+
 static bool ri_venus_early_quiet(void *context)
 {
-    struct ri_venus_early_port *port = context;
-    lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
-    return port->gcc.gcc && port->pll && port->votes && ri_venus_floor_ready() &&
-        (ri_rd(port->pll, 0) & (1U << 30)) && (ri_rd(port->votes, 0) & 1);
+    return ri_venus_floor_ready() && ri_venus_early_pll(context);
 }
 
 static bool ri_venus_early_owner(struct ri_venus_gcc_port *gcc, enum RiverVenusDomain domain, bool branchesOff)
@@ -70,7 +73,7 @@ static int ri_venus_early_probe_sysctl SYSCTL_HANDLER_ARGS
     }
     uint32_t operation;
     if (!req->oldptr || req->oldlen < 256 || !req->newptr || req->newlen != sizeof(operation) ||
-        SYSCTL_IN(req, &operation, sizeof(operation)) || operation != 3) {
+        SYSCTL_IN(req, &operation, sizeof(operation)) || (operation != 3 && operation != 4)) {
         return EINVAL;
     }
     if (!ri_venus_domain_probe_opted_in(operation)) {
@@ -92,6 +95,11 @@ static int ri_venus_early_probe_sysctl SYSCTL_HANDLER_ARGS
                 pll = ri_rd(port.pll, 0);
                 votes = ri_rd(port.votes, 0);
                 ri_venus_early_snapshot(&port, original);
+                if (operation == 4 && ri_venus_early_pll(&port) && ri_venus_early_baseline(original) &&
+                    !ri_venus_floor_ready()) {
+                    ri_venus_floor_acquire();
+                    ri_venus_early_snapshot(&port, original);
+                }
                 if (ri_venus_early_quiet(&port) && ri_venus_early_baseline(original)) {
                     attempted = true;
                     if (RiverVenusEarlyPowerStart(&state, &ri_venus_early_io, &port)) {
@@ -116,11 +124,23 @@ static int ri_venus_early_probe_sysctl SYSCTL_HANDLER_ARGS
             ml_io_unmap(port.gcc.gcc, 0x4000);
         }
     }
-    lck_mtx_unlock(&ri_adsp_lock);
     char result[256];
-    snprintf(result, sizeof(result), "attempted=%u pll_mode=%#x pll_votes=%#x parent_on=%#x "
+    int prefix = 0;
+    if (operation == 4) {
+        prefix = snprintf(result, sizeof(result), "floor_attempts=%#x floor_acks=%#x floor_reply=%d ",
+            ri_venus_floor_attempts, ri_venus_floor_acks, ri_venus_floor_last_reply);
+    }
+    lck_mtx_unlock(&ri_adsp_lock);
+    if (prefix < 0 || (size_t)prefix >= sizeof(result)) {
+        return EOVERFLOW;
+    }
+    int written = snprintf(result + prefix, sizeof(result) - (size_t)prefix,
+        "attempted=%u pll_mode=%#x pll_votes=%#x parent_on=%#x "
         "core_on=%#x cfg=%#x branches=%#x restored=%u phase=%u firmware_started=0",
         attempted, pll, votes, parent, core, cfg, branches, restored, (unsigned)state.phase);
+    if (written < 0 || (size_t)written >= sizeof(result) - (size_t)prefix) {
+        return EOVERFLOW;
+    }
     return SYSCTL_OUT(req, result, strlen(result) + 1);
 }
 
