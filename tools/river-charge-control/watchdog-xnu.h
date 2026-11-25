@@ -14,7 +14,7 @@ struct ri_wdog_probe {
     bool routed;
     bool route_attempted;
     bool attempted;
-    bool preparing;
+    unsigned preparing;
 };
 
 static struct ri_wdog_probe ri_wdog_probe;
@@ -91,15 +91,20 @@ ri_wdog_disabled(void *context)
 }
 
 static bool
-ri_wdog_detached(void *context)
+ri_wdog_source(void *context)
 {
     struct ri_wdog_probe *probe = context;
     uint32_t path, typec, usb;
+    if (!ri_wdog_sample(probe, RI_WDOG_DCDC, 0x0b, &path) ||
+        !ri_wdog_sample(probe, RI_WDOG_USBIN, 0x10, &usb) ||
+        !ri_wdog_sample(probe, RI_WDOG_TYPEC, 0x0b, &typec) || !ri_wdog_disabled(probe)) {
+        return false;
+    }
+    if (probe->preparing == 3) {
+        return (path & 0x59) == 0x11 && (usb & 0x1c) == 0x10 && (typec & 0xd1) == 1;
+    }
     /* The input selector can retain USBIN after its source stops being valid. */
-    return ri_wdog_sample(probe, RI_WDOG_DCDC, 0x0b, &path) && !(path & 1) &&
-        ri_wdog_sample(probe, RI_WDOG_USBIN, 0x10, &usb) && !(usb & 0x10) &&
-        ri_wdog_sample(probe, RI_WDOG_TYPEC, 0x0b, &typec) && !(typec & 1) &&
-        ri_wdog_disabled(probe);
+    return probe->preparing == 1 && !(path & 1) && !(usb & 0x10) && !(typec & 1);
 }
 
 static bool
@@ -121,7 +126,7 @@ ri_wdog_write(void *context, enum river_wdog_register reg, uint8_t mask, uint8_t
     if ((reg != RIVER_WDOG_ENABLE || mask != 0xc2) && (reg != RIVER_WDOG_TIMING || mask != 0x8f)) {
         return false;
     }
-    if ((value & ~mask) || !(probe->preparing ? ri_wdog_detached(probe) : ri_wdog_disabled(probe)) ||
+    if ((value & ~mask) || !(probe->preparing ? ri_wdog_source(probe) : ri_wdog_disabled(probe)) ||
         !ri_spmi_acquire()) {
         return false;
     }
@@ -137,7 +142,7 @@ ri_wdog_write(void *context, enum river_wdog_register reg, uint8_t mask, uint8_t
 static const struct river_wdog_backend ri_wdog_io = {
     .read = ri_wdog_read,
     .write_masked = ri_wdog_write,
-    .verified_unplugged_and_disabled = ri_wdog_detached,
+    .verified_source_and_disabled = ri_wdog_source,
     .verified_disabled = ri_wdog_disabled,
 };
 
@@ -185,13 +190,14 @@ ri_wdog_probe_sysctl SYSCTL_HANDLER_ARGS
         probe->route_attempted = true;
         probe->routed = ri_wdog_route(probe);
     }
-    if (arg2 == 1 && !probe->attempted) {
+    if ((arg2 == 1 || arg2 == 3) && !probe->attempted) {
         probe->attempted = true;
-        uint32_t latch;
-        if (probe->routed && ri_wdog_sample(probe, RI_WDOG_MISC, 0x18, &latch) && !(latch & 2)) {
-            probe->preparing = true;
+        uint32_t latch, realtime;
+        if (probe->routed && ri_wdog_sample(probe, RI_WDOG_MISC, 0x18, &latch) && !(latch & 2) &&
+            ri_wdog_sample(probe, RI_WDOG_MISC, 0x10, &realtime) && !(realtime & 2)) {
+            probe->preparing = (unsigned)arg2;
             bool prepared = river_wdog_prepare(&probe->state, &ri_wdog_io, probe);
-            probe->preparing = false;
+            probe->preparing = 0;
             error = prepared ? 0 : EIO;
         }
     } else if (arg2 == 2 && probe->state.saved) {
@@ -201,19 +207,20 @@ ri_wdog_probe_sysctl SYSCTL_HANDLER_ARGS
     }
     char result[256];
     if (!error) {
-        uint32_t latch, path, usb, typec;
+        uint32_t latch, realtime, path, usb, typec;
         uint8_t enable, timing;
         if (!ri_wdog_disabled(probe) || !ri_wdog_read(probe, RIVER_WDOG_ENABLE, &enable) ||
             !ri_wdog_read(probe, RIVER_WDOG_TIMING, &timing) ||
             !ri_wdog_sample(probe, RI_WDOG_MISC, 0x18, &latch) ||
+            !ri_wdog_sample(probe, RI_WDOG_MISC, 0x10, &realtime) ||
             !ri_wdog_sample(probe, RI_WDOG_DCDC, 0x0b, &path) ||
             !ri_wdog_sample(probe, RI_WDOG_USBIN, 0x10, &usb) ||
             !ri_wdog_sample(probe, RI_WDOG_TYPEC, 0x0b, &typec)) {
             error = EIO;
         } else {
             snprintf(result, sizeof(result), "configured=%u enable=%#x timing=%#x latch=%#x bark=%u "
-                "path=%#x usb=%#x typec=%#x charger_disabled=1 cutoff_verified=0 saved=%u fault=%u",
-                probe->state.configured, enable, timing, latch, (latch >> 1) & 1, path, usb, typec,
+                "path=%#x usb=%#x typec=%#x realtime=%#x charger_disabled=1 cutoff_verified=0 saved=%u fault=%u",
+                probe->state.configured, enable, timing, latch, ((latch | realtime) >> 1) & 1, path, usb, typec, realtime,
                 probe->state.saved, probe->state.fault);
         }
     }
@@ -227,3 +234,5 @@ SYSCTL_PROC(_debug, OID_AUTO, river_wdog_arm_test, CTLTYPE_STRING | CTLFLAG_RW |
     NULL, 1, ri_wdog_probe_sysctl, "A", "Prepare a River watchdog test while unplugged");
 SYSCTL_PROC(_debug, OID_AUTO, river_wdog_restore_test, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
     NULL, 2, ri_wdog_probe_sysctl, "A", "Restore River watchdog configuration while charging is disabled");
+SYSCTL_PROC(_debug, OID_AUTO, river_wdog_arm_present_test, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
+    NULL, 3, ri_wdog_probe_sysctl, "A", "Prepare a River watchdog test with qualified USB input present");

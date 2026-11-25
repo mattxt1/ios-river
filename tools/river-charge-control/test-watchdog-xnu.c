@@ -179,4 +179,18 @@ int main(void)
     assert(river_chgr_restore_limits(&saved, &ri_chgr_port_io, &port));
     assert(writes == 10 && !banks[1][0x42] && banks[1][0x06] == 7 && !held);
     puts("River XNU charge port verifies owner, cutoff and physical input before writes.");
+
+    ri_power_busy = 0;
+    ri_wdog_probe = (struct ri_wdog_probe){0};
+    banks[5][0x18] = 0;
+    command = 3;
+    assert(!ri_wdog_probe_sysctl(NULL, 3, &request) && writes == 12 && strstr(response, "configured=1"));
+    banks[5][0x10] = 2;
+    request.newptr = NULL;
+    assert(!ri_wdog_probe_sysctl(NULL, 0, &request) && strstr(response, "latch=0 bark=1") &&
+           strstr(response, "realtime=0x2"));
+    request.newptr = &command;
+    command = 2;
+    assert(!ri_wdog_probe_sysctl(NULL, 2, &request) && writes == 14 && strstr(response, "saved=0"));
+    puts("River attached-source watchdog mode is explicit and preserves charger disable.");
 }

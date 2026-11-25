@@ -40,18 +40,18 @@ river_wdog_restore(struct river_wdog *state, const struct river_wdog_backend *io
 bool
 river_wdog_prepare(struct river_wdog *state, const struct river_wdog_backend *io, void *context)
 {
-    if (state->saved || state->fault || !io->verified_unplugged_and_disabled(context) ||
+    if (state->saved || state->fault || !io->verified_source_and_disabled(context) ||
         !io->read(context, RIVER_WDOG_ENABLE, &state->original_enable) ||
         (state->original_enable & ENABLE_MASK) ||
         !io->read(context, RIVER_WDOG_TIMING, &state->original_timing)) {
         return false;
     }
     state->saved = true;
-    if (io->verified_unplugged_and_disabled(context) &&
+    if (io->verified_source_and_disabled(context) &&
         update(io, context, RIVER_WDOG_TIMING, TIMING_MASK, TIMING) &&
-        io->verified_unplugged_and_disabled(context) &&
+        io->verified_source_and_disabled(context) &&
         update(io, context, RIVER_WDOG_ENABLE, ENABLE_MASK, ON_PLUGIN) &&
-        io->verified_unplugged_and_disabled(context)) {
+        io->verified_source_and_disabled(context)) {
         state->configured = true;
         return true;
     }
