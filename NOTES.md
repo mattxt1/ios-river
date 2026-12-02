@@ -5,6 +5,16 @@
 > ownership and paths. The phone state is not known from this file alone. Start
 > with [README.md](README.md) for the reconciled River summary.
 
+
+## River charging, Venus and Bluetooth checkpoint (2026-12-01)
+
+The [milestone handoff](RIVER-MILESTONE-HANDOFF.md) supersedes the historical
+device handoffs below for these three milestones. The latest device tests
+are from November 25. Bluetooth's Classic capability query, Venus's private
+port restoration and SCM-path preflight, and the charger stop readback are
+verified. Pairing, a Venus-decoded frame and measured protected charging
+remain open. Device work is paused pending reconnection.
+
 ## 0370 display-alignment contract fix ready for native build (2026-11-21)
 
 Coordinator assigned0370. River now publishes DisplayPipePlaneBaseAlignment as

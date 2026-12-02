@@ -1,0 +1,211 @@
+--- a/bsd/dev/river_venus_fabric_test.h
++++ b/bsd/dev/river_venus_fabric_test.h
+@@ -358,3 +358,4 @@
+ #include "scm_crypto_path.h"
+ #include "river_scm_crypto_path_xnu.h"
+ #include "river_venus_pas_preflight.h"
++#include "river_venus_pas_trial.h"
+--- a/bsd/dev/river_venus_pas_native.h
++++ b/bsd/dev/river_venus_pas_native.h
+@@ -15,6 +15,7 @@
+     bool (*release)(void *context);
+     struct ri_venus_stage_owner stage;
+     void *context;
++    bool retain_until_reboot;
+ };
+ 
+ struct ri_venus_pas_record {
+@@ -131,7 +132,8 @@
+     lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
+     lck_mtx_assert(&ri_rpm_lock, LCK_MTX_ASSERT_OWNED);
+     if (!record || !owner || !owner->acquire || !owner->pas_held ||
+-        !owner->stage.access_held || !owner->confirm_ap_access || !owner->release ||
++        !owner->stage.access_held ||
++        (!owner->retain_until_reboot && (!owner->confirm_ap_access || !owner->release)) ||
+         !ri_venus_stage_file_matches(RI_VENUS_STAGE_MDT, mdt, mdt_bytes) ||
+         !ri_venus_stage_file_matches(RI_VENUS_STAGE_IMAGE, image, image_bytes) ||
+         !v9_begin(&record->transaction, V9_REQUIRED)) {
+@@ -143,6 +145,11 @@
+      * terminates without a second request, zeroing or removal. */
+     for (unsigned attempt = 0; attempt < V9_COMPLETE && state->action < V9_COMPLETE; attempt++) {
+         enum v9_action action = state->action;
++        if (action == V9_CONFIRM_ACCESS && owner->retain_until_reboot) {
++            /* The accepted PAS shutdown ended firmware execution. Keep
++             * registers and the reserved range intact until board reset. */
++            return !state->failed;
++        }
+         bool definite = false;
+         int64_t status = EIO;
+         uint64_t secure = 0;
+--- /dev/null
++++ b/bsd/dev/river_venus_pas_trial.h
+@@ -0,0 +1,169 @@
++/* One firmware-only PAS test. HFI, queue DMA and codec sessions stay absent;
++ * an accepted shutdown leaves all resources reserved until board reset. */
++#ifndef RIVER_VENUS_PAS_TRIAL_H
++#define RIVER_VENUS_PAS_TRIAL_H
++
++struct ri_venus_pas_trial {
++    struct RiverFabricHold fabric;
++    struct ri_venus_fabric_hold_port fabric_port;
++    struct ri_vcp_port crypto;
++    struct ri_venus_execution_hold execution;
++    struct ri_venus_pas_record record;
++    enum vcp_phase crypto_phase;
++    bool window;
++};
++
++static struct ri_venus_pas_trial ri_venus_pas_trial;
++static bool ri_venus_pas_trial_consumed;
++static char ri_venus_pas_trial_result[512];
++
++static bool
++ri_venus_pas_trial_enabled(void)
++{
++    DTEntry root;
++    const void *property;
++    unsigned bytes;
++    return SecureDTLookupEntry(NULL, "/", &root) == kSuccess &&
++        SecureDTGetProperty(root, "river-venus-pas-trial", &property, &bytes) == kSuccess &&
++        bytes == sizeof(uint32_t) && *(const uint32_t *)property == 1;
++}
++
++static bool
++ri_venus_pas_trial_window(void *context)
++{
++    lck_mtx_assert(&ri_adsp_lock, LCK_MTX_ASSERT_OWNED);
++    lck_mtx_assert(&ri_rpm_lock, LCK_MTX_ASSERT_OWNED);
++    struct ri_venus_pas_trial *test = context;
++    return test == &ri_venus_pas_trial && test->window && ri_venus_pas_trial_enabled() &&
++        ri_venus_floor_ready() && river_smd_smem && river_smd_smem == test->fabric_port.smem;
++}
++
++static bool
++ri_venus_pas_trial_fabric_port(struct ri_venus_fabric_hold_port *port)
++{
++    return port == &ri_venus_pas_trial.fabric_port && ri_venus_pas_trial_window(&ri_venus_pas_trial);
++}
++
++static bool
++ri_venus_pas_trial_crypto(struct ri_venus_pas_trial *test)
++{
++    const struct vcp_io io = {&test->crypto, ri_vcp_held, ri_vcp_read};
++    struct vcp_record observation = vcp_observe(&io);
++    test->crypto_phase = observation.phase;
++    return test->crypto_phase == VCP_BORROWABLE;
++}
++
++static bool
++ri_venus_pas_trial_acquire(void *context)
++{
++    struct ri_venus_pas_trial *test = context;
++    if (!ri_venus_pas_trial_window(test) || !ri_venus_pas_trial_crypto(test)) {
++        return false;
++    }
++    if (!RiverVenusHoldFabric(&test->fabric, &ri_venus_fabric_hold_io, &test->fabric_port)) {
++        return false;
++    }
++    return ri_venus_execution_acquire_locked(&test->execution, &test->fabric, &test->fabric_port);
++}
++
++static bool
++ri_venus_pas_trial_held(void *context, enum v9_action action)
++{
++    struct ri_venus_pas_trial *test = context;
++    return (action == V9_INIT_IMAGE || action == V9_MEM_SETUP ||
++            action == V9_AUTH_RESET || action == V9_SHUTDOWN) &&
++        ri_venus_pas_trial_window(test) && ri_venus_execution_held_locked(&test->execution) &&
++        ri_venus_pas_trial_crypto(test);
++}
++
++static bool
++ri_venus_pas_trial_stage_held(void *context, enum ri_venus_stage_operation operation)
++{
++    struct ri_venus_pas_trial *test = context;
++    enum v9_action action = test->record.transaction.action;
++    /* This board's stock Venus PIL node has no hypervisor VMID assignment.
++     * Like its driver, stage the signed segments only after PAS memory setup
++     * returns success. This test does not touch the range after reset/auth. */
++    bool admitted = (operation == RI_VENUS_STAGE_MDT && action == V9_STAGE_MDT) ||
++        (operation == RI_VENUS_STAGE_IMAGE && action == V9_STAGE_SEGMENTS &&
++         test->record.call[1].returned && !test->record.call[1].status && !test->record.call[1].secure);
++    return admitted && ri_venus_pas_trial_window(test) && ri_venus_execution_held_locked(&test->execution);
++}
++
++static int
++ri_venus_pas_trial_sysctl SYSCTL_HANDLER_ARGS
++{
++    if (!kauth_cred_issuser(kauth_cred_get())) {
++        return EPERM;
++    }
++    uint32_t operation;
++    if (!req->oldptr || req->oldlen < sizeof(ri_venus_pas_trial_result) || !req->newptr ||
++        req->newlen != sizeof(operation) || SYSCTL_IN(req, &operation, sizeof(operation)) || operation != 1) {
++        return EINVAL;
++    }
++    if (!ri_venus_pas_trial_enabled()) {
++        return ENOTSUP;
++    }
++    struct ri_venus_pas_inputs inputs = {0};
++    if (!ri_venus_pas_prepare_inputs(&inputs)) {
++        return ENOENT;
++    }
++    if (!lck_mtx_try_lock(&ri_adsp_lock)) {
++        ri_venus_pas_free_inputs(&inputs);
++        return EBUSY;
++    }
++    if (!lck_mtx_try_lock(&ri_rpm_lock)) {
++        lck_mtx_unlock(&ri_adsp_lock);
++        ri_venus_pas_free_inputs(&inputs);
++        return EBUSY;
++    }
++    if (!ri_venus_pas_trial_consumed && (!ri_venus_floor_ready() || !river_smd_smem ||
++            !ri_rpm_channel.ready || !ri_rpm_layout(river_smd_smem))) {
++        lck_mtx_unlock(&ri_rpm_lock);
++        lck_mtx_unlock(&ri_adsp_lock);
++        ri_venus_pas_free_inputs(&inputs);
++        return EAGAIN;
++    }
++    if (!ri_venus_pas_trial_consumed) {
++        ri_venus_pas_trial_consumed = true;
++        struct ri_venus_pas_trial *test = &ri_venus_pas_trial;
++        vm_offset_t aux = ml_io_map_unmappable(0x60000, 0x8000, VM_WIMG_IO);
++        vm_offset_t ipc = ml_io_map_unmappable(0x0b010000, 0x4000, VM_WIMG_IO);
++        bool passed = false;
++        if (aux && ipc) {
++            test->fabric_port = (struct ri_venus_fabric_hold_port){.smem = river_smd_smem,
++                .aux = aux, .ipc = ipc + 0x1008, .owns = ri_venus_pas_trial_fabric_port};
++            test->crypto = (struct ri_vcp_port){.context = test,
++                .current_pas_window_locked = ri_venus_pas_trial_window};
++            test->window = true;
++            const struct ri_venus_pas_resources resources = {
++                .acquire = ri_venus_pas_trial_acquire, .pas_held = ri_venus_pas_trial_held,
++                .stage = {ri_venus_pas_trial_stage_held, test}, .context = test,
++                .retain_until_reboot = true,
++            };
++            passed = ri_venus_pas_run_locked(&test->record, &resources, inputs.mdt,
++                RI_VENUS_STAGE_MDT_BYTES, inputs.image, RI_VENUS_STAGE_BYTES);
++            test->window = false;
++        }
++        const struct ri_venus_pas_record *r = &test->record;
++        snprintf(ri_venus_pas_trial_result, sizeof(ri_venus_pas_trial_result),
++            "protocol=1 bundle=1 crypto=%u fabric=%u power=%u mode=%u state=%u passed=%u "
++            "init=%u/%u/%lld/%llu setup=%u/%u/%lld/%llu auth=%u/%u/%lld/%llu "
++            "stop=%u/%u/%lld/%llu retained_until_reboot=1 hfi=0",
++            test->crypto_phase, test->fabric.phase, test->execution.power.phase,
++            test->execution.route.acquire_result, r->transaction.action, passed,
++            r->call[0].issued, r->call[0].returned, (long long)r->call[0].status, (unsigned long long)r->call[0].secure,
++            r->call[1].issued, r->call[1].returned, (long long)r->call[1].status, (unsigned long long)r->call[1].secure,
++            r->call[2].issued, r->call[2].returned, (long long)r->call[2].status, (unsigned long long)r->call[2].secure,
++            r->call[3].issued, r->call[3].returned, (long long)r->call[3].status, (unsigned long long)r->call[3].secure);
++    }
++    lck_mtx_unlock(&ri_rpm_lock);
++    lck_mtx_unlock(&ri_adsp_lock);
++    ri_venus_pas_free_inputs(&inputs);
++    return SYSCTL_OUT(req, ri_venus_pas_trial_result, strlen(ri_venus_pas_trial_result) + 1);
++}
++
++SYSCTL_PROC(_debug, OID_AUTO, river_venus_pas_trial, CTLTYPE_STRING | CTLFLAG_RW | CTLFLAG_LOCKED,
++    NULL, 0, ri_venus_pas_trial_sysctl, "One reserved stock Venus PAS transaction with no HFI");
++
++#endif
